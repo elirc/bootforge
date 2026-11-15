@@ -252,7 +252,10 @@ A CRUD API is a contract, and the status codes are half of it. Clients branch on
 | validation failed | **422** (or 400) with field errors |
 | not found, **or not yours** | **404**: never reveal that someone else's record exists |
 | stale write (\`If-Match\` doesn't match the current \`ETag\`) | **412** (or 409) |
-| deleted (or already gone) | **204**: DELETE is idempotent |
+| deleted | **204** |
+| already gone | **204** in these handlers (a **404** is equally valid; document which) |
+
+A note on that last row: DELETE is **idempotent** because repeating it leaves the server in the same state (the task is gone), not because the response repeats. Idempotency is about server state, never about the status code, so an API that answers the second DELETE with 404 is just as idempotent. These handlers choose 204 for "already gone" so a client retrying after a timeout sees success; that is a contract decision, and the code must apply it consistently.
 
 ### Worked example
 
@@ -263,7 +266,7 @@ ${annotateViz({
     { lines: [6, 12], kind: 'io', label: 'POST /tasks', note: 'Validate, then create with the **server-chosen** id and owner. 201 + Location.' },
     { lines: [14, 18], kind: 'risk', label: 'GET /tasks/:id', note: 'Path params are strings: `Number(...)` before the Map lookup. Not yours → 404. The ETag carries the version.' },
     { lines: [20, 29], kind: 'flow', label: 'PATCH /tasks/:id', note: 'Owner check → version check against `If-Match` → validate → write a new object and return the new ETag.' },
-    { lines: [31, 36], kind: 'state', label: 'DELETE /tasks/:id', note: 'Someone else\'s task → 404. A missing task → still 204 (idempotent).' },
+    { lines: [31, 36], kind: 'state', label: 'DELETE /tasks/:id', note: 'Someone else\'s task → 404. A missing task → 204, this API\'s documented choice so retries look like success (404 would be valid too).' },
   ],
 })}
 
@@ -278,7 +281,7 @@ console.log(status(deleteTask(req(lee, { id: '1' }))), status(deleteTask(req(kim
   probes: { 23: ["req.headers['if-match']", 'task.version'], 33: ['req.user.id', 'task?.ownerId'] },
   notes: {
     23: ['Tab A sends `"3"`, the current version: accepted, and the version becomes 4.', 'Tab B still has `"3"`, but the task is at version 4 now, so 412: tab B must reload instead of overwriting tab A.'],
-    33: ['Lee is not the owner: 404, the same as if it did not exist.', 'Kim deletes it: 204.', 'Kim deletes it again: it is already gone, and DELETE is idempotent, so 204 again.'],
+    33: ['Lee is not the owner: 404, the same as if it did not exist.', 'Kim deletes it: 204.', 'Kim deletes it again: it is already gone, so the state does not change (that is what idempotent means), and this API\'s contract answers 204 again.'],
   },
 })}
 
@@ -315,7 +318,7 @@ const restHunts = await hunt(HANDLERS, { prelude: REQS, skills: ['http-semantics
     prompt: 'Lee deleted Kim\'s task with `DELETE /tasks/1`. Also, deleting a task twice now returns 404 the second time, which breaks the client\'s retry logic. Click the line that causes it.',
     driver: "console.log(status(deleteTask(req(lee, { id: '1' }))), store.has(1), status(deleteTask(req(kim, { id: '1' }))));", buggy: '204 false 404', fixed: '404 true 204',
     hints: ['Which question does the guard ask: "does it exist?" or "is it yours?"'],
-    explanation: 'The guard checks existence instead of ownership, so anyone can delete anything, and a repeated delete becomes a 404. The original rule covers both: "exists but not yours" → 404, otherwise delete (a no-op if already gone) → 204. Idempotent deletes let clients retry safely after a timeout.' },
+    explanation: 'The guard checks existence instead of ownership, so anyone can delete anything, and a repeated delete becomes a 404. The original rule covers both: "exists but not yours" → 404, otherwise delete (a no-op if already gone) → 204. A 404 for "already gone" would also be a valid design, but this API documents 204 so clients can treat a retried delete as success; the bug breaks that contract.' },
   { slug: 'spot-silent-ignore', title: 'Blank titles are silently ignored', skills: ['crud-validation'],
     from: "const title = typeof req.body?.title === 'string' ? req.body.title.trim() : task.title;", to: 'const title = req.body?.title?.trim() || task.title;',
     prompt: 'Sending `{ "title": "   " }` to `PATCH /tasks/1` returns **200**, and the title is unchanged. The client thinks the edit worked. The API contract says a blank title is a 422. Click the line that causes it.',
@@ -342,7 +345,7 @@ const rest = lesson('rest-handlers', 'REST Handlers: Status Codes & Contracts', 
     options: ['201 422 404 412 204', '201 422 403 412 404', '200 422 404 200 204', '201 400 404 412 404'],
     answer: '201 422 404 412 204',
     hints: ['Kim is not the owner of Lee\'s new task.', 'The update has no `If-Match` header at all.'],
-    explanation: 'Create → 201. A blank title → 422. Kim reading Lee\'s task → 404 (not 403, which would confirm it exists). The update without `If-Match` fails the version check → 412. Deleting a task that doesn\'t exist → 204, because DELETE is idempotent.',
+    explanation: 'Create → 201. A blank title → 422. Kim reading Lee\'s task → 404 (not 403, which would confirm it exists). The update without `If-Match` fails the version check → 412. Deleting a task that doesn\'t exist → 204, because these handlers only return 404 for a task that exists and belongs to someone else. That is a contract choice, not something idempotency requires: idempotency means repeating the DELETE leaves the same server state, and an API answering 404 here would be just as idempotent.',
   }),
   matchEx({
     slug: 'match-status-codes', title: 'Status code → meaning for the client', skills: ['code-reading', 'http-semantics'],

@@ -57,10 +57,10 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       slug: 'quiz-value-not-event',
       prompt: 'Why type a reusable input’s prop `onChange: (value: string) => void` rather than `(e: ChangeEvent) => void`?',
       options: [
-        'Events cannot cross component boundaries',
-        'Parents get plain data, and only the leaf deals with the event object',
+        'Events cannot cross component boundaries once React has finished handling them',
+        'Parents get just the data; only the leaf knows how to unwrap the event',
         'It avoids a memory leak',
-        'A ChangeEvent prop forces every parent to attach its own DOM listener',
+        'TypeScript cannot type event objects',
       ],
       answer: 1,
       explanation:
@@ -72,8 +72,8 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       options: [
         'Nothing wrong',
         '`save()` runs during render, and onClick gets its return value',
-        'onClick must be a string of code, as with the HTML `onclick` attribute',
-        '`save` is called on click with no event argument, so it cannot see the button',
+        'onClick must be named onPress',
+        'Buttons cannot have onClick in our convention; only forms may receive click handlers',
       ],
       answer: 1,
       explanation:
@@ -148,6 +148,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             }
           `,
           hint: "Empty string first (Number('') is 0, which would mask it!), then Number + isNaN check.",
+          hint2: "const raw = e.target.value; if (raw.trim() === '') return fallback; const n = Number(raw); return Number.isNaN(n) ? fallback : n;",
           why: "DOM inputs ALWAYS hand you strings — even `<input type=\"number\">`. The subtle trap the empty-string guard avoids: `Number('')` is 0, not NaN, so without the guard clearing the field would silently mean zero.",
           d: 2,
         },
@@ -162,7 +163,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -274,8 +275,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             assert.deepStrictEqual(got, []);
           `,
         },
+        { name: 'each Enter press sends the value at that moment', code: "const got = []; const h = mod.onEnter((v) => got.push(v)); h({ key: 'Enter', target: { value: 'a' } }); h({ key: 'enter', target: { value: 'b' } }); h({ key: 'Enter', target: { value: '' } }); assert.deepStrictEqual(got, ['a', '']);" },
       ],
-      hints: ['A handler factory: close over fn, return the filtering handler.'],
+      hints: ['A handler factory: close over fn, return the filtering handler.', "return (e) => { if (e.key === 'Enter') fn(e.target.value); };"],
       explanation:
         '"Submit on Enter" as a reusable combinator: the filter (which key) and the extraction (target.value) live in the factory; the parent passes a clean `(value) => void`. Compare writing the if-statement inline in every input — same logic, n copies.',
     }),
@@ -335,6 +337,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             assert.deepStrictEqual(calls, ['b=2', 'a=1']);
           `,
         },
+        { name: 'the handler reads the value at call time and passes the field name through', code: "const calls = []; const forField = mod.makeFieldHandler((f, v) => calls.push([f, v])); const onEmail = forField('email'); const ev = { target: { value: 'a' } }; onEmail(ev); ev.target.value = 'ab'; onEmail(ev); assert.deepStrictEqual(calls, [['email', 'a'], ['email', 'ab']]);" },
       ],
       hints: [
         'Two nested arrows: (field) => (e) => onField(field, e.target.value).',
@@ -385,6 +388,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             }
           `,
           hint: 'All three attributes are STRINGS; normalize to the position within [min, max].',
+          hint2: "const v = Number(e.target.value), lo = Number(e.target.min), hi = Number(e.target.max); return Math.round(((v - lo) / (hi - lo)) * 100);",
           why: 'Sliders report raw values in their own scale; most consumers want a normalized percentage. The three Number() calls are the recurring truth about the DOM: every attribute is a string until you say otherwise.',
           d: 2,
         },
@@ -416,8 +420,12 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
                   name: 'separate bindings stay separate',
                   code: "const got = []; const f = (id) => got.push(id); const h1 = mod.bindArg((id, _e) => f(id), 1); const h2 = mod.bindArg((id, _e) => f(id), 2); h2(null); h1(null); assert.deepStrictEqual(got, [2, 1]);",
                 },
+                {
+                  name: 'the bound argument comes first, the event second',
+                  code: "const calls = []; const h = mod.bindArg((a, b) => { calls.push([a, b]); }, 'row-3'); h('click'); h('dblclick'); assert.deepStrictEqual(calls, [['row-3', 'click'], ['row-3', 'dblclick']]);",
+                },
               ],
-              hints: ['Return (b) => fn(a, b).'],
+              hints: ['The returned handler takes only the second argument; the first is captured when bindArg is called.', 'Return (b) => fn(a, b).'],
               explanation:
                 'Per-row handlers are partial application: the generic row component wants `(event) => void`, your domain function wants `(id, event)`. bindArg bridges them without an inline arrow at every call site — and `<A, B>` keeps both halves typed.',
             })
@@ -430,7 +438,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
               difficulty: p.d,
               starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
               solution: p.sol,
-              hints: [p.hint],
+              hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
               explanation: p.why,
             })
     ),
@@ -438,10 +446,10 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       slug: 'quiz-change-vs-input',
       prompt: 'For a controlled text input, why does React-style code listen to the continuous input/change-per-keystroke event rather than the browser’s blur-time change event?',
       options: [
-        'The blur-time event does not exist on inputs',
-        'A controlled input shows `value`, so state must update on every keystroke',
+        'The blur-time event does not exist on inputs, only on forms and other containers',
+        'A controlled input must get its new value on every keystroke, or it freezes',
         'Keystroke events are faster to dispatch',
-        'The blur-time event fires before the text is committed, so it reads the old value',
+        'blur events cannot carry a value',
       ],
       answer: 1,
       explanation:
@@ -452,9 +460,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'A props type declares `onSubmit: (data: { email: string }) => Promise<void>`. What does this tell the component author?',
       options: [
         'Nothing enforceable',
-        'The handler is async, so the component may `await` it',
-        'The component must wrap each call in try/catch, or `onSubmit(...)` fails to compile',
-        'The component must validate `email` first, since the type only accepts valid addresses',
+        'The handler is async, so the component may await it to show a spinner',
+        'onSubmit must be called exactly once',
+        'The component must validate the email format before it is allowed to call onSubmit',
       ],
       answer: 1,
       explanation:
@@ -473,6 +481,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
               expect: ['a', 'c'],
             },
             { args: [{ target: { options: [] } }], expect: [] },
+            { args: [{ target: { options: [{ value: 'x', selected: false }, { value: 'y', selected: false }] } }], expect: [], label: "nothing selected" },
           ],
           sol: code`
             export function extractSelected(
@@ -482,6 +491,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             }
           `,
           hint: 'filter on selected, map to value.',
+          hint2: "e.target.options.filter((o) => o.selected).map((o) => o.value)",
           why: 'Multi-selects hide their answer across an options collection — the extractor condenses it to the string[] parents actually want. (The real DOM makes this worse with a live HTMLCollection; the shape here is the cleaned-up idea.)',
           d: 2,
         },
@@ -500,6 +510,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
               return e.target.value.trim().replace(/\\s+/g, ' ');
             }
           `,
+          nudge: "Read e.target.value, then clean it: no spaces at the ends and single spaces inside.",
           hint: "trim, then replace(/\\s+/g, ' ').",
           why: 'Search queries and tags want normalized whitespace; doing it in the extractor means state NEVER holds the messy version — compare lesson 13’s "derive, don’t store": here it is "normalize at the boundary, don’t scrub later".',
           d: 2,
@@ -515,7 +526,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -574,7 +585,7 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -632,8 +643,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             assert.deepStrictEqual(got, [false]);
           `,
         },
+        { name: 'unchecked boxes are reported too', code: "const a = []; mod.checkboxHandler((c) => a.push(c))({ target: { checked: false } }); mod.invertedCheckboxHandler((c) => a.push(c))({ target: { checked: false } }); assert.deepStrictEqual(a, [false, true]);" },
       ],
-      hints: ['Both are one-line arrows; the inverted one adds a !.'],
+      hints: ["A checkbox reports target.checked, not target.value; each adapter forwards that boolean (or its negation).", 'Both are one-line arrows; the inverted one adds a !.'],
       explanation:
         'The inverted variant encodes a real mismatch: the checkbox says "Hide completed" but state stores `showCompleted`. Doing the negation in the ADAPTER keeps both the component and the state honest — neither needs to know the other is flipped.',
     }),
@@ -641,14 +653,14 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       slug: 'quiz-prevent-default',
       prompt: 'A form’s submit handler starts with `e.preventDefault()`. What is it preventing, and where does that call belong?',
       options: [
-        'It stops the event bubbling up to parent elements; it belongs in the submit handler',
-        'It stops the browser’s native form submission; it belongs at the top of the handler',
+        'It stops React re-rendering the form; it belongs in the reducer, before state changes',
+        'It stops the native form submission; call it early in the handler',
         'It cancels the fetch; it belongs in cleanup',
         'It blocks other handlers; it belongs in useEffect',
       ],
       answer: 1,
       explanation:
-        'Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through. Stopping the event from bubbling is a different call, `stopPropagation`.',
+        'Native form submit navigates the page — the SPA killer. preventDefault is an imperative instruction to the event object, so it can only live where the event exists: the handler. Calling it first means even an early-return validation path cannot accidentally let the navigation through.',
     }),
     tsCodeEx({
       slug: 'once-handler',
@@ -753,8 +765,9 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
             assert.deepStrictEqual(got, ['yes']);
           `,
         },
+        { name: 'the predicate sees the argument and fn is not called when it fails', code: "const seen = []; const ran = []; const h = mod.guard((n) => { seen.push(n); return n > 2; }, (n) => ran.push(n)); h(1); h(3); h(2); assert.deepStrictEqual(seen, [1, 3, 2]); assert.deepStrictEqual(ran, [3]);" },
       ],
-      hints: ['One arrow, one if.'],
+      hints: ['One arrow, one if.', "return (arg) => { if (pred(arg)) fn(arg); };"],
       explanation:
         'Generalizing onEnter reveals the algebra: handlers are just functions, so filters (guard), sequencing (composeHandlers), and limits (once) are ordinary combinators. The second test literally reconstructs onEnter as `guard(isEnter, pick)` — small pieces composing.',
     }),
@@ -763,8 +776,8 @@ Handlers also **compose**: "call the prop handler, then also track analytics" is
       prompt: 'Why might `onClick: composeHandlers(props.onClick, track)` built INSIDE the component body interact badly with `React.memo` children?',
       options: [
         'composeHandlers is slow',
-        'Each render makes a new function, so memo’s reference check always fails',
-        'memo skips function props, so handler changes are never seen',
+        'Each render makes a new function, so memoized children always re-render',
+        'memo ignores function props, so the composed handler has no effect on rendering at all',
         'It breaks the event system',
       ],
       answer: 1,

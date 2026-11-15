@@ -176,7 +176,7 @@ const signatures = lesson('signatures', 'Reading Signatures, Unions & Generics',
     `,
     check: { driver: `console.log(describe(ok));\nconsole.log(describe(bad));`, buggy: 'failed: null\nfailed: not found', fixed: 'loaded Ada\nfailed: not found' },
     hints: ['Read both types. Which of them has an `error` property?', '`"key" in obj` checks whether the property **exists**, not whether its value is truthy or non-null.'],
-    explanation: 'Both variants declare an `error` property; success just sets it to `null`. So `\'error\' in res` is always `true`, and every response takes the failure branch. The discriminant here is the *value* of `error`, so test `res.error !== null`, which also narrows `res` to `Failure` for the compiler. Use `in` only when the property is absent from the other variants.',
+    explanation: 'Both variants declare an `error` property; success just sets it to `null`. So `\'error\' in res` is always `true`, and every response takes the failure branch. The discriminant here is the *value* of `error`, so test `res.error !== null`, which also narrows `res` to `Failure` for the compiler. Use `in` only when the property is absent from the other variants. A full `tsc` type-check would have hinted at this: after an always-true `in` check, `res` is `never` on line 9, so `res.data` is an error. Builds that only strip types (esbuild, `ts-node --transpile-only`) ship it anyway.',
   }),
   fixEx({
     slug: 'fix-missing-action-case', title: 'Fix: "Clear cart" does nothing', difficulty: 2, language: 'ts', skills: ['code-reading', 'debugging', 'discriminated-unions', 'reducers'],

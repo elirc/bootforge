@@ -73,6 +73,7 @@ const REVIEWS = {
 export default applyMeta(
   {
     id: 'ts-apps',
+    strict: true,
     order: 7,
     title: 'TypeScript for Applications',
     description:

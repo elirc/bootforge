@@ -182,9 +182,9 @@ Line by line: a partition may be dropped only when its **end** is past the cutof
       { text: 'Classify by use: the app reads the last 90 days often; compliance reads anything up to a year, rarely.',
         question: 'How should the table be laid out?', options: ['Partitioned by month on created_at', 'One big table with an index on created_at', 'One table per tenant'], answer: 0 },
       { text: 'Monthly partitions make each lifecycle step a partition operation. Hot: the last 3 months in the database. Warm: months 4 to 12 exported to a cheaper queryable store.',
-        question: 'What happens to a partition older than 12 months?', options: ['It is dropped, unless a legal hold overlaps it', 'It is deleted row by row', 'It stays forever in the database'], answer: 0 },
+        question: 'What happens to a partition older than 12 months?', options: ['It is dropped, unless a legal hold overlaps it', 'It is deleted row by row', 'It stays forever in the database as cold storage'], answer: 0 },
       { text: 'Drop it after its warm export is verified, unless it overlaps the held tenant\'s hold interval.',
-        question: 'The held tenant\'s rows sit in the same partitions as everyone else\'s. What do you do?', options: ['Copy that tenant\'s rows to a hold archive, then drop the partition', 'Keep every partition until the hold ends', 'Ignore the hold for old data'], answer: 0 },
+        question: 'The held tenant\'s rows sit in the same partitions as everyone else\'s. What do you do?', options: ['Copy that tenant\'s rows to a hold archive, then drop the partition', 'Keep every partition until the hold ends, even ones the hold does not cover', 'Ignore the hold for old data'], answer: 0 },
       { text: 'Copy the held tenant\'s rows to a separate hold archive (verified), then drop as normal, so one tenant\'s lawsuit does not keep 2 TB alive. The database stays at about 150 GB of hot data. Last: run a restore drill from the warm and hold archives, because an archive never restored is a guess.' },
     ],
     hints: ['Partition, tier by use, drop, and isolate the hold.'],
@@ -234,6 +234,12 @@ Line by line: a partition may be dropped only when its **end** is past the cutof
         { id: 'i1', dataClass: 'invoice', createdAt: ago(90), legalHold: false },
         { id: 'x1', dataClass: 'mystery', createdAt: ago(9999), legalHold: false },
       ], RULES, NOW],
+      [[
+        { id: 'b1', dataClass: 'audit-log', createdAt: ago(1), legalHold: true },
+        { id: 'b2', dataClass: 'session', createdAt: ago(29), legalHold: false },
+        { id: 'b3', dataClass: 'invoice', createdAt: ago(5000), legalHold: false },
+      ], RULES, NOW],
+      [[{ id: 'z1', dataClass: 'x', createdAt: 0, legalHold: false }, { id: 'z2', dataClass: 'x', createdAt: 0, legalHold: true }], { x: { warmAfterDays: null, coldAfterDays: 0, deleteAfterDays: 0 } }, NOW],
     ].map((args) => ({ args, expect: lifecycleRef(...args) })),
     starter: S('lifecycleActions(records, rules, now)'),
     solution: code`
@@ -277,7 +283,7 @@ Line by line: a partition may be dropped only when its **end** is past the cutof
         return { storage: cents(storage), retrieval: cents(retrieval), total: cents(storage + retrieval) };
       }
     `,
-    hints: ['Loop over the tiers each map actually has.'],
+    hints: ['Loop over the tiers each map actually has.', "Storage sums `sizesGb[tier] * prices[tier].gbMonth` over the tiers in `sizesGb`; retrieval sums `retrievalsGb[tier] * prices[tier].retrievalPerGb` over the tiers in `retrievalsGb`."],
     explanation: 'The same 2 TB costs $500 a month all hot and about $66 tiered ($71.60 with a 200 GB restore from cold). But restoring the entire cold tier in one month adds $55 of retrieval fees: cold storage is cheap to keep and expensive to read, so put data there only if you rarely need it back. These prices are illustrative, not any provider\'s list price.',
     skills: ['data-lifecycle', 'cost-modeling'],
   }),
@@ -562,11 +568,11 @@ Line by line: the key is per user, GCM produces ciphertext plus an authenticatio
     prompt: 'User u-42 asks to be deleted. Your data map lists: users-db, a replica, the search index, a session cache, the warehouse, app logs, nightly backups, an event store, invoices, and an email vendor. Predict each step.',
     steps: [
       { text: 'Start from the data map, not from memory. Every system that holds u-42 gets a row in a deletion ledger with a status and the deadline (request date + 30 days).',
-        question: 'What happens to the invoices?', options: ['Retained for the legal period, with the reason recorded', 'Deleted with everything else', 'Anonymized'], answer: 0 },
+        question: 'What happens to the invoices?', options: ['Retained for the legal period, with the reason recorded', 'Deleted with everything else, including the paid invoices', 'Anonymized'], answer: 0 },
       { text: 'Invoices are kept because tax law requires them (minimized to what the law needs). The primary and search index are deleted; the replica follows the primary; the session cache is evicted.',
-        question: 'What about the warehouse and the logs?', options: ['Anonymize the rows (remove identifying fields)', 'Delete every report that ever counted u-42', 'Leave them'], answer: 0 },
+        question: 'What about the warehouse and the logs?', options: ['Anonymize the rows (remove identifying fields)', 'Delete every report that ever counted u-42, then rebuild them', 'Leave them'], answer: 0 },
       { text: 'Anonymize: aggregates stay correct while the person disappears. The email vendor gets an API deletion request whose response is logged.',
-        question: 'And the backups and the event store?', options: ['Shred u-42\'s key so every copy becomes unreadable', 'Rewrite each backup', 'Nothing can be done'], answer: 0 },
+        question: 'And the backups and the event store?', options: ['Shred u-42\'s key so every copy becomes unreadable', 'Rewrite each backup', 'Nothing can be done, because backups are immutable'], answer: 0 },
       { text: 'Shred the per-user key. Then track the ledger: retries with backoff for systems that fail, an alert before the deadline, and a final record that each system was handled and how. That record is your proof of erasure.' },
     ],
     hints: ['Data map, action per system, then the ledger.'],
@@ -705,7 +711,7 @@ Line by line: the key is per user, GCM produces ciphertext plus an authenticatio
         return { deadline, msLeft: deadline - now, overdue: now > deadline ? notDone : [], complete: notDone.length === 0 };
       }
     `,
-    hints: ['Exactly at the deadline is not overdue yet.'],
+    hints: ['Exactly at the deadline is not overdue yet.', "`deadline = requestedAt + slaMs`. A system is overdue only when `now > deadline` and its status is not `'done'`; `complete` is true when every system is done."],
     explanation: 'The ledger answers the two questions a privacy team asks: how long is left, and which systems are blocking. A failed vendor request counts as not done, so it shows up as overdue instead of disappearing.',
     skills: ['data-lifecycle', 'observability'],
     reviewOf: ref(M, 'erasure', 'erasure-orchestrator'),

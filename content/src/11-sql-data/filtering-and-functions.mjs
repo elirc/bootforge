@@ -42,10 +42,10 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
       prompt:
         "In a LIKE pattern, what do `%` and `_` match, respectively?",
       options: [
-        'Any run of characters (including none); exactly one character',
+        'Any run of characters, even none; exactly one character',
         'Exactly one character; any run of characters',
         'Any digit; any letter',
-        'The literal % and _ characters',
+        'The literal % and _ characters, since LIKE has no wildcards in SQLite',
       ],
       answer: 0,
       explanation:
@@ -83,6 +83,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: "Export `query` returning the `name` of products whose name starts with `'M'`, ordered by `id`.",
           sql: "SELECT name FROM products WHERE name LIKE 'M%' ORDER BY id",
           hint: "A prefix pattern puts the % at the end: 'M%'.",
+          hint2: "SELECT name FROM products WHERE name LIKE 'M%' ORDER BY id",
           why: "`'M%'` anchors the match at the start: any name beginning with M, followed by anything (Mouse, Monitor). A pattern with a fixed prefix can even use an index; one starting with % cannot.",
         },
         {
@@ -91,6 +92,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: "Export `query` returning the `name` of products whose name contains `'book'` anywhere, ordered by `id`.",
           sql: "SELECT name FROM products WHERE name LIKE '%book%' ORDER BY id",
           hint: 'Wrap the fragment in % on both sides.',
+          hint2: "SELECT name FROM products WHERE name LIKE '%book%' ORDER BY id",
           why: "`'%book%'` matches 'book' at any position — only Notebook qualifies. Note SQLite's LIKE is case-insensitive for ASCII by default, so '%BOOK%' would match too; don't rely on that in other databases.",
         },
         {
@@ -115,6 +117,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: "Export `query` returning `name` and `category` of products in the `'office'` or `'furniture'` categories, ordered by `id`.",
           sql: "SELECT name, category FROM products WHERE category IN ('office', 'furniture') ORDER BY id",
           hint: "IN takes a parenthesized, comma-separated list of values.",
+          hint2: "WHERE category IN ('office', 'furniture') ORDER BY id",
           why: "`IN ('office', 'furniture')` is exactly equivalent to `category = 'office' OR category = 'furniture'`, just shorter and harder to get wrong as the list grows.",
         },
         {
@@ -123,6 +126,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning the `name` of products whose `id` is **not** 1, 2, or 3, ordered by `id`.',
           sql: 'SELECT name FROM products WHERE id NOT IN (1, 2, 3) ORDER BY id',
           hint: 'NOT IN (...) inverts the set membership test.',
+          hint2: "WHERE id NOT IN (1, 2, 3) ORDER BY id",
           why: 'NOT IN excludes every listed value. One sharp edge to remember for later: if the list ever contains a NULL, NOT IN matches *nothing at all* — another consequence of NULL being "unknown".',
         },
         {
@@ -130,6 +134,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           title: 'BETWEEN: a price band',
           task: 'Export `query` returning `name` and `price_cents` of products priced between 1000 and 10000 cents **inclusive**, ordered by `price_cents` ascending.',
           sql: 'SELECT name, price_cents FROM products WHERE price_cents BETWEEN 1000 AND 10000 ORDER BY price_cents',
+          nudge: "BETWEEN includes both ends, so 1000 and 10000 themselves qualify.",
           hint: 'BETWEEN low AND high — both ends included.',
           why: '`BETWEEN 1000 AND 10000` is shorthand for `price_cents >= 1000 AND price_cents <= 10000`. Inclusive on both ends — the Mouse (1999), Keyboard (4999) and Chair (8999) qualify.',
         },
@@ -140,6 +145,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning the `name` of users whose `age` is NULL.',
           sql: 'SELECT name FROM users WHERE age IS NULL',
           hint: 'IS NULL — not = NULL.',
+          hint2: "SELECT name FROM users WHERE age IS NULL",
           why: '`IS NULL` is a dedicated predicate that is true exactly when the value is missing. Barbara is the only user without an age. `= NULL` would return zero rows, silently.',
         },
         {
@@ -149,6 +155,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning `name` and `age` of users that **do** have an age, ordered by `id`.',
           sql: 'SELECT name, age FROM users WHERE age IS NOT NULL ORDER BY id',
           hint: 'The negated form is IS NOT NULL.',
+          hint2: "SELECT name, age FROM users WHERE age IS NOT NULL ORDER BY id",
           why: 'Filtering out NULLs before doing arithmetic or sorting on a column is routine defensive querying — it keeps "no data" rows from masquerading as data.',
         },
         {
@@ -157,6 +164,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning a single row with one column `n`: the total number of products.',
           sql: 'SELECT COUNT(*) AS n FROM products',
           hint: 'COUNT(*) counts rows; alias it with AS n.',
+          hint2: "SELECT COUNT(*) AS n FROM products",
           why: 'Aggregates collapse the whole table into one row. `COUNT(*) AS n` names the result column so your JS reads `row.n` instead of a generated name like `COUNT(*)`.',
         },
         {
@@ -165,6 +173,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: "Export `query` returning one row with the column `electronics_count`: how many products are in the `'electronics'` category.",
           sql: "SELECT COUNT(*) AS electronics_count FROM products WHERE category = 'electronics'",
           hint: 'WHERE filters first, then COUNT counts the survivors.',
+          hint2: "SELECT COUNT(*) AS electronics_count FROM products WHERE category = 'electronics'",
           why: 'The execution order is the key mental model: WHERE prunes the rows, *then* the aggregate folds what remains. Three electronics rows in, the number 3 out.',
         },
         {
@@ -173,6 +182,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           seed: 'users',
           task: 'Export `query` returning one row with two columns from `users`: `total` (count of all rows) and `with_age` (count of non-NULL `age` values).',
           sql: 'SELECT COUNT(*) AS total, COUNT(age) AS with_age FROM users',
+          nudge: "COUNT(*) counts rows; COUNT(column) skips rows where that column is NULL.",
           hint: 'Put both COUNT forms in one SELECT list, aliased.',
           why: '`COUNT(*)` counts rows (6); `COUNT(age)` counts non-NULL ages (5). The gap between the two numbers is itself useful — it is the "missing data" count.',
         },
@@ -182,6 +192,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning one row with the column `total_stock`: the sum of `stock` across all products.',
           sql: 'SELECT SUM(stock) AS total_stock FROM products',
           hint: 'SUM(column), aliased.',
+          hint2: "SELECT SUM(stock) AS total_stock FROM products",
           why: 'SUM adds every non-NULL value in the column: 12+30+5+0+100+250+8 = 405 units on hand. On an empty table SUM returns NULL, not 0 — wrap in COALESCE(SUM(x), 0) when that matters.',
         },
         {
@@ -189,6 +200,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           title: 'AVG with ROUND',
           task: "Export `query` returning one row with the column `avg_price`: the average `price_cents` of `'electronics'` products, rounded to 2 decimal places with `round(..., 2)`.",
           sql: "SELECT round(AVG(price_cents), 2) AS avg_price FROM products WHERE category = 'electronics'",
+          nudge: "Filter to the category first; the average is computed over the remaining rows only.",
           hint: 'Nest the aggregate inside round(): round(AVG(price_cents), 2).',
           why: 'Functions compose: AVG folds the three electronics prices into 7665.666…, and round() trims it to 7665.67. Rounding in SQL keeps float noise out of your API responses.',
         },
@@ -198,6 +210,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning one row with columns `cheapest` and `priciest`: the minimum and maximum `price_cents` across all products.',
           sql: 'SELECT MIN(price_cents) AS cheapest, MAX(price_cents) AS priciest FROM products',
           hint: 'Two aggregates can share one SELECT list.',
+          hint2: "SELECT MIN(price_cents) AS cheapest, MAX(price_cents) AS priciest FROM products",
           why: 'MIN and MAX scan the same rows in one pass — one query, one row, both extremes (99 and 15999). Far better than two round-trips or sorting the whole table twice in JS.',
         },
         {
@@ -206,6 +219,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning each product\'s `name` plus the column `cat`: its `category` upper-cased, ordered by `id`.',
           sql: 'SELECT name, upper(category) AS cat FROM products ORDER BY id',
           hint: 'upper(category) AS cat in the SELECT list.',
+          hint2: "SELECT name, upper(category) AS cat FROM products ORDER BY id",
           why: 'Scalar functions run once per row (unlike aggregates, which fold all rows). upper/lower are the workhorses for display formatting and case-insensitive comparisons.',
         },
         {
@@ -214,6 +228,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           task: 'Export `query` returning the `name` of products whose name is 4 characters or shorter, ordered by `id`.',
           sql: 'SELECT name FROM products WHERE length(name) <= 4 ORDER BY id',
           hint: 'length(name) works anywhere an expression is allowed — including WHERE.',
+          hint2: "WHERE length(name) <= 4 ORDER BY id",
           why: 'Functions are legal in WHERE clauses, so you can filter on computed properties of each row. Desk (4) and Pen (3) pass. Beware: a function in WHERE usually defeats index use.',
         },
         {
@@ -222,6 +237,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           seed: 'users',
           task: "Export `query` returning one column `email_lower` — each user's email lower-cased — for users from `'US'`, ordered by `id`.",
           sql: "SELECT lower(email) AS email_lower FROM users WHERE country = 'US' ORDER BY id",
+          nudge: "Transform the column in the SELECT list and filter the rows in WHERE.",
           hint: 'lower(email) AS email_lower, plus the country filter.',
           why: 'Lower-casing emails at the query layer is the classic normalization move — logins should not depend on how the user capitalized their address. Here the data is already lower-case, so the function is a no-op, but the habit is the point.',
         },
@@ -234,7 +250,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
           seed: p.seed === 'users' ? USERS_SEED : PRODUCTS_SEED,
           sql: p.sql,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -264,7 +280,7 @@ Scalar functions transform values per row instead: \`lower(email)\`, \`upper(nam
         [1000, 10000],
       ],
       difficulty: 2,
-      hints: ['BETWEEN ? AND ? binds two parameters positionally.'],
+      hints: ['BETWEEN ? AND ? binds two parameters positionally.', "WHERE price_cents BETWEEN ? AND ? ORDER BY id; the first parameter is the low end."],
       explanation:
         'Placeholders bind in order: the first value fills the low end, the second the high end. A price-range filter straight from a storefront sidebar, with zero injection surface.',
     }),

@@ -102,7 +102,7 @@ Line 1 handles JavaScript's oldest quirk: \`typeof null\` is \`'object'\`. Line 
         { args: [false], expect: 'boolean' },
       ],
       skills: ['type-narrowing'],
-      hints: ['Handle the two cases where typeof says "object" misleadingly before falling back to typeof.'],
+      hints: ["typeof is right for most values; only two inputs need special handling first.", 'Handle the two cases where typeof says "object" misleadingly before falling back to typeof.'],
       explanation:
         'Order matters: the `null` and array checks must come before the general `typeof` fallback, because `typeof` reports both as `\'object\'`. This ordered ladder of checks is exactly the shape of TypeScript narrowing, where each `if` removes possibilities for the code below it.',
     }),

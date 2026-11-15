@@ -61,7 +61,7 @@ ${await traceViz({
   },
 })}
 
-Notice that \`ben\` was refused at first only because \`ana\` used the budget. **One limiter is shared by everyone who calls it.** If the intent was "2 calls per user", the closure must hold a \`Map\` from user to timestamps. Reading the closure tells you the real scope of the limit.
+Notice that \`ana\`'s second call was refused only because \`ben\` had used the other slot. **One limiter is shared by everyone who calls it.** If the intent was "2 calls per user", the closure must hold a \`Map\` from user to timestamps. Reading the closure tells you the real scope of the limit.
 
 ### Common mistakes
 
@@ -256,7 +256,7 @@ const closures = lesson('closures', 'Closures, Caches & Captured Values', closur
         d('x'); d('y'); d.cancel(); run(200); assert.deepStrictEqual(calls, []); d('z'); run(260); assert.deepStrictEqual(calls, ['z']);`),
     ],
     hints: ['Trace three quick calls. How many timers are scheduled, and what is `pendingArgs` when each fires?', 'Two separate bugs: the args are captured only on the first call, and earlier timers are never cleared.', 'Always overwrite `pendingArgs`, and clear the previous timer before scheduling a new one.'],
-    explanation: 'The buggy version keeps the **first** call\'s arguments (`if (pendingArgs === null)`) and never clears earlier timers, so each call adds another timer. The first timer runs `fn` with the stale query; the later timers find `pendingArgs` already `null` and call `fn()` with no arguments. A debounce has one pending timer and the *latest* arguments, so every call replaces both.',
+    explanation: 'The buggy version keeps the **first** call\'s arguments (`if (pendingArgs === null)`) and never clears earlier timers, so each call adds another timer. The first timer runs `fn` with the stale query; the later timers find `pendingArgs` already `null`, so the spread in `fn(...a)` throws a `TypeError` (`null` is not iterable) from inside the timer instead of calling `fn`. A debounce has one pending timer and the *latest* arguments, so every call replaces both.',
   }),
   await checkedQuiz({
     slug: 'quiz-captured-config', title: 'Captured once, or read every time?', skills: ['code-reading', 'closures'],
@@ -565,7 +565,7 @@ const thisBinding = lesson('this-binding', '`this`, Methods & Callbacks', thisMd
       t('methods work when another object borrows them', `const other = { title: 'Q4', values: [1, 2], total: mod.report.total, summary: mod.report.summary }; assert.equal(other.summary(), 'Q4: 2 items, total 3');`),
     ],
     hints: ['At the top of an ES module, `this` is `undefined`. What `this` does an arrow function defined in an object literal get?', 'Object-literal methods that use `this` must be method shorthand (`total() { ... }`), not arrows.'],
-    explanation: 'An arrow function has no `this` of its own. Defined in an object literal at the top of a module, it uses the module\'s `this`, which is `undefined`. So `total` throws when called, and `summary` hid that behind `?.` and `?? NaN`. Method shorthand gets `this` from the call (`report.summary()`), which also lets other objects borrow the methods, as the last test shows.',
+    explanation: 'An arrow function has no `this` of its own. Defined in an object literal at the top of a module, it uses the module\'s `this`, which is `undefined`. So `total` throws when called, and `summary` hid that behind `?.` and `Number(...)` (`Number(undefined)` is `NaN`). Method shorthand gets `this` from the call (`report.summary()`), which also lets other objects borrow the methods, as the last test shows.',
   }),
   await checkedQuiz({
     slug: 'quiz-settimeout-this', title: '`this` inside a timer callback', skills: ['code-reading'],
@@ -597,11 +597,11 @@ const thisBinding = lesson('this-binding', '`this`, Methods & Callbacks', thisMd
     options: ['A:undefined B:Saved', 'A:Saved B:Saved', 'A:Saved B:undefined', 'A:undefined B:undefined'],
     answer: 'A:undefined B:Saved',
     hints: ['Each callback is later called as a bare function, `cb()`. Which kind of function ignores how it is called?'],
-    explanation: 'Both callbacks are later called as plain `cb()`. The `function` callback gets `this === undefined` (class code is strict), so it returns `A:undefined`. The arrow captured the method\'s `this` (the toast) when it was created: `B:Saved`. Real `setTimeout` callbacks behave the same way.',
+    explanation: 'Both callbacks are later called as plain `cb()`. The `function` callback gets `this === undefined` (class code is strict), so it returns `A:undefined`. The arrow captured the method\'s `this` (the toast) when it was created: `B:Saved`. A real `setTimeout` prints the same thing for a different reason: the timer does pass a `this` to a `function` callback (the `Timeout` object in Node, `window` in a browser), but that object has no `text` either, while the arrow still sees the toast.',
   }),
   stepsEx({
     slug: 'walk-find-this-call-sites', title: 'Where is this method called from?', skills: ['code-reading'],
-    prompt: 'A bug report says `TypeError: Cannot read properties of undefined (reading \'rows\')` happens "sometimes". Walk through the investigation.\n\n' + fence(code`
+    prompt: 'A bug report from a Node service says `TypeError: Cannot read properties of undefined (reading \'rows\')` happens "sometimes". Each function below runs on a different path through the app. Walk through the investigation.\n\n' + fence(code`
       class Table {
         constructor(rows) { this.rows = rows; }
         sortBy(key) {
@@ -611,21 +611,25 @@ const thisBinding = lesson('this-binding', '`this`, Methods & Callbacks', thisMd
       }
 
       const table = new Table([{ n: 2 }, { n: 1 }]);
-      table.sortBy('n');                         // call site 1
-      const actions = { sort: table.sortBy };    // call site 2
-      actions.sort('n');
-      setTimeout(table.sortBy, 0, 'n');          // call site 3
+      const actions = { sort: table.sortBy };
+
+      function onLoad() { table.sortBy('n'); }                      // call site 1
+      function onMenuClick() { actions.sort('n'); }                 // call site 2
+      function onRefresh() { setTimeout(table.sortBy, 0, 'n'); }    // call site 3
+      function onPrefs(prefs) { return prefs.then(table.sortBy); }  // call site 4 (prefs: a promise for the sort key)
     `),
     steps: [
-      { text: 'The error reads `.rows` of `undefined`, so at that moment `this` is `undefined` inside `sortBy`. `this` depends on the call, so list every call site.',
+      { text: 'The error reads `.rows` of `undefined`, so at that moment `this` is `undefined` inside `sortBy`. `this` depends on the call, not on where the method was written, so list every call site.',
         question: 'At call site 1, what is `this`?', options: ['`table`', '`undefined`', 'the `actions` object', 'the global object'], answer: 0 },
       { text: 'Call site 1 is `table.sortBy(...)`, a method call on `table`, so it works. Call site 2 stores the function on another object and calls `actions.sort("n")`.',
         question: 'At call site 2, what is `this`?', options: ['`actions`', '`table`', '`undefined`', 'the `Table` class'], answer: 0 },
-      { text: 'Call site 2 is a method call on `actions`, so `this` is `actions`, which has no `rows`. `[...this.rows]` then throws `this.rows is not iterable`, a different error. Call site 3 hands the bare function to `setTimeout`.',
-        question: 'Which call site produces the reported error message?', options: ['Call site 3: the timer calls it with no object', 'Call site 1', 'Call site 2', 'None of them'], answer: 0 },
-      { text: 'Call site 3 calls `sortBy` with no object, so `this` is `undefined` and reading `.rows` throws the reported message. It is "sometimes" because it only happens when that timer path runs. Fix every detached call site: `setTimeout(() => table.sortBy("n"), 0)` and `{ sort: (k) => table.sortBy(k) }`, or make `sortBy` an arrow class field.' },
+      { text: 'Call site 2 is a method call on `actions`, so `this` is `actions`, which has no `rows`. `this.rows` is `undefined` and spreading it throws `TypeError: this.rows is not iterable`: a bug, but not the reported message. Call site 3 hands the detached function to `setTimeout`.',
+        question: 'In Node, what is `this` when the timer calls `sortBy` at call site 3?', options: ['The timer\'s own `Timeout` object', '`undefined`', '`table`', 'The `Table` class'], answer: 0 },
+      { text: 'Timers do not call their callback bare. Node calls it with `this` set to the `Timeout` object that `setTimeout` returned (a browser uses `window`). Neither has `rows`, so call site 3 fails like call site 2: `this.rows is not iterable`, thrown later from the timer as an uncaught exception. Call site 4 passes the detached function to `.then`.',
+        question: 'Which call site produces the reported error message?', options: ['Call site 4: a promise calls its callback with no `this`', 'Call site 3', 'Call site 2', 'Call site 1'], answer: 0 },
+      { text: 'A promise calls a `.then` callback as a plain function. Class bodies are strict code, so `this` is `undefined` and reading `.rows` throws the reported message, which surfaces as a rejected promise. It is "sometimes" because it only happens on the path that loads preferences. All three detached uses are bugs, so fix each one: `prefs.then((key) => table.sortBy(key))`, `setTimeout(() => table.sortBy("n"), 0)` and `{ sort: (k) => table.sortBy(k) }`, or make `sortBy` an arrow class field so it cannot be detached.' },
     ],
-    explanation: 'Errors about `this` are found by listing call sites, not by staring at the method body. The exact message tells you what `this` was: reading a property of `undefined` means a detached call, and "not iterable" means the wrong object.',
+    explanation: 'Errors about `this` are found by listing call sites, not by staring at the method body. The exact message tells you what `this` was. "Cannot read properties of undefined" means the function was called with no receiver at all (a bare call, a `.then` or an array-method callback). "not iterable" means it was called on the wrong object: another object it was copied onto, or whatever the caller chose as `this`, such as the `Timeout` object for a Node timer.',
   }),
 ]);
 

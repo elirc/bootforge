@@ -541,7 +541,7 @@ The first point is the one people miss, and finding that out at a checkpoint is 
       { text: 'There are no backticks, so the whole text is one prose piece. First it is escaped.',
         question: 'What does `<script>x</script>` become?', options: ['`&lt;script&gt;x&lt;/script&gt;`', '`<script>x</script>`', 'It is removed'], answer: 0 },
       { text: 'The tags are now harmless text. Next, links: the pattern finds `[me](javascript:alert(1)`. The URL stops at the first `)` and starts with `javascript:`.',
-        question: 'What does the link turn into?', options: ['Just the label `me` (plus the leftover `)`)', 'A working link', 'An empty string'], answer: 0 },
+        question: 'What does the link turn into?', options: ['Just the label `me` (plus the leftover `)`)', 'A working link', 'An empty string, since the link is dropped entirely'], answer: 0 },
       { text: '`safeUrl` rejects `javascript:`, so only the label is kept, followed by the stray `)` that was not part of the match. Finally emphasis runs.',
         question: 'What does `**post**` become?', options: ['`<strong>post</strong>`', '`<em>post</em>`', '`**post**`'], answer: 0 },
       { text: 'Final output:\n\n```html\nNice <strong>post</strong> &lt;script&gt;x&lt;/script&gt; me)\n```\n\nThe only real tag is the `<strong>` the renderer added itself.' },

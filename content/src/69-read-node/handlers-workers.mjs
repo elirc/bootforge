@@ -144,7 +144,7 @@ app.use((err, req, res, next) => {
 });`,
     check: { driver: `const res = await app.handle({ path: '/orders' });\nconsole.log(res.status, JSON.stringify(res.body));`, buggy: 'error handler: response already sent\n401 {"error":"login required"}', fixed: '401 {"error":"login required"}' },
     hints: ['After the 401 is sent, does the auth middleware stop?'],
-    explanation: 'Without `return`, the auth middleware sends 401 **and then** calls `next()`. The route then tries to send a 200, `send` throws "response already sent", and the error is routed to the error handler. In real Express this is the `ERR_HTTP_HEADERS_SENT` crash. Pattern: whenever a middleware answers, it must also stop (`return res.send(...)`).',
+    explanation: 'Without `return`, the auth middleware sends 401 **and then** calls `next()`. The route then tries to send a 200, `send` throws "response already sent", and the error is routed to the error handler. In real Express this is the `ERR_HTTP_HEADERS_SENT` error ("Cannot set headers after they are sent to the client") in the logs; the process keeps running. Pattern: whenever a middleware answers, it must also stop (`return res.send(...)`).',
   }),
   await spotFix({
     slug: 'spot-route-before-auth', title: 'The export is public', skills: ['code-reading', 'debugging', 'authorization'],

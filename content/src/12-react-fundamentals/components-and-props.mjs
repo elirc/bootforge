@@ -40,10 +40,10 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-props-readonly',
       prompt: 'Inside a component, why must you never write `props.value = 42`?',
       options: [
-        "Props belong to the parent; mutating them changes the parent's data behind its back",
+        'Props belong to the caller; mutating them changes the parent\'s data',
         'It throws a TypeError in all JavaScript environments',
         'Because props can only hold strings',
-        'You can: React passes each component a fresh copy of props, so the change stays local to this render',
+        'You can — React copies props defensively on every render',
       ],
       answer: 0,
       explanation:
@@ -53,21 +53,21 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-capitalization',
       prompt: 'What is the difference between `<badge />` and `<Badge />` in JSX?',
       options: [
-        "Lowercase compiles to the host tag *string* 'badge'; capitalized compiles to a call of your Badge function",
-        'Only indentation style — both call your component',
+        "Lowercase becomes the tag string 'badge'; capitalized calls your Badge",
+        'Only indentation style — both forms call your component function in the same way',
         'Lowercase is faster',
-        'Capitalized tags are reserved for class components; lowercase tags are how you write function components',
+        'Capitalized tags are only for class components',
       ],
       answer: 0,
       explanation:
-        "The case is how the compiler tells them apart. It cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
+        "The compiler cannot know your intent, so the convention is load-bearing: lowercase → `h('badge', …)` (a bogus HTML tag, silently wrong), capitalized → `Badge({...})`. A component that mysteriously renders as an unknown element is almost always a casing bug.",
     }),
     quiz({
       slug: 'quiz-default-destructure',
       prompt:
         'With `function Avatar({ size = 48 }) {…}`, which calls render with size 48?',
       options: [
-        '`Avatar({})` and `Avatar({ size: undefined })`',
+        '`Avatar({})` and `Avatar({ size: undefined })`: only undefined',
         'Also `Avatar({ size: null })` — null triggers defaults too',
         'Also `Avatar({ size: 0 })` — all falsy values trigger defaults',
         'Only `Avatar({ size: 48 })`',
@@ -93,14 +93,14 @@ In this course you write components exactly as the compiler sees them: exported 
       slug: 'quiz-purity',
       prompt: 'Why does React insist that rendering be pure (same props → same returned tree, no side effects during render)?',
       options: [
-        'So React can call a component any number of times, skip it, or restart it safely',
+        'So React can call them any number of times, or skip them, safely',
         'Because impure functions are slower to parse',
-        "So React can cache each component's first output forever and never call the same component twice",
+        'Purity is only a style convention with no runtime consequence',
         'To prevent components from using local variables',
       ],
       answer: 0,
       explanation:
-        'React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value, with no observable effect beyond the return value. React does not cache a component\'s output unless you opt in (with memo); by default it calls the component again on every re-render. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.',
+        'React owns the render schedule: it may render a component twice in dev (StrictMode does, deliberately), skip renders, or throw a half-finished render away. All of that is safe only if rendering merely computes a value. Effects — fetching, timers, mutation — live in handlers and effect hooks, never in the render path.',
     }),
     outputComponentDefaults,
     ...variants(
@@ -128,6 +128,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ label: 'Hi' }], expect: el('span', { className: 'badge badge-gray' }, ['Hi']) },
             { args: [{ label: 'Go', color: 'green' }], expect: el('span', { className: 'badge badge-green' }, ['Go']) },
+            { args: [{"label":"Ken"}], expect: {"type":"span","props":{"className":"badge badge-gray"},"children":["Ken"]}, label: 'another input' },
           ],
           sol: code`
             export function BadgeD({ label, color = 'gray' }) {
@@ -135,6 +136,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: "color = 'gray' right inside the destructuring pattern.",
+          hint2: "function BadgeD({ label, color = 'gray' }) { return { type: 'span', props: { className: 'badge badge-' + color }, children: [label] }; }",
           why: "The default lives in the signature, so every use of `color` below is guaranteed a value — no scattered `color || 'gray'` repairs. Callers can omit the prop; the component's contract fills the gap.",
         },
         {
@@ -144,6 +146,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ name: 'Ada' }], expect: el('p', {}, ['Hello, Ada!']) },
             { args: [{}], expect: el('p', {}, ['Hello, stranger!']) },
+            { args: [{"name":"Grace"}], expect: {"type":"p","props":{},"children":["Hello, Grace!"]}, label: 'another input' },
           ],
           sol: code`
             export function Greeting({ name = 'stranger' }) {
@@ -151,6 +154,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'A destructuring default handles the missing prop; then it is plain string concatenation.',
+          hint2: "function Greeting({ name = 'stranger' }) { return { type: 'p', props: {}, children: ['Hello, ' + name + '!'] }; }",
           why: 'Content, like classes, is just computed data. One default keeps the render expression branch-free — simpler than an if/else building two nearly identical trees.',
         },
         {
@@ -160,6 +164,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ src: '/a.png' }], expect: el('img', { src: '/a.png', width: 48, height: 48 }, []) },
             { args: [{ src: '/b.png', size: 96 }], expect: el('img', { src: '/b.png', width: 96, height: 96 }, []) },
+            { args: [{"src":"/a.png b"}], expect: {"type":"img","props":{"src":"/a.png b","width":48,"height":48},"children":[]}, label: 'another input' },
           ],
           sol: code`
             export function Avatar({ src, size = 48 }) {
@@ -167,6 +172,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'One prop fans out into two attributes — width and height both take size.',
+          hint2: "Destructure { src, size = 48 } and use size for both width and height.",
           why: 'Components routinely reshape their props: the caller thinks in one concept (size), the element needs two attributes. That translation layer is a core job of components — the caller never learns what the markup required.',
         },
         {
@@ -176,6 +182,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ cents: 1999 }], expect: el('span', { className: 'price' }, ['$19.99']) },
             { args: [{ cents: 5 }], expect: el('span', { className: 'price' }, ['$0.05']) },
+            { args: [{"cents":2003}], expect: {"type":"span","props":{"className":"price"},"children":["$20.03"]}, label: 'another input' },
           ],
           sol: code`
             export function PriceTag({ cents }) {
@@ -183,6 +190,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'Store integer cents, format at the edge — the money rule applies to UIs too.',
+          hint2: "'$' + (cents / 100).toFixed(2) gives the display text.",
           why: 'The component is the "display edge" where integer cents finally become a string. Data stays exact right up until the moment it turns into pixels — the same discipline as in the SQL and JS courses, now in the view layer.',
         },
         {
@@ -198,6 +206,7 @@ In this course you write components exactly as the compiler sees them: exported 
               args: [{ user: { name: 'Linus', role: 'viewer' } }],
               expect: el('div', { className: 'user-card' }, [el('strong', {}, ['Linus']), el('em', {}, ['viewer'])]),
             },
+            { args: [{"user":{"name":"Grace","role":"admin"}}], expect: {"type":"div","props":{"className":"user-card"},"children":[{"type":"strong","props":{},"children":["Grace"]},{"type":"em","props":{},"children":["admin"]}]}, label: 'another input' },
           ],
           sol: code`
             export function UserCard({ user }) {
@@ -212,6 +221,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'The prop is a whole object — reach into it with user.name / user.role.',
+          hint2: "function UserCard({ user }) { children: [strong with user.name, em with user.role] }",
           why: 'Props can carry entire records, not just scalars. Passing `user` whole (instead of name+role separately) keeps the call site stable when UserCard later needs a third field — a real API-design tradeoff teams argue about.',
         },
         {
@@ -224,6 +234,7 @@ In this course you write components exactly as the compiler sees them: exported 
               args: [{ href: 'https://x.y', label: 'Out', external: true }],
               expect: el('a', { className: 'btn', href: 'https://x.y', target: '_blank', rel: 'noreferrer' }, ['Out']),
             },
+            { args: [{"href":"/in b","label":"Ken"}], expect: {"type":"a","props":{"className":"btn","href":"/in b"},"children":["Ken"]}, label: 'another input' },
           ],
           sol: code`
             export function LinkButton({ href, label, external = false }) {
@@ -235,6 +246,7 @@ In this course you write components exactly as the compiler sees them: exported 
               return { type: 'a', props, children: [label] };
             }
           `,
+          nudge: "The href always goes in props; the extra props appear only when the prompt's condition holds.",
           hint: 'Build the props object first, conditionally add keys, then return the element.',
           why: 'Conditionally *present* props (not just conditional values) are built by assembling the props object in steps — the object spread equivalent is `{ ...base, ...(external ? extras : {}) }`. Omitting versus setting-to-undefined matters when trees are compared.',
         },
@@ -257,6 +269,7 @@ In this course you write components exactly as the compiler sees them: exported 
                 el('span', { className: 'stat-label' }, ['Uptime']),
               ]),
             },
+            { args: [{"label":"Barbara","value":47}], expect: {"type":"div","props":{"className":"stat"},"children":[{"type":"span","props":{"className":"stat-value"},"children":[47]},{"type":"span","props":{"className":"stat-label"},"children":["Barbara"]}]}, label: 'another input' },
           ],
           sol: code`
             export function Stat({ label, value }) {
@@ -271,6 +284,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'Visual order = children order: value first, label second.',
+          hint2: "Two span children: { className: 'stat-value' } with the value, then the label span.",
           why: 'A dashboard tile as a function. Note the number 42 passes straight through as a child — components do not stringify; the renderer does. Keeping values typed until the last moment preserves formatting options downstream.',
         },
         {
@@ -293,6 +307,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'Clamp with Math.min/Math.max before building the tree.',
+          hint2: "const pct = Math.min(100, Math.max(0, percent)); then use pct wherever the tree needs it.",
           why: 'Components defend themselves: percent arrives from who-knows-where, and a 130% progress bar is a layout bug waiting to render. Validating/clamping props at the top of the function keeps the returned tree always-sane.',
         },
         {
@@ -302,6 +317,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ level: 2, text: 'Hi' }], expect: el('h2', {}, ['Hi']) },
             { args: [{ level: 6, text: 'Fine print' }], expect: el('h6', {}, ['Fine print']) },
+            { args: [{"level":2,"text":"Grace"}], expect: {"type":"h2","props":{},"children":["Grace"]}, label: 'another input' },
           ],
           sol: code`
             export function Heading({ level, text }) {
@@ -309,6 +325,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: "The tag is a string — build it: 'h' + level.",
+          hint2: "return { type: 'h' + level, props: {}, children: [text] };",
           why: "Because type is just a string in the element object, computing it is trivial — 'h' + level. In JSX this requires the capitalized-variable trick (`const Tag = 'h' + level; <Tag>`), which makes perfect sense once you've seen the object underneath.",
         },
         {
@@ -334,6 +351,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ text: 'short', max: 10 }], expect: el('span', { className: 'truncated' }, ['short']) },
             { args: [{ text: 'a very long title', max: 6 }], expect: el('span', { className: 'truncated' }, ['a very…']) },
+            { args: [{"text":"short","max":15}], expect: {"type":"span","props":{"className":"truncated"},"children":["short"]}, label: 'another input' },
           ],
           sol: code`
             export function Truncated({ text, max }) {
@@ -341,6 +359,7 @@ In this course you write components exactly as the compiler sees them: exported 
               return { type: 'span', props: { className: 'truncated' }, children: [display] };
             }
           `,
+          nudge: "Short text passes through unchanged; only text longer than max is shortened.",
           hint: 'Compute the display string first (slice + ellipsis), then build the element.',
           why: 'Derived display content again: the component owns the truncation policy so every call site stays one line. The ellipsis is appended only in the overflow branch — no "short…" bugs.',
         },
@@ -351,6 +370,7 @@ In this course you write components exactly as the compiler sees them: exported 
           cases: [
             { args: [{ name: 'ada lovelace' }], expect: el('span', { className: 'initials' }, ['AL']) },
             { args: [{ name: 'Grace Hopper' }], expect: el('span', { className: 'initials' }, ['GH']) },
+            { args: [{"name":"grace hopper"}], expect: {"type":"span","props":{"className":"initials"},"children":["GH"]}, label: 'another input' },
           ],
           sol: code`
             export function Initials({ name }) {
@@ -360,6 +380,7 @@ In this course you write components exactly as the compiler sees them: exported 
             }
           `,
           hint: 'Split on the space, take each first character, uppercase the pair.',
+          hint2: "name.split(' ').map((w) => w[0]).join('').toUpperCase() as the single child.",
           why: 'Non-trivial computation belongs INSIDE the component, before the return — the tree at the bottom stays a clean declaration of structure. "Compute first, declare last" is the readable component shape.',
         },
       ],
@@ -373,7 +394,7 @@ In this course you write components exactly as the compiler sees them: exported 
           difficulty: 2,
           starter: `export function ${p.fn}(/* props */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -410,6 +431,7 @@ Example: \`MemberRow({ member: { name: 'Ada', plan: 'pro' }, highlight: true })\
             el('span', { className: 'plan plan-team' }, ['team']),
           ]),
         },
+        { args: [{"member":{"name":"Grace","plan":"pro2"},"highlight":false}], expect: {"type":"div","props":{"className":"row"},"children":[{"type":"strong","props":{},"children":["Grace"]},{"type":"span","props":{"className":"role"},"children":["MEMBER"]},{"type":"span","props":{"className":"plan plan-pro2"},"children":["pro2"]}]}, label: 'another input' },
       ],
       difficulty: 3,
       starter: 'export function MemberRow({ member, highlight = false }) {\n  // your code here\n}\n',

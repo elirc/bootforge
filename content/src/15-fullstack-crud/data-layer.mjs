@@ -50,7 +50,7 @@ Hand a caller a direct reference into your store and every function in the codeb
       prompt:
         'A repository `findById` returns the stored object itself (not a copy). A handler then does `row.title = ""` for display purposes. What happens?',
       options: [
-        'The stored row itself now has an empty title for every reader',
+        'The stored row is corrupted, and every later reader sees the blank title',
         'Nothing — objects returned from functions are frozen',
         'An error, because repositories lock their rows',
         'Only that handler sees the change; objects are copied on assignment',
@@ -63,9 +63,9 @@ Hand a caller a direct reference into your store and every function in the codeb
       slug: 'quiz-soft-delete',
       prompt: 'Why do many production systems *soft-delete* (set a `deletedAt` timestamp) instead of actually removing rows?',
       options: [
-        'It keeps the row for undo, history, and foreign keys',
-        'DELETE statements are slower than UPDATE statements',
-        'A DELETE cannot be undone even inside an open transaction',
+        'Undo, audit history and references keep working; reads filter it out',
+        'DELETE statements are slower than UPDATE statements on every database engine in use',
+        'Databases cannot actually remove rows',
         'Soft-deleted rows use less disk space',
       ],
       answer: 0,
@@ -76,9 +76,9 @@ Hand a caller a direct reference into your store and every function in the codeb
       slug: 'quiz-null-vs-throw',
       prompt: 'Why does `findById` return `null` for a missing row instead of throwing?',
       options: [
-        'A missing row is an expected outcome, not an exceptional one',
+        '"Not there" is a normal outcome, so null makes callers handle it',
         'Throwing is forbidden inside factory functions',
-        'Creating an Error captures a stack trace, which is too slow for every lookup',
+        'null is faster to create than an Error object',
         'So that findById can be used in template literals',
       ],
       answer: 0,
@@ -118,6 +118,7 @@ Hand a caller a direct reference into your store and every function in the codeb
           ],
           sol: 'export function findIndexById(rows, id) {\n  return rows.findIndex((r) => r.id === id);\n}',
           hint: 'findIndex with a strict-equality predicate.',
+          hint2: "return rows.findIndex((r) => r.id === id);",
           why: 'Every update/remove starts by locating the row, and `-1` is the "not found" sentinel the caller branches on to produce a 404. Strict equality means the string "2" never matches the number 2 — id types are part of your contract.',
         },
         {
@@ -135,9 +136,11 @@ Hand a caller a direct reference into your store and every function in the codeb
               ],
             },
             { args: [REPO_SEED, { id: 99, title: 'ghost' }], expect: REPO_SEED },
+            { args: [[{"id":3,"title":"Add tests2","done":true},{"id":2,"title":"Build API b","done":true},{"id":1,"title":"Write spec2","done":false}],{"id":2,"title":"Build API v2 b","done":false}], expect: [{"id":3,"title":"Add tests2","done":true},{"id":2,"title":"Build API v2 b","done":false},{"id":1,"title":"Write spec2","done":false}], label: 'another input' },
           ],
           sol: 'export function replaceById(rows, row) {\n  return rows.map((r) => (r.id === row.id ? row : r));\n}',
           hint: 'map, swapping in the new row where the id matches.',
+          hint2: "return rows.map((r) => (r.id === row.id ? row : r));",
           why: '`map` always builds a new array, so the input is untouched — the immutable-update idiom that React state and Redux reducers are built on. The no-match case degrades gracefully into a copy.',
         },
         {
@@ -154,9 +157,11 @@ Hand a caller a direct reference into your store and every function in the codeb
               ],
             },
             { args: [REPO_SEED, 99], expect: REPO_SEED },
+            { args: [[{"id":3,"title":"Add tests2","done":true},{"id":2,"title":"Build API b","done":true},{"id":1,"title":"Write spec2","done":false}],2], expect: [{"id":3,"title":"Add tests2","done":true},{"id":1,"title":"Write spec2","done":false}], label: 'another input' },
           ],
           sol: 'export function removeById(rows, id) {\n  return rows.filter((r) => r.id !== id);\n}',
           hint: 'filter keeps everything that is NOT the target.',
+          hint2: "return rows.filter((r) => r.id !== id);",
           why: 'Deletion as filtration: keep everything else. Like map, filter returns a fresh array, so callers holding the old one see history, not surprises.',
         },
       ],
@@ -170,7 +175,7 @@ Hand a caller a direct reference into your store and every function in the codeb
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -487,6 +492,7 @@ Hand a caller a direct reference into your store and every function in the codeb
               ],
             },
             { args: [REPO_SEED, 'title', 'nope'], expect: [] },
+            { args: [[{"id":3,"title":"Add tests2","done":true},{"id":2,"title":"Build API b","done":true},{"id":1,"title":"Write spec2","done":false}],"done",true], expect: [{"id":3,"title":"Add tests2","done":true},{"id":2,"title":"Build API b","done":true}], label: 'another input' },
           ],
           sol: code`
             export function findAllBy(rows, field, value) {
@@ -494,6 +500,7 @@ Hand a caller a direct reference into your store and every function in the codeb
             }
           `,
           hint: 'filter, then map-to-copies — the repository copy rule applies to bulk reads too.',
+          hint2: "return rows.filter((r) => r[field] === value).map((r) => ({ ...r }));",
           why: 'Field-based finders (findAllBy("done", false)) are the next thing every repository grows after findById. The map-to-copies step is easy to forget on bulk reads, and forgetting it hands out references to the whole matching subset at once.',
         },
         {
@@ -508,6 +515,7 @@ Hand a caller a direct reference into your store and every function in the codeb
           ],
           sol: 'export function existsById(rows, id) {\n  return rows.some((r) => r.id === id);\n}',
           hint: 'Array.prototype.some.',
+          hint2: "return rows.some((r) => r.id === id);",
           why: 'Existence checks deserve their own method because callers that only need a boolean should not pay for (or receive) the row — `some` short-circuits on the first hit and leaks nothing. SQL spells this SELECT EXISTS.',
         },
         {
@@ -522,6 +530,7 @@ Hand a caller a direct reference into your store and every function in the codeb
           ],
           sol: 'export function pluck(rows, field) {\n  return rows.map((r) => r[field]);\n}',
           hint: 'One map.',
+          hint2: "return rows.map((r) => r[field]);",
           why: 'Plucking ids or titles out of result sets happens constantly — building IN clauses, dropdowns, dedupe sets. Primitives need no copying, so a bare map is already safe; the repository discipline is about references, not values.',
         },
       ],
@@ -535,7 +544,7 @@ Hand a caller a direct reference into your store and every function in the codeb
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -702,7 +711,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       slug: 'quiz-params-not-concat',
       prompt: 'Why `WHERE title LIKE \'%\' || ? || \'%\'` with a bound parameter, instead of building `\'%\' + search + \'%\'` into the SQL string in JavaScript?',
       options: [
-        'A bound value stays data and can never change the SQL statement',
+        "A bound parameter is data, never SQL, so input cannot change the query",
         'String concatenation in JavaScript is slower than SQL concatenation',
         'SQLite does not allow % characters in SQL text',
         'Both are equally safe; it is a style preference',
@@ -744,7 +753,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       seed: TODOS_SEED,
       sql: 'SELECT COUNT(*) AS total FROM todos WHERE user_id = ?',
       paramSets: [[1], [2]],
-      hints: ['COUNT(*) AS total — the alias becomes the JavaScript property name.'],
+      hints: ['COUNT(*) AS total — the alias becomes the JavaScript property name.', "SELECT COUNT(*) AS total FROM todos WHERE user_id = ?"],
       explanation:
         'This is the second query every paginated endpoint runs: the page itself plus the total for `meta`. The AS alias is load-bearing — without it the property would be the unwieldy `COUNT(*)`, and your meta-building code reads `row.total`.',
     }),
@@ -772,7 +781,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
         [0, 2],
         [1, 5],
       ],
-      hints: ['WHERE, then ORDER BY ... DESC, then LIMIT — SQL clause order is fixed.'],
+      hints: ['WHERE, then ORDER BY ... DESC, then LIMIT — SQL clause order is fixed.', "SELECT id, title, created_at FROM todos WHERE done = ? ORDER BY created_at DESC LIMIT ?"],
       explanation:
         'The filter-sort-paginate pipeline from the api-patterns module, compressed into one statement the database can optimize. `done = ?` binds 0/1 because SQLite has no boolean type — the JavaScript layer translates. Newest-first with a LIMIT is the "recent items" query every dashboard runs.',
     }),
@@ -813,7 +822,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       sql: 'INSERT INTO todos (user_id, title, created_at) VALUES (?, ?, ?)',
       paramSets: [[3, 'New task', '2024-02-01']],
       verify: 'SELECT id, user_id, title, done, created_at FROM todos ORDER BY id',
-      hints: ['Name only the columns you provide; done and id take care of themselves.'],
+      hints: ['Name only the columns you provide; done and id take care of themselves.', "INSERT INTO todos (user_id, title, created_at) VALUES (?, ?, ?)"],
       explanation:
         'Letting the DEFAULT fill `done` and the INTEGER PRIMARY KEY assign `id` keeps the statement minimal and the defaults in one place — the schema. The verify-SELECT shows row 8 arriving with done = 0 without the INSERT ever mentioning it.',
     }),
@@ -828,7 +837,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
         [0, 1],
       ],
       verify: 'SELECT id, done FROM todos ORDER BY id',
-      hints: ['SET first, WHERE second — and so bind the value before the id.'],
+      hints: ['SET first, WHERE second — and so bind the value before the id.', "UPDATE todos SET done = ? WHERE id = ?"],
       explanation:
         'The one-row UPDATE keyed on the primary key is the workhorse of every PATCH endpoint. Parameter order follows text order: the SET value binds first, the WHERE id second — swapping them "works" (no error) and corrupts data, which is why the tests pin both directions.',
     }),
@@ -846,6 +855,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       verify: 'SELECT key, value FROM settings ORDER BY key',
       hints: [
         'ON CONFLICT names the unique column; excluded.value is the value you tried to insert.',
+        "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
       ],
       explanation:
         'The upsert removes a read-check-write round trip *and* its race condition: two concurrent "save setting" requests cannot both decide to INSERT and have one explode. `excluded` is SQLite\'s name for the phantom row that lost the conflict — exactly the new value you want to keep.',
@@ -858,7 +868,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       sql: 'DELETE FROM todos WHERE user_id = ? AND done = 1',
       paramSets: [[2]],
       verify: 'SELECT id, user_id, title, done FROM todos ORDER BY id',
-      hints: ['Two conditions ANDed in the WHERE — the blast radius is exactly their intersection.'],
+      hints: ['Two conditions ANDed in the WHERE — the blast radius is exactly their intersection.', "DELETE FROM todos WHERE user_id = ? AND done = 1"],
       explanation:
         'A compound WHERE is the difference between "clear Grace\'s completed todos" and a support incident. Both completed Grace rows (4 and 7) go; her open one survives, as does everyone else\'s data — the verify-SELECT is effectively the blast-radius audit.',
     }),
@@ -869,7 +879,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       seed: TODOS_SEED,
       sql: 'SELECT id, title FROM todos WHERE user_id = ? ORDER BY created_at DESC',
       paramSets: [[1], [3]],
-      hints: ['WHERE on the foreign key, ORDER BY the timestamp DESC.'],
+      hints: ['WHERE on the foreign key, ORDER BY the timestamp DESC.', "SELECT id, title FROM todos WHERE user_id = ? ORDER BY created_at DESC"],
       explanation:
         'The "my items" query of every multi-user CRUD app: scope by the owner, order by recency. Scoping in SQL (not filtering in JavaScript after fetching everyone’s rows) matters for both performance and privacy — rows that never leave the database can never leak.',
     }),
@@ -879,7 +889,7 @@ One statement, two outcomes: insert when the key is new, update when it exists. 
       prompt: `Export \`query\`: for each value of \`done\`, the number of todos — columns \`done\` and \`n\` (alias of COUNT(*)), grouped by \`done\`, ordered by \`done\`.\n\n${TODOS_MD}`,
       seed: TODOS_SEED,
       sql: 'SELECT done, COUNT(*) AS n FROM todos GROUP BY done ORDER BY done',
-      hints: ['GROUP BY done collapses the rows; COUNT(*) sizes each group.'],
+      hints: ['GROUP BY done collapses the rows; COUNT(*) sizes each group.', "SELECT done, COUNT(*) AS n FROM todos GROUP BY done ORDER BY done"],
       explanation:
         'GROUP BY is countBy from the filtering lesson pushed into the database: 4 open, 3 done, computed where the rows live. Dashboards and badge counts ("3 open") are exactly this query, and the explicit ORDER BY keeps the result shape deterministic.',
     }),
@@ -1003,7 +1013,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       slug: 'quiz-rollback',
       prompt: 'Inside a transaction you ran one UPDATE, then discovered the business rule fails. What does `ROLLBACK` do?',
       options: [
-        'Undoes every change made since BEGIN and ends the transaction',
+        'Undoes every change since BEGIN, and ends the transaction',
         'Undoes only the most recent statement',
         'Marks the transaction failed but keeps the changes for inspection',
         'Retries the transaction from the top',
@@ -1017,8 +1027,8 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       prompt:
         'An optimistic-concurrency UPDATE (`... WHERE id = ? AND version = ?`) reports `changes: 0` while the row definitely exists. What happened, and what should the API return?',
       options: [
-        'Another writer bumped the version; return 409 Conflict',
-        'The database is busy — return 503 and retry automatically',
+        'Another writer changed the row since it was read: answer 409 Conflict',
+        'The database is busy — return 503 and let the client retry the update automatically',
         'Nothing changed because the new values equal the old ones — return 200',
         'The row is locked — wait and run the UPDATE again unchanged',
       ],
@@ -1381,7 +1391,7 @@ UPDATE docs SET title = ?, version = version + 1 WHERE id = ? AND version = ?
       slug: 'quiz-nested-begin',
       prompt: "A request handler starts failing with `cannot start a transaction within a transaction` on every call. What is the most likely bug?",
       options: [
-        'A previous request left its transaction open without COMMIT or ROLLBACK',
+        'An earlier path returned without COMMIT or ROLLBACK, leaving one open',
         'The database file is corrupted',
         'Two different tables were written in one transaction, which is not allowed',
         'BEGIN was spelled in uppercase',
@@ -1634,9 +1644,9 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       slug: 'quiz-why-ordered',
       prompt: 'Why must migrations run in a fixed order, with the applied ones recorded?',
       options: [
-        'Later migrations build on earlier ones; the record makes re-runs a no-op',
+        'Later migrations build on earlier ones, and recording makes reruns safe',
         'Databases require alphabetical DDL',
-        'Order lets migrations run in parallel; the record is a log of who ran them',
+        'Order only matters for performance',
         'Recording is just for debugging; the runner would work without it',
       ],
       answer: 0,
@@ -1648,7 +1658,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       prompt:
         'You need to rename the `title` column to `name` on a live system with old app servers still running. What is the safe sequence?',
       options: [
-        'Add `name`, copy data, switch code to `name`, then drop `title` later',
+        'Add `name`, copy data, switch the code, and drop `title` only later',
         'One RENAME COLUMN migration — databases handle live renames transparently',
         'Drop `title` first so nothing writes to it, then add `name`',
         'Renames are impossible on live systems',
@@ -1661,7 +1671,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
       slug: 'quiz-edit-applied',
       prompt: 'A reviewer asks you to change a column type in migration 0002 — which already ran in production. What do you do?',
       options: [
-        'Write a NEW migration 0005 that alters the type',
+        'Write a new migration 0005; never edit an applied one',
         'Edit 0002 — the runner will notice the change and re-run it',
         'Edit 0002 and delete its row from _migrations in production',
         'Edit 0002 but keep the same id so the history stays clean',
@@ -1688,6 +1698,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
             }
           `,
           hint: 'filter out the applied ones, map to ids.',
+          hint2: "return migrations.filter((m) => !appliedIds.includes(m.id)).map((m) => m.id);",
           why: 'The pending set is always computed from the migration LIST order, never from the applied order — the list is the source of truth for sequencing. filter-then-map keeps it a one-liner.',
         },
         {
@@ -1714,6 +1725,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
               return { ok: true };
             }
           `,
+          nudge: "The applied list must be the start of the migration list, in the same order.",
           hint: 'Position i of appliedIds must equal position i of migrations — a prefix check.',
           why: 'A database whose ledger is not a prefix of your migration list was migrated by a different version of the code (or by hand). Refusing to continue is the safe move: applying more migrations on top of unknown history produces unknowable schemas.',
         },
@@ -1753,6 +1765,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
               return { ok: false, errors };
             }
           `,
+          nudge: "Report every problem, not just the first: duplicates and ids that are out of order.",
           hint: 'A Set for duplicates, a prev variable for ordering; collect every problem.',
           why: 'Zero-padded ids like 0001/0002 make lexicographic order equal numeric order — which is why the convention exists. Linting the list at startup catches the classic merge accident: two branches both adding migration 0007.',
         },
@@ -1767,7 +1780,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1917,6 +1930,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
               return String(last + 1).padStart(4, '0') + '-' + name;
             }
           `,
+          nudge: "Ids look like 0007_name: the next one is one more than the last number, padded to four digits.",
           hint: 'parseInt the first 4 chars of the last id, +1, padStart(4, "0").',
           why: "padStart keeps lexicographic order equal to numeric order through 9999 migrations — the invariant the whole ordered-ids convention rests on. Generating the name mechanically (most tools ship this as `migrate create <name>`) prevents hand-numbering collisions.",
         },
@@ -1938,6 +1952,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
             }
           `,
           hint: 'findIndex, then slice(0, index + 1); -1 means an empty plan.',
+          hint2: "const i = migrations.findIndex((m) => m.id === targetId); return i === -1 ? [] : migrations.slice(0, i + 1).map((m) => m.id);",
           why: 'This is the planning half of upTo from the migrator challenge, extracted pure: find the cut point, take the prefix. Unknown target → empty plan (not "everything") is the same fail-safe choice the migrator makes.',
         },
         {
@@ -1957,6 +1972,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
             }
           `,
           hint: 'One regex: /drop\\s+(table|column)/i.',
+          hint2: "return /drop\\s+(table|column)/i.test(sql);",
           why: "CI pipelines run exactly this kind of lint to force a second approval on destructive migrations — the expand/contract discipline, automated. The \\s+ handles formatting variance, and the last case shows why the regex anchors on the keyword pair, not the word 'drop' alone.",
         },
       ],
@@ -1970,7 +1986,7 @@ Additive changes — new table, new nullable-or-defaulted column — are safe wh
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

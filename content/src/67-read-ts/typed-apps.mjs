@@ -507,7 +507,7 @@ const lab = lesson('client-hunt', 'Bug Hunt: A Typed API Client', labMd, [
     reviewOf: ref('client-hunt', 'fix-network-throw'),
     prompt: 'In the **original** client, `listTickets` returns `Promise<Result<Ticket[]>>`. Which caller code is correct for every case the original client actually produces?',
     options: [
-      'Check `r.ok` for HTTP failures and also catch a rejected transport',
+      'Check `r.ok` for HTTP failures, but also catch, because a rejected transport still escapes',
       'Only check `r.ok`, since the Result type means the client never throws',
       'Only wrap it in try/catch: failures are always thrown',
       'Neither: the client retries until it succeeds',

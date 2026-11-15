@@ -270,9 +270,9 @@ const renders = lesson('renders-and-state', 'Renders, Snapshots & Batching', ren
     `, 'jsx'),
     steps: [
       { text: 'Clicking **Like** sets state in `Page`, so `Page` re-renders: the function runs again and returns a new tree.',
-        question: 'Does `Header` re-render, even though its `user` prop is still "Kim"?', options: ['Yes: children re-render with their parent by default', 'No: its props did not change', 'Only if it uses state', 'Only in development mode'], answer: 0 },
+        question: 'Does `Header` re-render, even though its `user` prop is still "Kim"?', options: ['Yes: children re-render with their parent by default', 'No: its props did not change, so React skips rendering it', 'Only if it uses state', 'Only in development mode'], answer: 0 },
       { text: 'Yes. A child re-renders whenever its parent renders, **regardless of props**, unless it opts out with `memo`. So `Header` and `Sidebar` both re-render.',
-        question: 'Does `Footer` re-render?', options: ['No: it is wrapped in `memo` and `year` is the same', 'Yes, like every child', 'Yes, because `2026` is a new number', 'Only on the first click'], answer: 0 },
+        question: 'Does `Footer` re-render?', options: ['No: it is wrapped in `memo` and `year` is the same', 'Yes, like every child', 'Yes: `memo` compares props by reference, and `2026` is a new number', 'Only on the first click'], answer: 0 },
       { text: '`memo` compares props with `Object.is`. `2026 === 2026`, so `Footer` is skipped. If `Page` passed `style={{ color: "red" }}` or `onClick={() => ...}`, a **new** object or function would be created each render and `memo` would never skip.',
         question: 'Which components run on a Like click?', options: ['Page, Header, Sidebar', 'Page only', 'Page, Header, Sidebar, Footer', 'Header and Sidebar only'], answer: 0 },
       { text: '`Page`, `Header` and `Sidebar` run; `Footer` is skipped. Re-rendering is usually cheap. Read `memo` as "someone measured that this was expensive", and then check that its props are actually stable.' },
@@ -411,7 +411,7 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
     lang: 'jsx',
     check: { driver: `sim.render(<SessionTimer />);\nawait new Promise((r) => setTimeout(r, 3500));\nconsole.log(sim.text());\nsim.render(null);`, buggy: 'Elapsed: 1s', fixed: 'Elapsed: 3s' },
     hints: ['The effect runs once (`[]`). Which render\'s `seconds` does the interval callback see?', 'You can keep the deps as they are if the update does not need to read `seconds` from the closure.'],
-    explanation: 'The effect ran once, during the first render, so its interval callback closed over that render\'s `seconds` (0) and keeps setting `0 + 1`. After the first tick the value is 1, every later tick sets 1 again, and React skips the identical update. The updater `setSeconds((s) => s + 1)` reads the current value instead, so the effect can keep its `[]` deps and its single interval.',
+    explanation: 'The effect ran once, after the first render, so its interval callback closed over that render\'s `seconds` (0) and keeps setting `0 + 1`. After the first tick the value is 1, every later tick sets 1 again, and React skips the identical update. The updater `setSeconds((s) => s + 1)` reads the current value instead, so the effect can keep its `[]` deps and its single interval.',
   }),
   await spotFix({
     slug: 'spot-object-deps', title: 'The report re-fetches on every keystroke', lang: 'jsx', skills: ['code-reading', 'debugging', 'react-rendering'],
@@ -461,7 +461,7 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
   }),
   await spotFix({
     slug: 'spot-missing-cleanup', title: 'Closed widgets keep listening', lang: 'jsx', skills: ['code-reading', 'debugging', 'event-driven'],
-    prompt: 'A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still has a listener, and each update logs a warning about updating an unmounted component. After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.',
+    prompt: 'A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still has a listener, and every price update still calls the closed ticker\'s `setPrice`. (React 18 ignores that call silently, so no warning points you at the leak.) After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.',
     code: code`
       import { useState, useEffect } from 'react';
 
@@ -604,7 +604,7 @@ const effects = lesson('effects', 'Effects, Dependencies & Cleanup', effectsMd, 
     `, 'jsx'),
     steps: [
       { text: '**What does it read?** The effect reads `userId`. **Deps:** `[]`.',
-        question: 'What happens when the parent changes `userId` from 1 to 2?', options: ['Nothing: the effect never re-runs, so it keeps showing user 1', 'It fetches user 2', 'It crashes', 'It fetches both users'], answer: 0 },
+        question: 'What happens when the parent changes `userId` from 1 to 2?', options: ['Nothing: the effect never re-runs, so it keeps showing user 1', 'It fetches user 2, because the `userId` prop changed and effects follow props', 'It crashes', 'It fetches both users'], answer: 0 },
       { text: '`userId` is missing from deps, so the effect ran once with `userId = 1` and never again: the page shows the wrong user. Add `[userId]`. Now check for overlap.',
         question: 'With `[userId]` deps, what can happen if the user switches 1 → 2 quickly and user 1\'s response is slower?', options: ['User 1 overwrites user 2 on screen', 'User 2 is always shown', 'React cancels the first fetch automatically', 'Both names are shown'], answer: 0 },
       { text: 'Nothing cancels the first request, so its late response calls `setUser` with user 1 *after* user 2 loaded. The cleanup needs to ignore stale responses (an `ignore` flag or an `AbortController`).',

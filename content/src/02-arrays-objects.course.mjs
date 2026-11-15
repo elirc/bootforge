@@ -5,6 +5,7 @@ import practiceLab from './02-arrays-objects/practice-lab.mjs';
 
 export default {
   id: 'arrays-objects',
+  strict: true,
   order: 2,
   title: 'Arrays & Objects',
   description:

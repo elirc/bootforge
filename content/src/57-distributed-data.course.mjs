@@ -9,6 +9,7 @@ import practiceLab from './57-distributed-data/practice-lab.mjs';
 export default {
   id: 'distributed-data',
   order: 57,
+  strict: true,
   track: 'architecture',
   title: 'Distributed Data & Workflows',
   description:

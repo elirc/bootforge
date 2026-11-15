@@ -8,6 +8,7 @@ import practiceLab from './51-interview-coding/practice-lab.mjs';
 export default {
   id: 'interview-coding',
   order: 51,
+  strict: true,
   track: 'interview',
   title: 'Coding Interview Patterns',
   description:

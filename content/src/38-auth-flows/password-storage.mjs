@@ -74,7 +74,7 @@ Line by line: split the record into its six fields. Turn the stored hash back in
     prompt: 'You double scrypt\'s `N` from 2^16 to 2^17. What happens to an attacker who has stolen your hash table?',
     options: [
       'Each guess costs about twice the time and twice the memory, so cracking costs roughly double',
-      'Nothing changes for records already stored, and new records are no harder to crack',
+      'Nothing changes for records already stored, and new records are no harder to crack than the old ones',
       'The salt becomes twice as long',
       'Hashes become reversible with the old N',
     ],
@@ -96,11 +96,11 @@ Line by line: split the record into its six fields. Turn the stored hash back in
     prompt: 'Goal: decide what a stored password record must contain so you can verify it years from now.',
     steps: [
       { text: 'Start with the naive version: store only `scryptSync(pw, salt, 32).toString("hex")`.',
-        question: 'What is missing that verification will need?', options: ['The salt and the parameters used', 'The plaintext password', 'Nothing'], answer: 0 },
+        question: 'What is missing that verification will need?', options: ['The salt and the parameters used', 'The plaintext password, for account recovery', 'Nothing'], answer: 0 },
       { text: 'Verification re-derives the key, so it needs the exact salt and the exact N, r, p. Store them next to the hash: `scrypt$1024$8$1$<salt>$<hash>`. The salt is not a secret; its job is uniqueness.',
-        question: 'Next year you raise N to 2048 for new users. How should verification pick N for an old record?', options: ['Use the N stored in that record', 'Use the new default 2048', 'Try both'], answer: 0 },
+        question: 'Next year you raise N to 2048 for new users. How should verification pick N for an old record?', options: ['Use the N stored in that record', 'Use the new default 2048 for every record', 'Try both'], answer: 0 },
       { text: 'Each record says how it was made, so old and new records verify side by side. Adding the algorithm name as the first field also lets you migrate to another algorithm later without guessing.',
-        question: 'How many bytes should the derived key be when verifying?', options: ['The length of the stored hash', 'Always 64', 'The length of the password'], answer: 0 },
+        question: 'How many bytes should the derived key be when verifying?', options: ['The length of the stored hash', 'Always 64', 'The length of the user\'s password in bytes'], answer: 0 },
       { text: 'Final rule: **the record is self-describing**. Parse algorithm, N, r, p, salt, and hash; derive `hash.length` bytes with those values; compare in constant time.' },
     ],
     hints: ['Verification has to repeat the exact computation that produced the hash.'],
@@ -151,7 +151,7 @@ Line by line: split the record into its six fields. Turn the stored hash back in
         return ['scrypt', N, r, p, saltHex, hash].join('$');
       }
     `,
-    hints: ['Derive the key first, then join the six fields with `$`.'],
+    hints: ['Derive the key first, then join the six fields with `$`.', "Use `scryptSync(password, Buffer.from(saltHex, 'hex'), 32, { N: 1024, r: 8, p: 1 })` and convert the key with `.toString('hex')`."],
     explanation: 'Joining an array avoids fiddly string concatenation. The non-ASCII case shows that scrypt hashes the UTF-8 bytes of the string, so the same password must always be encoded the same way.',
     skills: ['authentication'],
   }),
@@ -443,7 +443,7 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
     prompt: 'You raised N from 1024 to 2048. When can your app rehash an existing user\'s password with the new N?',
     options: [
       'Right after a successful login, because that is the only time the server sees the plaintext',
-      'In a nightly batch job that rehashes every stored hash with the new N',
+      'In a nightly batch job that rehashes every stored hash with the new N, without needing the passwords',
       'Whenever the user loads any page',
       'Never; old records must be deleted',
     ],
@@ -542,7 +542,7 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
     prompt: 'Goal: a login function that transparently upgrades weak records. The store maps email to record; policy is N = 2048.',
     steps: [
       { text: 'Ana logs in. Her record is `scrypt$1024$...`. First step: look up the record and verify the password **with the record\'s own N = 1024**.',
-        question: 'Verification succeeds. What should happen before returning success?', options: ['Check needsRehash(record, policy)', 'Delete the record', 'Rehash with N = 1024 again'], answer: 0 },
+        question: 'Verification succeeds. What should happen before returning success?', options: ['Check needsRehash(record, policy)', 'Delete the record', 'Rehash with N = 1024 again at this login'], answer: 0 },
       { text: '`needsRehash` says yes (1024 < 2048). We still hold the plaintext from this request, so we derive a new record with N = 2048 and a fresh salt, and save it.',
         question: 'Ben logs in with the WRONG password and also has an N = 1024 record. What happens to his record?', options: ['Nothing; failed logins never write', 'It is upgraded with the wrong password', 'It is deleted'], answer: 0 },
       { text: 'Order matters: **verify first, then upgrade**. Upgrading on a failed attempt would replace Ben\'s real password with whatever an attacker typed.',
@@ -754,6 +754,7 @@ Any record that is not plain scrypt gets upgraded. Each numeric field is compare
         assert.equal(mod.verifyWrapped('letmein-pleas', rec), false);
         assert.equal(mod.verifyWrapped('letmein-please', ${JSON.stringify(LEG_A)}), false, 'unwrapped legacy record is not accepted here');
         assert.equal(mod.verifyWrapped('letmein-please', ${JSON.stringify(REC_A)}), false);`),
+      { name: "a fresh legacy record round-trips; parameters come from the record", code: "assert.equal(typeof mod.wrapLegacy, 'function', 'export wrapLegacy');\nconst { createHash } = await import('node:crypto');\nconst legacy = 'sha256$s4lt$' + createHash('sha256').update('s4lt' + 'hunter2!').digest('hex');\nconst a = mod.wrapLegacy(legacy, 'aa'.repeat(16));\nconst b = mod.wrapLegacy(legacy, 'bb'.repeat(16));\nassert.ok(a.startsWith('scrypt-sha256$1024$8$1$s4lt$' + 'aa'.repeat(16) + '$'), a);\nassert.equal(a.split('$').length, 7);\nassert.notEqual(a, b, 'the new salt must change the hash');\nassert.equal(mod.verifyWrapped('hunter2!', a), true);\nassert.equal(mod.verifyWrapped('hunter2!', b), true);\nassert.equal(mod.verifyWrapped('hunter2', a), false);\nassert.equal(mod.verifyWrapped('hunter2!', a.replace('$1024$', '$2048$')), false, 'read N from the record');" },
     ],
     hints: ['The legacy digest string itself becomes the scrypt "password".', 'Verification repeats both layers: sha256 with the old salt, then scrypt with the new salt.'],
     explanation: 'Wrapping turns every weak record into a slow one in a single batch job, without knowing any plaintext. Verification simply replays both layers, and a later login can still rehash the user into a plain scrypt record.',

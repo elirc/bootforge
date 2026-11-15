@@ -254,11 +254,11 @@ Invariant checks and repairs below run on **real SQLite**; the payment provider 
     prompt: 'Interviewer: "Your checkout charges cards through a payment provider. How do you know nobody was charged twice?"',
     steps: [
       { text: 'State the invariant: "every provider charge maps to exactly one order, and every paid order has exactly one charge".',
-        question: 'What enforces the internal half of that invariant?', options: ['A UNIQUE constraint on the provider charge id in the payments table', 'A comment in the code', 'Retrying the charge until it succeeds'], answer: 0 },
+        question: 'What enforces the internal half of that invariant?', options: ['A UNIQUE constraint on the provider charge id in the payments table', 'A comment in the code', 'Retrying the charge until it succeeds, with a short delay between attempts'], answer: 0 },
       { text: 'A UNIQUE index on `provider_charge_id` makes a duplicate payment row impossible, and the idempotency key on the charge request (course 42) stops the provider from creating two charges for one retry.',
-        question: 'What catches a duplicate that never reached our database, such as a charge created after our request timed out?', options: ['Reconciliation: compare the provider\'s charge list with our payments table', 'A database CHECK constraint', 'The load balancer logs'], answer: 0 },
+        question: 'What catches a duplicate that never reached our database, such as a charge created after our request timed out?', options: ['Reconciliation: compare the provider\'s charge list with our payments table', 'A database CHECK constraint on the charges table that rejects a second row', 'The load balancer logs'], answer: 0 },
       { text: 'Every hour, reconcile the provider\'s charges with our payments: a charge with no order ("missing-internal") means money was taken without an order, the worst case.',
-        question: 'What should happen when reconciliation finds a missing-internal charge?', options: ['Alert a human and route it to review; never auto-refund blindly', 'Delete the provider charge automatically', 'Ignore it until the monthly audit'], answer: 0 },
+        question: 'What should happen when reconciliation finds a missing-internal charge?', options: ['Alert a human and route it to review; never auto-refund blindly', 'Delete the provider charge automatically, without telling anyone', 'Ignore it until the monthly audit'], answer: 0 },
       { text: 'Missing-internal diffs page the on-call and go to review; small, clear diffs such as a status the provider already changed can be auto-fixed with an audit row. Senior extension: "I would also chart diffs per hour, because a sudden jump after a deploy is the earliest signal of a new bug."' },
     ],
     hints: ['Prevent internally, detect externally, triage the differences.'],
@@ -310,6 +310,10 @@ Invariant checks and repairs below run on **real SQLite**; the payment provider 
         assert.deepStrictEqual(plain(mod.findBrokenTotals(db)), []);
         db.exec('UPDATE order_lines SET amount_cents = 250 WHERE id = 2');
         assert.deepStrictEqual(plain(mod.findBrokenTotals(db)), [{ id: 7, total: 300, lines: 350 }]);`),
+      t('a zero total with no lines is consistent; results come in id order', `${withSchema(ORDERS_SQL)} ${has('findBrokenTotals')}
+        db.exec('INSERT INTO orders VALUES (9, 0), (5, 10), (6, 40)');
+        db.exec('INSERT INTO order_lines VALUES (1, 6, 25), (2, 6, 25)');
+        assert.deepStrictEqual(plain(mod.findBrokenTotals(db)), [{ id: 5, total: 10, lines: 0 }, { id: 6, total: 40, lines: 50 }]);`),
     ],
     hints: ['LEFT JOIN keeps orders with no lines.', 'Filter groups with HAVING, and turn a NULL sum into 0 with COALESCE.'],
     explanation: 'An invariant that lives as a query can run on a schedule and feed an alert. The LEFT JOIN is the important detail: order 3 has no lines at all, and an inner join would silently skip it, which is precisely the corrupted row you most want to see.',
@@ -388,7 +392,7 @@ Invariant checks and repairs below run on **real SQLite**; the payment provider 
     ].map((args) => ({ args, expect: sampleForAudit(...args) })),
     starter: SH([fnv1a], 'sampleForAudit(ids, ratePct, salt)'),
     solution: sol([sampleForAudit], [fnv1a]),
-    hints: ['Hash the salt and the id together, then compare the remainder.'],
+    hints: ['Hash the salt and the id together, then compare the remainder.', "`ids.filter((id) => fnv1a(salt + ':' + id) % 100 < ratePct)` keeps input order. A different salt picks a different sample, and the same salt always picks the same one."],
     explanation: 'A hash picks the same rows every time for the same salt, so a sampled audit is reproducible (you can rerun yesterday\'s check). Changing the salt daily picks a different subset, so coverage rotates across all rows. Random sampling with `Math.random` would be neither reproducible nor testable.',
     skills: ['data-transformation'],
   }),
@@ -605,11 +609,11 @@ Line 1: one hop that may drop work makes the whole chain lossy. Lines 2 and 3 re
     prompt: 'Interviewer: "A user taps Pay. The API enqueues a charge job; a worker charges the card and sends a receipt email. Where can duplicates come from?"',
     steps: [
       { text: 'Start at the client: a flaky mobile connection times out and the app retries the POST.',
-        question: 'What dedupes the client retry?', options: ['An Idempotency-Key header the app generates once per tap, stored by the API', 'A UNIQUE index on the email address', 'Nothing is needed'], answer: 0 },
+        question: 'What dedupes the client retry?', options: ['An Idempotency-Key header the app generates once per tap, stored by the API', 'A UNIQUE index on the email address, so that each customer is only ever charged once', 'Nothing is needed'], answer: 0 },
       { text: 'The API stores the key with the response, so the retry gets the same answer and enqueues nothing new. Next hop: the queue redelivers a job if the worker does not acknowledge within its visibility timeout.',
-        question: 'The worker charged the card, then crashed before acknowledging. What happens on redelivery without protection?', options: ['A second worker charges the card again', 'The queue drops the job', 'The provider refuses automatically'], answer: 0 },
+        question: 'The worker charged the card, then crashed before acknowledging. What happens on redelivery without protection?', options: ['A second worker charges the card again', 'The queue drops the job', 'The provider refuses the duplicate automatically'], answer: 0 },
       { text: 'The worker must dedupe by job: pass the order id as the provider\'s idempotency key and record "charged" in a processed table in the same transaction as the order update. Redelivery then becomes a no-op.',
-        question: 'The receipt email is sent after the charge. Is it covered?', options: ['Only if the email step also records its own key or runs from an outbox', 'Yes, the charge key covers every later step', 'Emails cannot be duplicated'], answer: 0 },
+        question: 'The receipt email is sent after the charge. Is it covered?', options: ['Only if the email step also records its own key or runs from an outbox', 'Yes, the charge key covers every later step, including the emails and webhooks', 'Emails cannot be duplicated'], answer: 0 },
       { text: 'Each side effect needs its own dedupe: the email sender records `receipt:<orderId>` before sending, or the email goes through an outbox row created with the order. Answer out loud: "Delivery is at-least-once at three hops; the client key, the provider key and the receipt key make each effect happen once."' },
     ],
     hints: ['One dedupe point per place a repeat can enter.'],
@@ -622,11 +626,11 @@ Line 1: one hop that may drop work makes the whole chain lossy. Lines 2 and 3 re
     prompt: 'You said the pipeline is effectively-once. Interviewer: "What if the dedupe table is cleaned up after 1 hour and the queue redelivers a job 3 hours later?"',
     steps: [
       { text: 'Do not wave it away. Restate the claim precisely: effectively-once holds only while a duplicate can still be detected.',
-        question: 'With a 1-hour dedupe window and 3-hour redelivery, what is the honest verdict?', options: ['At-least-once: a late redelivery after cleanup would apply again', 'Still effectively-once', 'At-most-once'], answer: 0 },
+        question: 'With a 1-hour dedupe window and 3-hour redelivery, what is the honest verdict?', options: ['At-least-once: a late redelivery after cleanup would apply again', 'Still effectively-once, because the provider dedupes every request', 'At-most-once'], answer: 0 },
       { text: 'The window is shorter than the longest redelivery, so a late duplicate is not recognized. That is exactly what 57\'s `dedupeHorizonOk(retentionMs, maxRedeliveryMs)` checks.',
         question: 'What is the cheapest fix?', options: ['Keep dedupe keys at least as long as the maximum redelivery delay, or cap redelivery age', 'Turn off retries everywhere', 'Add a second queue'], answer: 0 },
       { text: 'Either retain keys for at least 3 hours (plus margin), or have the queue dead-letter messages older than the window. For money, prefer a natural key with a permanent UNIQUE constraint: a charge per order id never needs a TTL.',
-        question: 'How should you close the answer?', options: ['Restate the corrected guarantee and the condition it depends on', 'Apologize and change the whole design', 'Say the interviewer\'s case is unrealistic'], answer: 0 },
+        question: 'How should you close the answer?', options: ['Restate the corrected guarantee and the condition it depends on', 'Apologize and change the whole design', 'Say the interviewer\'s case is unrealistic and move on to the next topic'], answer: 0 },
       { text: 'Close: "So it is effectively-once as long as redelivery is capped below the dedupe window; for charges I use the order id as a permanent unique key, so that one has no window at all." Calm, precise, and stronger than before the challenge.' },
     ],
     hints: ['A guarantee has conditions; say them.'],

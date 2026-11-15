@@ -77,10 +77,10 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
       slug: 'quiz-check-then-insert',
       prompt: 'Signup code does: if (await findUserByEmail(email)) return 409; await insertUser(email). There is no unique index. Under load you find duplicate accounts. Why?',
       options: [
-        'Both requests can run the lookup before either inserts',
+        'Two requests can both run the lookup before either inserts, so both see "no user" and both insert',
         'The lookup is case-sensitive',
-        'JavaScript runs the two requests on different threads, so they share no state',
-        'The insert ignores the email column, so the lookup never finds earlier signups',
+        'JavaScript runs both requests on different threads, so their lookups and inserts interleave freely',
+        'The insert ignores the email column',
       ],
       answer: 0,
       hints: ['Draw the timeline of two requests with an await between check and insert.'],
@@ -107,10 +107,10 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
       slug: 'quiz-unique-is-the-lock',
       prompt: 'With a UNIQUE index on usernames, is the "is this name taken?" SELECT before INSERT still useful?',
       options: [
-        'Yes, for a friendly early error, but the INSERT must still catch the UNIQUE violation',
-        'No: it must be removed, because a read before a write on the same table causes deadlocks',
-        'Yes, and because it runs first it makes catching the UNIQUE error in the INSERT unnecessary',
-        'No: a SELECT cannot see rows that are not committed yet, so the answer it gives is always wrong',
+        'Yes, for a friendly early error, but the INSERT must still catch the UNIQUE violation because the check can be stale',
+        'No, it must be removed or it causes deadlocks',
+        'Yes, and it makes catching the UNIQUE error unnecessary',
+        'No: a SELECT cannot see rows that other transactions have not committed yet, so the check is always wrong and must go',
       ],
       answer: 0,
       hints: ['What happens if another request inserts between the SELECT and the INSERT?'],
@@ -122,9 +122,9 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
       slug: 'quiz-postgres-lost-update',
       prompt: 'On Postgres (READ COMMITTED), a handler runs BEGIN; SELECT balance; UPDATE accounts SET balance = <balance - 10>; COMMIT. Two run concurrently on the same row. What can happen?',
       options: [
-        'Both read the same balance and the second UPDATE overwrites the first: a lost update',
-        'Nothing: being inside a transaction makes the two handlers run one after the other, as if serializable',
-        'The second transaction always fails with a UNIQUE violation, and the handler must retry it from the start',
+        'Both read the same balance and the second UPDATE overwrites the first. Use balance = balance - 10 with a guard, or FOR UPDATE',
+        'Nothing: being inside a transaction already makes the two transfers serializable, so Postgres applies them one after another',
+        'The second transaction always fails with a UNIQUE violation',
         'Postgres merges both updates automatically',
       ],
       answer: 0,
@@ -290,6 +290,7 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reservations').get().n, 0, 'the reservation row was rolled back');
           assert.throws(() => mod.reserveSeat(db, 42, 'ana'), /FOREIGN KEY/);
           ${USABLE}`),
+        t("a duplicate does not use a seat; one user, two events", `${withSchema(EVENTS_SQL)} db.exec('INSERT INTO events VALUES (1, 3), (2, 1)'); assert.equal(mod.reserveSeat(db, 1, 'ana'), 'reserved'); assert.equal(mod.reserveSeat(db, 2, 'ana'), 'reserved'); assert.equal(mod.reserveSeat(db, 1, 'ana'), 'duplicate'); assert.equal(db.prepare('SELECT remaining FROM events WHERE id = 1').get().remaining, 2); assert.equal(mod.reserveSeat(db, 2, 'ben'), 'sold out'); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM reservations').get().n, 2);`),
       ],
       hints: ['Two failure modes, two different statements: the INSERT (duplicate) and the conditional UPDATE (sold out).', 'Roll back before returning a failure so the reservation row disappears.'],
       skills: ['sql-transactions', 'consistency'],
@@ -322,6 +323,7 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
           assert.equal(mod.bumpViews(stale, 1), 42);
           assert.equal(mod.bumpViews(stale, 1), 43);
           assert.equal(db.prepare('SELECT views FROM posts WHERE id = 1').get().views, 43);`),
+        t("default step, large steps and missing posts", `${withSchema("CREATE TABLE posts(id INTEGER PRIMARY KEY, views INTEGER NOT NULL DEFAULT 0)")} db.exec('INSERT INTO posts VALUES (5, 0)'); assert.equal(mod.bumpViews(db, 5), 1); assert.equal(mod.bumpViews(db, 5, 1000), 1001); assert.equal(mod.bumpViews(db, 6, 3), null); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM posts').get().n, 1, 'no row is created for a missing post');`),
       ],
       hints: ['UPDATE posts SET views = views + ? WHERE id = ? RETURNING views', 'Use .get() to read the returned row; undefined means no post.'],
       skills: ['consistency'],
@@ -369,6 +371,7 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
           assert.deepStrictEqual(plain(db.prepare('SELECT warehouse, qty FROM stock').all()), [{ warehouse: 'east', qty: 3 }]);
           for (const n of [0, -2, 1.5]) assert.throws(() => mod.moveStock(db, 'mug', 'east', 'west', n), /invalid qty/);
           assert.throws(() => mod.moveStock(db, 'mug', 'east', 'east', 1), /same warehouse/);`),
+        t("other skus are untouched and stock can move back", `${withSchema(STOCK_SQL)} db.exec("INSERT INTO stock VALUES ('mug', 'east', 5), ('tee', 'east', 7)"); assert.equal(mod.moveStock(db, 'mug', 'east', 'west', 5), true); assert.equal(mod.moveStock(db, 'mug', 'west', 'east', 2), true); const q = (sku, w) => db.prepare('SELECT qty FROM stock WHERE sku = ? AND warehouse = ?').get(sku, w)?.qty; assert.deepStrictEqual([q('mug', 'east'), q('mug', 'west'), q('tee', 'east'), q('tee', 'west')], [2, 3, 7, undefined]);`),
       ],
       hints: ['Guard the decrement in the WHERE clause and check changes.', 'ON CONFLICT ... DO UPDATE handles a destination row that may not exist yet.'],
       skills: ['sql-transactions', 'consistency'],
@@ -426,6 +429,7 @@ Line by line: there is no SELECT. The \`WHERE remaining > 0\` guard and the decr
           ${USABLE}
           mod.withTransaction(db, () => add('after'));
           assert.equal(all().length, 3);`),
+        t("statements per database, and depth resets after a failure", `${withSchema('CREATE TABLE log(msg TEXT NOT NULL)')} const db2 = new DatabaseSync(':memory:'); const log = []; const rec = (d, tag) => ({ exec: (s) => { log.push(tag + ':' + s); return d.exec(s); }, prepare: (s) => d.prepare(s) }); const A = rec(db, 'a'); const B = rec(db2, 'b'); assert.equal(mod.withTransaction(A, () => mod.withTransaction(A, () => mod.withTransaction(B, () => 'deep'))), 'deep'); assert.deepStrictEqual(log, ['a:BEGIN', 'a:SAVEPOINT sp1', 'b:BEGIN', 'b:COMMIT', 'a:RELEASE sp1', 'a:COMMIT'], 'depth is tracked per database'); assert.throws(() => mod.withTransaction(A, () => { throw new Error('x'); }), /x/); log.length = 0; mod.withTransaction(A, () => 1); assert.deepStrictEqual(log, ['a:BEGIN', 'a:COMMIT'], 'depth resets after a failure');`),
       ],
       hints: ['Read the depth before starting; use BEGIN at 0, SAVEPOINT otherwise.', 'Restore the depth in finally so a throw does not leave it wrong.'],
       skills: ['sql-transactions', 'closures'],
@@ -623,10 +627,10 @@ The version check and the write are one statement, so it is race-free. Only when
       slug: 'quiz-409-meaning',
       prompt: 'An UPDATE ... WHERE id = ? AND version = ? reports changes: 0, and a follow-up SELECT shows the row exists at a higher version. What should the API do?',
       options: [
-        'Return 409 (or 412 with If-Match) with the current state',
-        'Retry the same UPDATE with the new version number automatically',
-        'Return 404, because the version the client asked for no longer exists',
-        'Return 200 with the stale write applied; the user will notice eventually',
+        'Return 409 (or 412 with If-Match) with the current state, so the client can reload or merge',
+        'Retry the same UPDATE with the new version number automatically, so the user never sees a conflict',
+        'Return 404',
+        'Return 200; the user will notice eventually',
       ],
       answer: 0,
       hints: ['Retrying with the same data would overwrite the other person\'s change.'],
@@ -648,10 +652,10 @@ The version check and the write are one statement, so it is race-free. Only when
       slug: 'quiz-disable-button',
       prompt: 'The checkout button is disabled after the first click. Is the server now safe from duplicate orders?',
       options: [
-        'No: retries, a second tab or a script can still send the request twice',
-        'Yes: the browser guarantees one request per click, and a disabled button cannot be clicked',
+        'No: network retries, a second tab or a script can still send it twice; the server needs an idempotency key or a natural unique key',
+        'Yes, the browser guarantees one request per click',
         'Yes, as long as the request uses POST',
-        'No, but nothing can be done about it on the server; duplicates are cleaned up by a nightly job',
+        'No, but nothing can be done about it on the server, because every duplicate request looks exactly like a brand new real one',
       ],
       answer: 0,
       hints: ['List all the ways a request can be sent twice without a second click.'],
@@ -663,10 +667,10 @@ The version check and the write are one statement, so it is race-free. Only when
       slug: 'quiz-http-in-txn',
       prompt: 'A createInvoice handler opens a transaction, inserts the invoice, calls the email provider\'s HTTP API (p99 2 s), then commits. What is the main problem?',
       options: [
-        'The transaction holds locks during a slow network call, and a sent email cannot be rolled back',
+        'The transaction holds locks during a slow network call, and if the commit then fails the customer gets an email for no invoice',
         'Email APIs cannot be called from Node',
         'Transactions automatically retry HTTP calls',
-        'There is no problem as long as the email provider is fast',
+        'There is no problem as long as the email provider responds quickly, since the transaction then only waits a few milliseconds longer',
       ],
       answer: 0,
       hints: ['Can you roll back an email?'],
@@ -727,6 +731,7 @@ The version check and the write are one statement, so it is race-free. Only when
           const r = plain(mod.updateTitle(stale, 2, 'Overwrite', 1));
           assert.equal(r.ok, false);
           assert.equal(db.prepare('SELECT title FROM docs WHERE id = 2').get().title, 'Spec');`),
+        t("the version must match exactly", `${DOCS} assert.equal(mod.updateTitle(db, 2, 'X', 8).reason, 'conflict'); assert.equal(mod.updateTitle(db, 2, 'X', 6).reason, 'conflict'); assert.deepStrictEqual(mod.updateTitle(db, 2, 'New', 7), { ok: true, version: 8 }); assert.deepStrictEqual(plain(db.prepare('SELECT title, version FROM docs WHERE id = 2').get()), { title: 'New', version: 8 }); assert.equal(db.prepare('SELECT version FROM docs WHERE id = 1').get().version, 1);`),
       ],
       hints: ['Put the version in the WHERE clause and check changes.', 'Only read the row after a failed update, to choose between not found and conflict.'],
       skills: ['consistency', 'sql-transactions'],
@@ -821,6 +826,7 @@ The version check and the write are one statement, so it is race-free. Only when
           assert.deepStrictEqual(mod.handlePut(db, { params: { id: '2' }, headers: { 'if-match': '"6"' }, body: { title: 'stale' } }), { status: 412, body: { error: 'precondition failed', currentVersion: 7 } });
           assert.deepStrictEqual(mod.handlePut(db, { params: { id: '2' }, headers: { 'if-match': 'garbage' }, body: { title: 'stale' } }).status, 412);
           assert.equal(db.prepare('SELECT title FROM docs WHERE id = 2').get().title, 'Spec');`),
+        t("checks run in order; weak and listed ETags", `${DOCS} assert.equal(mod.handlePut(db, { params: { id: '9' }, headers: {}, body: {} }).status, 428); assert.equal(mod.handlePut(db, { params: { id: '9' }, headers: { 'if-match': '"1"' }, body: { title: 5 } }).status, 400); assert.deepStrictEqual(mod.handlePut(db, { params: { id: '1' }, headers: { 'if-match': 'W/"1"' }, body: { title: 'Weak' } }), { status: 200, headers: { etag: '"2"' }, body: { id: 1, title: 'Weak', version: 2 } }); assert.deepStrictEqual(mod.handlePut(db, { params: { id: '1' }, headers: { 'if-match': '"1", "3"' }, body: { title: 'Old' } }), { status: 412, body: { error: 'precondition failed', currentVersion: 2 } });`),
       ],
       hints: ['Follow the numbered order; each check returns early.', 'Compare String(row.version) with the parsed ETag values.', 'Still use AND version = ? in the UPDATE in case another write landed after your SELECT.'],
       skills: ['http-semantics', 'consistency'],
@@ -875,6 +881,12 @@ The version check and the write are one statement, so it is race-free. Only when
             assert.deepStrictEqual(mod.updateWithRetry(s, 'x', (v) => { calls++; return v + 1; }, 3), { ok: false, attempts: 3, reason: 'conflict' });
             assert.equal(calls, 3, 'mutate runs once per attempt, on fresh data');
             assert.deepStrictEqual(mod.updateWithRetry(s, 'nope', (v) => v, 3), { ok: false, attempts: 1, reason: 'not found' });`),
+          t('one attempt, then mutate sees the latest value', `${STORE}
+            const s = makeStore(5, 1); const seen = [];
+            const inc = (v) => { seen.push(v); return v + 1; };
+            assert.deepStrictEqual(mod.updateWithRetry(s, 'x', inc, 1), { ok: false, attempts: 1, reason: 'conflict' });
+            assert.deepStrictEqual(mod.updateWithRetry(s, 'x', inc, 2), { ok: true, attempts: 1, value: 16 });
+            assert.deepStrictEqual(seen, [5, 15]);`),
         ];
       })(),
       hints: ['Loop attempts from 1 to maxAttempts.', 'Re-read inside the loop so mutate sees the latest value.'],
@@ -927,6 +939,7 @@ The version check and the write are one statement, so it is race-free. Only when
           clock.advance(1);
           assert.equal(g.check('u1', { tags: ['a', 'b'] }), 'accept', 'the window is measured from the first accepted submission');
           assert.equal(g.check('u1', { tags: ['a', 'b'] }), 'duplicate');`),
+        t("nested objects inside arrays, and a zero window", `${CLOCK} const clock = makeClock(0); const g0 = mod.makeSubmitGuard(clock, 0); assert.equal(g0.check('u', { a: 1 }), 'accept'); assert.equal(g0.check('u', { a: 1 }), 'accept', 'a zero window never blocks'); const g = mod.makeSubmitGuard(clock, 100); assert.equal(g.check('u', [{ b: 1, a: 2 }]), 'accept'); assert.equal(g.check('u', [{ a: 2, b: 1 }]), 'duplicate', 'keys are sorted at every depth'); assert.equal(g.check('u', { x: null }), 'accept'); assert.equal(g.check('u', {}), 'accept');`),
       ],
       hints: ['Write a stable(v) encoder that sorts object keys and recurses.', 'Store the time of the accepted submission per user+body key.'],
       skills: ['idempotency', 'closures'],
@@ -982,6 +995,7 @@ The version check and the write are one statement, so it is race-free. Only when
           ${USABLE}
           assert.equal(db.prepare("SELECT COUNT(*) AS n FROM requests WHERE request_id = 'k2'").get().n, 0);
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 1);`),
+        t("the fingerprint covers item and qty, not key order", `${withSchema(IDEM_SQL)} const first = mod.createOnce(db, 'a', { item: 'mug', qty: 1 }); assert.deepStrictEqual(first, { orderId: 1, replayed: false }); assert.throws(() => mod.createOnce(db, 'a', { item: 'cup', qty: 1 }), /request id reused/); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.deepStrictEqual(mod.createOnce(db, 'a', { qty: 1, item: 'mug' }), { orderId: 1, replayed: true }); assert.deepStrictEqual(plain(db.prepare('SELECT fingerprint, response FROM requests').get()), { fingerprint: '["mug",1]', response: '{"orderId":1}' });`),
       ],
       hints: ['Look up the key, the order insert and the key insert all inside one BEGIN/COMMIT.', 'Compare fingerprints before replaying.'],
       skills: ['idempotency', 'sql-transactions'],
@@ -1053,6 +1067,7 @@ The version check and the write are one statement, so it is race-free. Only when
           ${USABLE}
           assert.deepStrictEqual(plain(db.prepare('SELECT body, version FROM docs').get()), { body: 'hello', version: 1 });
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM submissions').get().n, 0);`),
+        t("a replay ignores the new body; a conflict changes nothing", `${DRAFT} ${CLOCK} const clock = makeClock(10); assert.deepStrictEqual(mod.saveDraft(db, clock, { docId: 1, body: 'a', baseVersion: 1, submitId: 's1' }), { status: 200, version: 2, replayed: false }); clock.advance(10); assert.deepStrictEqual(mod.saveDraft(db, clock, { docId: 1, body: 'b', baseVersion: 1, submitId: 's1' }), { status: 200, version: 2, replayed: true }); assert.deepStrictEqual(plain(db.prepare('SELECT body, updated_at FROM docs').get()), { body: 'a', updated_at: 10 }); assert.equal(mod.saveDraft(db, clock, { docId: 1, body: 'c', baseVersion: 1, submitId: 's3' }).status, 409); assert.equal(db.prepare('SELECT updated_at FROM docs').get().updated_at, 10); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM doc_history').get().n, 1);`),
       ],
       hints: [
         'Check the submission first: replays win over everything else.',

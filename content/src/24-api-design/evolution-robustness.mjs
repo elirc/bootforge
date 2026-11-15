@@ -54,9 +54,9 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
       prompt: 'Your mobile app (shipped, slow to update) reads `user.name`. The team wants `firstName`/`lastName` instead. The safe evolution path is:',
       options: [
         'Rename in place — the app team can hotfix',
-        'Add the new fields alongside `name`, serve both for a deprecation window, then remove `name` in a new version',
-        'Return both shapes randomly to smoke out broken clients',
-        'Block old app versions at the load balancer, so that every remaining client is one that already reads the new fields',
+        'Add the new fields alongside `name`, keep serving both during a deprecation window, remove `name` only in a new API version',
+        'Return both shapes at random for a while, to smoke out broken clients before making the rename permanent for every caller',
+        'Block old app versions at the load balancer',
       ],
       answer: 1,
       skills: ['api-evolution'],
@@ -67,10 +67,10 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
       slug: 'quiz-version-placement',
       prompt: 'URL versioning (`/v1/users`) versus header versioning (`Api-Version: 2024-06-01`) — which tradeoff is REAL?',
       options: [
-        'URL versions are visible and easy to route but end up in every link; header versions keep URLs clean but are easy to miss',
+        'URL versions are visible, cacheable, and trivially routable, but ugly and viral (every link carries them); header versions keep URLs clean and stable but are invisible in logs/browsers and easy to forget to send',
         'Header versioning is impossible with JSON APIs',
         'URL versioning cannot coexist with query parameters',
-        'There is no real tradeoff: a gateway can rewrite one form into the other, so they behave the same in logs, caches and stored links',
+        'There is no difference — they are isomorphic in every respect',
       ],
       answer: 0,
       skills: ['api-evolution'],
@@ -135,6 +135,8 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
       cases: [
         { args: [{ id: 1, firstName: 'Ada', lastName: 'Lovelace', email: 'a@x.io' }], expect: { id: 1, name: 'Ada Lovelace', email: 'a@x.io' } },
         { args: [{ id: 2, firstName: 'Prince', lastName: '' }], expect: { id: 2, name: 'Prince' } },
+        { args: [{ id: 3, firstName: 'Grace', lastName: 'Hopper', role: 'admin', email: 'g@x.io' }], expect: { id: 3, name: 'Grace Hopper', role: 'admin', email: 'g@x.io' }, label: 'other fields pass through' },
+        { args: [{ id: 4, firstName: '', lastName: 'Cher' }], expect: { id: 4, name: 'Cher' }, label: 'an empty first name leaves no leading space' },
       ],
       difficulty: 2,
       skills: ['api-evolution'],
@@ -145,7 +147,7 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
           return { ...rest, name: (firstName + ' ' + lastName).trim() };
         }
       `,
-      hints: ['Peel both new fields off with destructuring; join and trim handles the empty lastName.'],
+      hints: ["Remove the two new fields from the copy and add the old combined one. Think about an empty lastName.", 'Peel both new fields off with destructuring; join and trim handles the empty lastName.'],
       explanation:
         "Down-migrations are what let v1 clients keep working while the stored data moves to v2: the server migrates on the way OUT. The `trim()` quietly handles the `lastName: ''` case — 'Prince ' with a trailing space would be a subtle contract violation that only shows up in exact-match tests (like this one). Note the pair v1→v2→v1 is lossy only where v1 itself was ambiguous.",
     }),
@@ -211,6 +213,7 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
       cases: [
         { args: [{ contact_email: 'a@x.io', id: 1 }, 'contact_email', 'contactEmail'], expect: { contact_email: 'a@x.io', id: 1, contactEmail: 'a@x.io' } },
         { args: [{ id: 1 }, 'contact_email', 'contactEmail'], expect: { id: 1 } },
+        { args: [{ count: 0, id: 2 }, 'count', 'total'], expect: { count: 0, id: 2, total: 0 }, label: 'a falsy value is still aliased' },
       ],
       difficulty: 2,
       skills: ['api-evolution'],
@@ -221,7 +224,7 @@ With a \`schemaVersion\` field in stored payloads, old data migrates lazily: rea
           return { ...obj, [to]: obj[from] };
         }
       `,
-      hints: ['Computed property name: { ...obj, [to]: obj[from] }.'],
+      hints: ["Return a copy either way. The new key is added only when the old key exists, whatever its value.", 'Computed property name: { ...obj, [to]: obj[from] }.'],
       explanation:
         'Serving both the old and new name simultaneously is the "expand" half of expand-then-contract: old clients keep reading `contact_email`, new clients adopt `contactEmail`, and nobody is broken while the window is open. The copy-always behavior (even when nothing is aliased) keeps the function safe to drop into a response pipeline — callers always get a fresh object.',
     }),
@@ -399,9 +402,9 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       slug: 'quiz-idempotency-key',
       prompt: 'What does an Idempotency-Key header actually buy the client?',
       options: [
-        'Faster responses, because the server caches every reply under the key for all clients to reuse',
-        'Safe retries: a timed-out POST can be resent and the server replays the first outcome',
-        'Encryption of the request body, with the key as the shared secret between client and server',
+        'Faster responses via caching',
+        'Safe retries of non-idempotent requests: a timed-out POST can be resent with the same key, and the server will replay the first outcome instead of repeating the work',
+        'Encryption of the request body',
         'Priority routing',
       ],
       answer: 1,
@@ -414,9 +417,9 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       prompt: 'A client GETs a document (ETag `"v3"`), edits it, and PATCHes with `If-Match: "v3"`. Meanwhile someone else saved, making it `"v4"`. What happens to the PATCH?',
       options: [
         'It wins — last write always wins',
-        'The server answers `412 Precondition Failed` and the client must re-fetch and retry',
+        'The server answers `412 Precondition Failed`; the client must re-GET, re-apply its edit, and retry with the fresh ETag',
         'The server merges both edits automatically',
-        'It is queued until the other client releases the lock',
+        'It is queued on the server until the other client releases its edit lock, then applied automatically on top of their change',
       ],
       answer: 1,
       skills: ['idempotency', 'http-semantics'],
@@ -456,7 +459,7 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
       skills: ['idempotency', 'http-semantics'],
       starter: 'export function etagFor(resource) {\n  // your code here\n}\n',
       solution: "export function etagFor(resource) {\n  return '\"v' + resource.version + '\"';\n}",
-      hints: ['String concatenation with embedded double quotes: \'"v\' + version + \'"\'.'],
+      hints: ["The double quotes are part of the returned string, not just JavaScript syntax.", 'String concatenation with embedded double quotes: \'"v\' + version + \'"\'.'],
       explanation:
         "ETags are opaque quoted strings on the wire — `ETag: \"v3\"` — and the quotes are part of the value a client must echo back in If-Match, which is why this function bakes them in. Deriving the tag from a version counter is the simplest correct scheme: every write bumps the version, so equal tags mean genuinely unchanged state. (Content hashes are the other common scheme; same contract.)",
     }),
@@ -607,7 +610,7 @@ The sibling problem is **lost updates**: two editors GET a document, both PATCH,
           return { status: 200, etag, body: resource };
         }
       `,
-      hints: ['Matching tag → 304 and nothing else; anything else → full 200 with the fresh etag.'],
+      hints: ["Build the current ETag the same way etagFor does, then compare it with what the client sent.", 'Matching tag → 304 and nothing else; anything else → full 200 with the fresh etag.'],
       explanation:
         "Same version mechanism, opposite polarity: If-Match says 'proceed only if UNCHANGED' (writes), If-None-Match says 'send only if CHANGED' (reads). The 304 carries no body by definition — the entire payload saved is the point — so the client re-uses its cached copy and just refreses its ETag bookkeeping. One version counter powers safe writes AND cheap polling.",
     }),
@@ -775,9 +778,9 @@ Why inject \`now\`? Because \`Date.now()\` inside would make the function untest
       slug: 'quiz-inject-now',
       prompt: 'Why does `bucketStep(state, now, config)` take `now` as a parameter instead of calling `Date.now()` inside?',
       options: [
-        '`Date.now()` is a system call, which is too slow for a function on the hot path of every request',
-        'Injected time makes the function deterministic, so tests can replay exact timelines',
-        '`Date.now()` is unavailable inside pure functions, so the runtime throws when one calls it',
+        'Date.now() is too slow for hot paths',
+        'Injected time makes the function pure and deterministic: tests can replay exact timelines, and the same inputs always give the same verdict',
+        'Date.now() is unavailable inside functions',
         'It saves memory',
       ],
       answer: 1,
@@ -790,9 +793,9 @@ Why inject \`now\`? Because \`Date.now()\` inside would make the function untest
       prompt: 'Token bucket versus fixed window (a counter reset every minute) — what behavioral difference matters?',
       options: [
         'They are equivalent',
-        'A bucket allows bursts up to capacity and refills smoothly; a fixed window allows up to 2x the limit across a boundary',
+        'A bucket allows controlled BURSTS up to capacity and refills smoothly; a fixed window allows up to 2x the limit across a boundary (end of one window + start of the next) and resets in cliffs',
         'Fixed windows are more accurate',
-        'A bucket needs a database row per client to store its tokens and timestamps, while a fixed window keeps no state between requests',
+        'Buckets require a database; windows do not',
       ],
       answer: 1,
       skills: ['rate-limiting'],
@@ -969,6 +972,7 @@ Why inject \`now\`? Because \`Date.now()\` inside would make the function untest
       cases: [
         { args: [{ tokens: 3.7, lastRefill: 0 }, { capacity: 5, refillPerSec: 2 }], expect: { 'x-ratelimit-limit': 5, 'x-ratelimit-remaining': 3 } },
         { args: [{ tokens: 0.9, lastRefill: 0 }, { capacity: 5, refillPerSec: 2 }], expect: { 'x-ratelimit-limit': 5, 'x-ratelimit-remaining': 0 } },
+        { args: [{ tokens: 10, lastRefill: 5 }, { capacity: 10, refillPerSec: 1 }], expect: { 'x-ratelimit-limit': 10, 'x-ratelimit-remaining': 10 }, label: 'full bucket with another capacity' },
       ],
       difficulty: 2,
       skills: ['rate-limiting'],
@@ -981,7 +985,7 @@ Why inject \`now\`? Because \`Date.now()\` inside would make the function untest
           };
         }
       `,
-      hints: ['Floor the tokens — advertising 0.9 remaining as 1 would promise a request you will deny.'],
+      hints: ["The limit comes from config; the remaining count comes from state and must not promise a request you would refuse.", 'Floor the tokens — advertising 0.9 remaining as 1 would promise a request you will deny.'],
       explanation:
         'Publishing limit/remaining on every response lets clients self-throttle BEFORE hitting the wall — good clients watch remaining approach zero and slow down voluntarily. The floor is the honest rounding: 0.9 tokens cannot serve a request, so the header must say 0. These x-ratelimit headers are a de facto standard you will meet on GitHub, Stripe, and nearly every public API.',
     }),

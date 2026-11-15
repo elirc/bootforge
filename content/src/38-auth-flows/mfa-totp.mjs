@@ -70,7 +70,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
     options: [
       'Both sides compute the code from a shared secret and the current time; nothing is sent',
       'The app downloaded a year of codes in advance',
-      'The phone receives codes over SMS in the background',
+      'The phone receives codes over SMS in the background and caches them until the app is opened',
       'The code is the same every time; only the server changes',
     ],
     answer: 0,
@@ -97,7 +97,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
       { text: 'Counter 1 as 8 big-endian bytes is `00 00 00 00 00 00 00 01`. HMAC-SHA1 over those bytes with the secret gives 20 bytes ending in `...e2 2f`.',
         question: 'The last byte is 0x2f. What is the offset?', options: ['15 (0x2f & 0x0f)', '47 (0x2f)', '2 (0x2f >> 4)'], answer: 0 },
       { text: 'Offset = `0x2f & 0x0f` = 15. Bytes 15 to 18 hold the 31-bit chunk. Byte 19 is never the start, because 15 + 3 = 18 always leaves room for 4 bytes.',
-        question: 'Why mask the first of those four bytes with 0x7f?', options: ['To drop the sign bit so the number is never negative', 'To make the code shorter', 'Because HMAC output is 7-bit'], answer: 0 },
+        question: 'Why mask the first of those four bytes with 0x7f?', options: ['To drop the sign bit so the number is never negative', 'To make the code shorter', 'Because HMAC output is 7-bit, so the top bit is always zero anyway'], answer: 0 },
       { text: 'Masking keeps a 31-bit positive integer. Here it is 1094287082. Now reduce it to six digits.',
         question: 'What is 1094287082 % 1000000, padded to 6 digits?', options: ['287082', '109428', '94287082'], answer: 0 },
       { text: 'The result is **287082**, exactly the RFC 4226 test vector for counter 1. In code:\n\n```js\nconst o = mac[mac.length - 1] & 0x0f;\nconst bin = ((mac[o] & 0x7f) << 24) | (mac[o + 1] << 16) | (mac[o + 2] << 8) | mac[o + 3];\nreturn String(bin % 10 ** digits).padStart(digits, "0");\n```' },
@@ -170,7 +170,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
         return String(bin % 10 ** digits).padStart(digits, '0');
       }
     `,
-    hints: ['Combine the last two exercises: counter bytes, HMAC, truncation.'],
+    hints: ['Combine the last two exercises: counter bytes, HMAC, truncation.', "`const h = createHmac('sha1', secret).update(counterBytes).digest()`; the offset is `h[19] & 0x0f`; read 4 bytes there with the top bit masked, then take `% 10 ** digits` and `padStart(digits, '0')`."],
     explanation: 'These are the RFC 4226 Appendix D vectors (755224, 287082, 359152, ...). Matching them means your HOTP agrees with every authenticator app in existence.',
     skills: ['authentication'],
   }),
@@ -299,6 +299,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
     cases: [
       { args: ['BootForge', 'ana@x.com', DEMO], expect: `otpauth://totp/BootForge:ana%40x.com?secret=${DEMO}&issuer=BootForge&algorithm=SHA1&digits=6&period=30` },
       { args: ['Acme & Co', 'ben', RFC_B32], expect: `otpauth://totp/Acme%20%26%20Co:ben?secret=${RFC_B32}&issuer=Acme%20%26%20Co&algorithm=SHA1&digits=6&period=30` },
+      { args: ["Acme & Co","a+b@x.com","JBSWY3DP"], expect: "otpauth://totp/Acme%20%26%20Co:a%2Bb%40x.com?secret=JBSWY3DP&issuer=Acme%20%26%20Co&algorithm=SHA1&digits=6&period=30", label: "edge: & and + are encoded in both places" },
     ],
     starter: S('otpauthUri(issuer, account, secretB32)'),
     solution: code`
@@ -308,7 +309,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
         return 'otpauth://totp/' + i + ':' + a + '?secret=' + secretB32 + '&issuer=' + i + '&algorithm=SHA1&digits=6&period=30';
       }
     `,
-    hints: ['`encodeURIComponent` turns `@` into `%40` and `&` into `%26`.'],
+    hints: ['`encodeURIComponent` turns `@` into `%40` and `&` into `%26`.', "Encode once into variables (`const i = encodeURIComponent(issuer)`, `const a = encodeURIComponent(account)`) and use `i` both in the label and in `issuer=`."],
     explanation: 'The label tells the user which account a code belongs to, and the `issuer` parameter lets apps group and label entries. Encoding matters: an unescaped `&` in an issuer name would split the query string and corrupt the parameters.',
     skills: ['authentication'],
   }),
@@ -383,7 +384,7 @@ All exercises use \`node:crypto\` for real and are checked against the official 
         return null;
       }
     `,
-    hints: ['Requiring two consecutive codes makes an accidental match astronomically unlikely.'],
+    hints: ['Requiring two consecutive codes makes an accidental match astronomically unlikely.', "Loop `c` from `start` to `start + lookahead` inclusive and return `c + 2` at the first counter where both `hotp(secret, c)` and `hotp(secret, c + 1)` match."],
     explanation: 'One six-digit code matches a random counter with probability 1 in a million per try, so searching a window with a single code risks false matches. Two consecutive codes drop that to 1 in 10^12. The bounded lookahead keeps the search cheap and limits how far an attacker can push the counter.',
     skills: ['authentication'],
   }),
@@ -441,7 +442,7 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
     options: [
       'It proves the authenticator really holds the secret, so a failed scan cannot lock the user out',
       'It makes the secret longer',
-      'Authenticator apps need a first code to start their clocks',
+      'Authenticator apps need a first confirmed code to start their clocks in sync with the server\'s time',
       'It is required to generate recovery codes',
     ],
     answer: 0,
@@ -567,6 +568,7 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
         assert.deepStrictEqual(pending.mfa, { status: 'pending', secret: 'S' });
         assert.deepStrictEqual(mod.confirmEnrollment({ id: 'u2' }, '123456', 100, checkCode), { error: 'not-pending' });
         assert.deepStrictEqual(mod.confirmEnrollment({ id: 'u3', mfa: { status: 'enabled', secret: 'S' } }, '123456', 100, checkCode), { error: 'not-pending' });`),
+      { name: "restarting a pending enrollment, and enabled users", code: "assert.equal(typeof mod.startEnrollment, 'function', 'export startEnrollment');\nassert.equal(typeof mod.confirmEnrollment, 'function', 'export confirmEnrollment');\nconst fresh = Object.freeze({ id: 'u3', email: 'c@x.com' });\nassert.deepStrictEqual(mod.startEnrollment(fresh, 'AAA'), { id: 'u3', email: 'c@x.com', mfa: { status: 'pending', secret: 'AAA' } });\nconst pending = Object.freeze({ id: 'u3', mfa: Object.freeze({ status: 'pending', secret: 'OLD' }) });\nassert.deepStrictEqual(mod.startEnrollment(pending, 'NEW'), { id: 'u3', mfa: { status: 'pending', secret: 'NEW' } });\nconst enabled = Object.freeze({ id: 'u4', mfa: Object.freeze({ status: 'enabled', secret: 'S', lastUsedStep: 1, enabledAt: 1 }) });\nassert.deepStrictEqual(mod.startEnrollment(enabled, 'X'), { error: 'already-enabled' });\nlet called = false;\nassert.deepStrictEqual(mod.confirmEnrollment(enabled, '123456', 5, () => { called = true; return 1; }), { error: 'not-pending' });\nassert.equal(called, false, 'do not check codes for a user who is not pending');" },
     ],
     hints: ['Optional chaining (`user.mfa?.status`) handles users who never started enrollment.', 'Store the confirming step as `lastUsedStep` so that code cannot be replayed at the first login.'],
     explanation: 'A two-phase enrollment means the secret is only trusted after the user proves their app computes it. Recording the confirming step as `lastUsedStep` closes a small gap: the code typed during setup cannot be reused to log in.',
@@ -642,6 +644,7 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
         const user = { id: 'u1', recoveryHashes: ${JSON.stringify(REC_CODES.map(recHash))} };
         for (const bad of ['ABCD-EFGX', '', '----', undefined, ${JSON.stringify(recHash(REC_CODES[0]))}])
           assert.deepStrictEqual(mod.useRecoveryCode(user, bad), { ok: false });`),
+      { name: "whitespace and dashes are normalized; used codes are gone", code: "assert.equal(typeof mod.useRecoveryCode, 'function', 'export a function named useRecoveryCode');\nconst { createHash } = await import('node:crypto');\nconst h = (s) => createHash('sha256').update(s).digest('hex');\nconst user = Object.freeze({ id: 'u1', recoveryHashes: Object.freeze([h('ABCD1234'), h('ZZZZ9999')]) });\nconst r1 = mod.useRecoveryCode(user, ' abcd-1234 ');\nassert.deepStrictEqual(r1, { ok: true, user: { id: 'u1', recoveryHashes: [h('ZZZZ9999')] }, remaining: 1 });\nassert.deepStrictEqual(mod.useRecoveryCode(r1.user, 'ABCD1234'), { ok: false }, 'a used code is gone');\nconst r2 = mod.useRecoveryCode(r1.user, 'zzzz\\t99-99\\n');\nassert.equal(r2.ok, true);\nassert.equal(r2.remaining, 0);\nassert.deepStrictEqual(r2.user.recoveryHashes, []);" },
     ],
     hints: ['Normalize with `replace(/[-\\s]/g, "").toUpperCase()`.', 'Use `filter` with the index to build the copy without the used hash.'],
     explanation: 'Hashing recovery codes means a database leak does not hand out MFA bypasses. Normalizing input accepts the many ways people retype a code, and presenting the stored hash itself fails, which shows the lookup really hashes its input.',
@@ -888,6 +891,7 @@ Three candidate steps are tried. Any step at or before the last accepted one is 
         assert.equal(mod.isTrusted(c, 'u1', 100, 'other-key', []), false);
         assert.equal(mod.isTrusted('u1.laptop-1.5000', 'u1', 100, k, []), false);
         assert.equal(mod.isTrusted(undefined, 'u1', 100, k, []), false);`),
+      { name: "round trip, a swapped device id, and a truncated MAC", code: "assert.equal(typeof mod.trustDevice, 'function', 'export trustDevice');\nassert.equal(typeof mod.isTrusted, 'function', 'export isTrusted');\nconst k = 'key-2';\nconst c = mod.trustDevice('user_7', 'phone-a_1', 9000, k);\nassert.equal(c.split('.').length, 4);\nassert.equal(mod.isTrusted(c, 'user_7', 8999, k, []), true);\nassert.equal(mod.isTrusted(c, 'user_7', 100, k, ['other']), true);\nassert.equal(mod.isTrusted(c.replace('phone-a_1', 'phone-b_1'), 'user_7', 100, k, []), false, 'the MAC covers the device id');\nassert.equal(mod.isTrusted(c.slice(0, -2), 'user_7', 100, k, []), false, 'a shortened MAC is rejected without throwing');" },
     ],
     hints: ['The MAC must cover user, device, and expiry, or one of them could be edited.', 'Check that the cookie belongs to the user who just entered their password.'],
     explanation: 'A trusted-device cookie is a signed claim that this browser passed MFA for this user until a given time. Binding it to the user stops a shared computer from skipping MFA for everyone, and a revocation list lets users and support cut off a lost laptop.',

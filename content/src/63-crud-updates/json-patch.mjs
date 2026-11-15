@@ -1,6 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, RES, RES_NOTE } from '../_crud.mjs';
-import { ticketActionTable } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'json-patch';
@@ -70,7 +69,7 @@ Line by line: the append adds \`urgent\` at the end of the copy's array. The tes
       'The whole patch fails and nothing changes',
       'The test is skipped and the assignee is replaced',
       'Status is set to "open", then the assignee is replaced',
-      'Only the test fails; the replace applies',
+      'Only the test fails; the replace still applies',
     ],
     answer: 0,
     hints: ['JSON Patch is atomic, and `test` is a precondition.'],
@@ -457,7 +456,6 @@ The state check only recognises a retry when the target state is unique to this 
   }),
   fnEx({
     slug: 'allowed-actions',
-    tier: 'core',
     title: 'Which buttons to show',
     prompt: `Export \`allowedActions(actions, status, role)\`: the sorted names of actions whose \`from\` includes \`status\` and whose \`roles\` (when present) include \`role\`.
 
@@ -477,7 +475,7 @@ ${ACTIONS_DOC}`,
       { args: [ACTIONS_OBJ, 'approved', 'manager'], expect: [] },
       { args: [ACTIONS_OBJ, 'rejected', 'member'], expect: ['submit'] },
     ],
-    hints: ['Filter the action names by state, then by role.', '`Object.keys(actions).filter(...)`, then `.sort()`. An action without `roles` is open to every role.', 'Shape of the condition: `a.from.includes(status) && (a.roles === undefined || <role is listed>)`.'],
+    hints: ['Filter the action names by state, then by role.', "An action without `roles` is open to every role, so the role check is `a.roles === undefined || a.roles.includes(role)`. Sort the names."],
     explanation: 'The same action table drives both the buttons the UI renders and the checks the endpoint enforces, just like the field policy in the previous module.',
     skills: ['authorization'],
     reviewOf: ref(M, 'action-endpoints', 'action-handler'),
@@ -618,7 +616,6 @@ ${RES_NOTE}`,
     explanation: 'Designing the action as one unit (inputs, role, precondition, state change, side effect) keeps every rule in one place. Splitting it across PATCH calls creates states the business never intended.',
     skills: ['http-semantics', 'background-jobs'],
   }),
-  ticketActionTable,
 ]);
 
 export default module_(M, 'JSON Patch & Action Endpoints', [jsonPatchOps, actionEndpoints]);

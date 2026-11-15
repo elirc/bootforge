@@ -314,6 +314,10 @@ The content of a file part is binary. If you convert the whole body to a UTF-8 s
         const got = mod.buildMultipart([{ name: 'q', value: 'x' }, { name: 'f', filename: 'say "hi".txt', contentType: 'text/plain', data: Buffer.from('') }], 'b');
         assert.ok(got.toString().includes('filename="say \\"hi\\".txt"'));
         assert.equal(mod.buildMultipart([], 'b').toString(), '--b--\r\n');`),
+      t('text values are stringified and UTF-8 encoded', R`${has('buildMultipart')}
+        const got = mod.buildMultipart([{ name: 'n', value: 42 }, { name: 'city', value: 'Zürich' }], 'zz');
+        const expected = Buffer.from('--zz\r\nContent-Disposition: form-data; name="n"\r\n\r\n42\r\n--zz\r\nContent-Disposition: form-data; name="city"\r\n\r\nZürich\r\n--zz--\r\n', 'utf8');
+        assert.ok(got.equals(expected), got.toString('latin1'));`),
     ],
     hints: ['Build header text as a string, but keep file content as a Buffer, and `Buffer.concat` at the end.', 'Every part ends with `\\r\\n` before the next delimiter.'],
     explanation: 'Writing the format is the best way to understand parsing it, and it gives you test fixtures for your parser. The `\\r\\n` after each content block is the first half of the next delimiter, which is why the parser must strip it.',
@@ -430,6 +434,15 @@ The content of a file part is binary. If you convert the whole body to a UTF-8 s
         assert.equal(mod.extractFile(body, ct, 'blank').filename, 'upload');
         assert.equal(mod.extractFile(body, ct, 'nope'), null);
         assert.throws(() => mod.extractFile(body, 'text/plain', 'doc'), /missing boundary/);`),
+      t('quoted boundary, backslash paths, field name must match', R`${has('extractFile')}${MP}
+        const body = mp('q1', [
+          { name: 'other', filename: 'x.png', type: 'image/png', data: 'z' },
+          { name: 'up', filename: '..\\..\\win.ini', type: 'text/plain', data: 'w' },
+        ]);
+        const got = mod.extractFile(body, 'multipart/form-data; boundary="q1"', 'up');
+        assert.equal(got.filename, 'win.ini');
+        assert.equal(got.contentType, 'text/plain');
+        assert.equal(got.data.toString(), 'w');`),
     ],
     hints: ['Reuse the parser, then filter by name and by `filename !== null`.', '`name.split(/[\\\\/]/).pop()` keeps the part after the last slash of either kind.'],
     explanation: 'The client controls `filename` completely, so it is display data, never a path. Taking only the base name blocks `../` traversal, and a fallback covers names that end in a slash. In production you would also generate your own storage key, which the next module does with content hashes.',
@@ -562,6 +575,12 @@ function isPng(buf) {
         assert.equal(mod.detectType(Buffer.from('GIF88a')), null);
         assert.equal(mod.detectType(Buffer.from('RIFF\x00\x00\x00\x00WAVE')), null, 'RIFF alone is not WebP');
         assert.equal(mod.detectType(Buffer.from([0xff, 0xd8])), null);`),
+      t('signatures must sit at offset 0 and match in full', R`${has('detectType')}${FIXTURES}
+        assert.equal(mod.detectType(Buffer.concat([Buffer.from([0]), PNG])), null, 'a PNG signature at offset 1 is not a PNG');
+        assert.equal(mod.detectType(Buffer.from('%PDF')), null, 'the dash is part of the PDF signature');
+        assert.equal(mod.detectType(Buffer.from('xxxxxxxxWEBP')), null, 'WebP also needs RIFF');
+        assert.equal(mod.detectType(Buffer.from('PK\x03\x04')), 'zip');
+        assert.equal(mod.detectType(Buffer.from([0xff, 0xd8, 0xff])), 'jpeg');`),
     ],
     hints: ['Store signatures as arrays of numbers and compare with `buf[i] === byte`.', 'WebP needs two checks: `RIFF` at offset 0 and `WEBP` at offset 8.', 'Check the length before comparing.'],
     explanation: 'A table of signatures keeps detection data-driven and easy to extend. Comparing numbers byte by byte avoids decoding, and the length guard prevents a truncated or empty file from slipping through. WebP shows that some formats need a check at an offset, not just a prefix.',
@@ -631,11 +650,11 @@ function isPng(buf) {
     prompt: 'An upload arrives: `filename="invoice.pdf"`, `Content-Type: application/pdf`, 2.4 MB. The policy allows `pdf` and `png` up to 5 MB.',
     steps: [
       { text: 'Size first: 2.4 MB is under 5 MB. Because the size was counted while streaming, a client claiming 1 KB and sending 3 GB would have been cut off at 5 MB.',
-        question: 'What do you check next?', options: ['The first bytes against the signature table', 'The filename extension', 'The Content-Type header'], answer: 0 },
+        question: 'What do you check next?', options: ['The first bytes against the signature table', 'The filename extension', 'The Content-Type header the browser sent with it'], answer: 0 },
       { text: 'The first bytes are `50 4B 03 04`, the ZIP signature, not `%PDF-`. So the sniffed type is `zip`.',
         question: 'Is `zip` in the allowlist?', options: ['No, so the upload is rejected', 'Yes, because the extension says pdf', 'It depends on the Content-Type'], answer: 0 },
       { text: 'The allowlist is `pdf` and `png`; `zip` is not on it. Reject with a clear message such as "unsupported file type". (Office documents are ZIP files too, so a renamed `.docx` would land here.)',
-        question: 'If the bytes had been `%PDF-` but the filename `invoice.png`, what then?', options: ['Type is allowed, but the extension mismatch should be reported', 'Accept silently', 'Reject because the header said pdf'], answer: 0 },
+        question: 'If the bytes had been `%PDF-` but the filename `invoice.png`, what then?', options: ['Type is allowed, but the extension mismatch should be reported', 'Accept silently', 'Reject the whole upload, because the Content-Type header said pdf'], answer: 0 },
       { text: 'The real type wins. `pdf` is allowed, but the `.png` extension disagrees with it. A strict policy rejects; a lenient one accepts and stores it with the correct `.pdf` extension. Either way the decision is based on the bytes, and the filename is only used to report the inconsistency.' },
     ],
     hints: ['Size, then sniffed type, then consistency.'],
@@ -689,6 +708,12 @@ function isPng(buf) {
         assert.deepStrictEqual(mod.validateUpload({ filename: 'pic.gif', declaredType: 'image/gif', data: JPEG }, policy), { ok: false, errors: ['extension mismatch', 'declared type mismatch'] });
         assert.deepStrictEqual(mod.validateUpload({ filename: 'big.png', declaredType: 'image/png', data: PNG }, policy), { ok: false, errors: ['too large'] });
         assert.deepStrictEqual(mod.validateUpload({ filename: 'e.png', declaredType: 'image/png', data: Buffer.alloc(0) }, policy), { ok: false, errors: ['empty file'] });`),
+      t('extension comes from the last dot of the base name, any case', R`${has('validateUpload')}${FIXTURES}
+        const policy = { maxBytes: 100, allowed: ['png', 'jpeg'] };
+        assert.deepStrictEqual(mod.validateUpload({ filename: 'x.tar.PNG', declaredType: 'image/png', data: PNG }, policy), { ok: true, type: 'png' });
+        assert.deepStrictEqual(mod.validateUpload({ filename: 'dir.v2/photo', declaredType: 'image/png', data: PNG }, policy), { ok: false, errors: ['extension mismatch'] });
+        assert.deepStrictEqual(mod.validateUpload({ filename: 'a.jpeg', declaredType: 'image/jpg', data: JPEG }, policy), { ok: false, errors: ['declared type mismatch'] });
+        assert.deepStrictEqual(mod.validateUpload({ filename: 'g.gif', declaredType: 'image/gif', data: GIF }, policy), { ok: false, errors: ['unsupported type'] });`),
     ],
     hints: ['Sniff once and branch on whether the type is allowed.', 'Map types to MIME strings with an object.', 'Normalize `jpg` to `jpeg` before comparing the extension.'],
     explanation: 'All decisions flow from the sniffed type; the filename and header only feed consistency checks. Returning every applicable error helps an API client fix the request in one round, while the early return for an empty file avoids confusing follow-up errors.',
@@ -749,6 +774,13 @@ function isPng(buf) {
         await assert.rejects(pipeline(Readable.from(big()), lim, w), (err) => err.message === 'file too large' && err.code === 'LIMIT_FILE_SIZE');
         assert.ok(Buffer.concat(w.chunks).length <= 10, 'never pass on more than maxBytes');
         assert.ok(produced < 10, 'stop reading quickly, read ' + produced + ' chunks');`),
+      t('exactly maxBytes passes; the crossing chunk is not forwarded', R`${has('createSizeLimiter')}${PRE}
+        const lim = mod.createSizeLimiter(6);
+        await pipeline(Readable.from([Buffer.from('abc'), Buffer.from('def')]), lim, sink());
+        assert.equal(lim.bytes, 6);
+        const w = sink();
+        await assert.rejects(pipeline(Readable.from([Buffer.from('abc'), Buffer.from('def')]), mod.createSizeLimiter(5), w), /file too large/);
+        assert.ok(Buffer.concat(w.chunks).length <= 5, 'the chunk that crossed the limit must not reach the destination');`),
     ],
     hints: ['Add to the count before deciding whether to pass the chunk on.', 'Attach `code` to the error object before passing it to `callback`.'],
     explanation: 'Counting inside the pipeline enforces the limit on the bytes actually received, whatever Content-Length claimed. Failing the stream makes `pipeline` destroy the source, so the server stops reading instead of buffering gigabytes. Multer uses the same `LIMIT_FILE_SIZE` code, which a route can map to 413 Payload Too Large.',

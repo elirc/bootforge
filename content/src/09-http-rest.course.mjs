@@ -86,6 +86,7 @@ const REVIEWS = {
 export default applyMeta(
   {
     id: 'http-rest',
+  strict: true,
     order: 9,
     title: 'HTTP & REST',
     description:

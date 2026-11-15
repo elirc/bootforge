@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-import { lesson, module_, quiz, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, writtenEx, codeEx, code } from '../_lib.mjs';
+import { lesson, module_, quiz, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, writtenEx, codeEx, code, sqlRowsCheck } from '../_lib.mjs';
 import { drill, tested, ref, DELAY } from './_kit.mjs';
 
 const M = 'databases';
@@ -51,17 +51,18 @@ function runSql(sql, extra = '') {
 const dbPre = (extra) => `const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(${JSON.stringify(SCHEMA)}); db.exec(${JSON.stringify(SEED)});${extra ? ` db.exec(${JSON.stringify(extra)});` : ''}`;
 
 /** A SQL exercise: the learner exports QUERY; tests run it on the seed and on the seed plus `extra` rows. */
-function sqlEx({ slug, title, prompt, sol, extra, hints, why, difficulty = 2, skills, reviewOf }) {
+function sqlEx({ slug, title, prompt, sol, extra, edge, hints, why, difficulty = 2, skills, reviewOf }) {
   const check = (name, more) => ({
     name,
-    code: `assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\n${dbPre(more)}\nconst rows = db.prepare(mod.QUERY).all().map((r) => ({ ...r }));\nassert.deepStrictEqual(rows, ${JSON.stringify(runSql(sol, more))});`,
+    code: `assert.equal(typeof mod.QUERY, 'string', 'export a string named QUERY');\n${dbPre(more)}\n` +
+      sqlRowsCheck({ freshDb: () => { const d = new DatabaseSync(':memory:'); d.exec(SCHEMA); d.exec(SEED); if (more) d.exec(more); return d; }, sql: sol, call: 'db.prepare(mod.QUERY).all().map((r) => ({ ...r }))' }),
   });
   return codeEx({
     slug, title, difficulty,
     prompt: `${prompt}\n\n${SCHEMA_MD}`,
     starter: 'export const QUERY = `\n  -- write your SQL here\n`;\n',
     solution: 'export const QUERY = `\n' + sol + '\n`;\n',
-    tests: [check('returns the expected rows', ''), check('still correct after more rows are added', extra)],
+    tests: [check('returns the expected rows', ''), check('still correct after more rows are added', extra), ...(edge ? [check(edge.name, edge.sql)] : [])],
     hints, explanation: why,
     ...(skills ? { skills } : {}), ...(reviewOf ? { reviewOf } : {}),
   });
@@ -144,6 +145,7 @@ ORDER BY e.name;
     prompt: 'Write a query returning one row with one column, `salary`: the second-highest **distinct** salary among all employees.',
     sol: 'SELECT MAX(salary) AS salary\nFROM employees\nWHERE salary < (SELECT MAX(salary) FROM employees)',
     extra: "INSERT INTO employees VALUES (20, 'Zed', 1, 1, 9500);",
+    edge: { name: 'one distinct salary returns NULL, not no row', sql: 'UPDATE employees SET salary = 5000;' },
     hints: ['The second highest is the highest salary that is below the maximum.', 'If you use LIMIT/OFFSET, you need DISTINCT so ties at the top do not count twice.'],
     why: 'Taking the maximum of everything below the maximum is tie-safe by construction, which the second test checks by adding another 9500 salary. It also returns NULL instead of no row when there is no second salary, a detail interviewers often ask about.',
     skills: ['sql-aggregation'],
@@ -153,6 +155,7 @@ ORDER BY e.name;
     prompt: 'Write a query listing employees who earn strictly more than their manager. Return columns `employee` and `manager` (names), ordered by `employee`.',
     sol: 'SELECT e.name AS employee, m.name AS manager\nFROM employees e\nJOIN employees m ON m.id = e.manager_id\nWHERE e.salary > m.salary\nORDER BY e.name',
     extra: "INSERT INTO employees VALUES (21, 'Jo', 3, 7, 5000), (22, 'Abe', 3, 21, 4900);",
+    edge: { name: 'compares with the direct manager only', sql: 'UPDATE employees SET salary = 9600 WHERE id = 2;' },
     hints: ['Join the employees table to itself.', 'Use one alias for the employee and one for the manager.'],
     why: 'A self-join puts each employee and their manager on the same row so a plain `WHERE` can compare them. The inner join quietly drops employees without a manager, which is exactly right here. Note that Hal (equal to his manager) is correctly excluded by the strict `>`.',
     skills: ['sql-joins'],
@@ -162,6 +165,7 @@ ORDER BY e.name;
     prompt: 'Write a query returning every department, **including ones with no employees**, with columns `department`, `headcount`, and `avg_salary` (the average salary rounded to a whole number, or NULL when the department is empty). Order by `department`.',
     sol: 'SELECT d.name AS department, COUNT(e.id) AS headcount, CAST(ROUND(AVG(e.salary)) AS INTEGER) AS avg_salary\nFROM departments d\nLEFT JOIN employees e ON e.dept_id = d.id\nGROUP BY d.id, d.name\nORDER BY d.name',
     extra: "INSERT INTO departments VALUES (5, 'Ops'); INSERT INTO employees VALUES (23, 'Kit', 2, 4, 5001);",
+    edge: { name: 'a department whose staff all left counts 0', sql: 'DELETE FROM employees WHERE dept_id = 3;' },
     hints: ['Start from departments and LEFT JOIN employees so empty departments survive.', 'Count a column from the employees side, not `*`.'],
     why: 'Starting from `departments` with a LEFT JOIN keeps Legal and the new Ops department. `COUNT(e.id)` ignores the NULL row that the join adds for empty departments, and `AVG` of no values is NULL, which is the honest answer. Rounding matters in the second test, where the Sales average is no longer a whole number.',
     skills: ['sql-joins', 'sql-aggregation'],
@@ -172,10 +176,10 @@ ORDER BY e.name;
     steps: [
       { text: 'A plain `SUM(total) ... GROUP BY customer_id` collapses each customer to one row. We want to keep every order row and add a column. That is what **window functions** do: `SUM(total) OVER (...)`.',
         question: 'Which clause restarts the sum for each customer?',
-        options: ['PARTITION BY customer_id', 'GROUP BY customer_id', 'ORDER BY customer_id'], answer: 0 },
+        options: ['PARTITION BY customer_id', 'GROUP BY customer_id inside OVER', 'ORDER BY customer_id'], answer: 0 },
       { text: '`PARTITION BY customer_id` splits rows into one window per customer, without collapsing them.',
         question: 'What makes the sum *running* (cumulative) instead of the customer\'s grand total on every row?',
-        options: ['Adding DISTINCT', 'Adding ORDER BY placed_on inside OVER', 'Adding LIMIT 1'], answer: 1 },
+        options: ['Adding DISTINCT to the SUM inside OVER', 'Adding ORDER BY placed_on inside OVER', 'Adding LIMIT 1'], answer: 1 },
       { text: 'With `ORDER BY` inside `OVER`, the default frame runs from the first row of the partition up to the current row, so each row sums everything so far.\n\n```sql\nSELECT customer_id, placed_on, total,\n       SUM(total) OVER (PARTITION BY customer_id ORDER BY placed_on) AS running_total\nFROM orders\nORDER BY customer_id, placed_on;\n```',
         question: 'Acme (customer 1) has orders of 120, 80, and 50 in date order. What are its running totals?',
         options: ['120, 200, 250', '250, 250, 250', '120, 80, 50'], answer: 0 },
@@ -214,6 +218,7 @@ ORDER BY e.name;
     prompt: 'Write a query listing, for each department, the employees whose salary is among the **two highest distinct salaries** in that department. Ties share a rank. Skip employees with no department. Return `department`, `employee`, `salary`, and `rnk` (1 for the highest distinct salary, 2 for the next), ordered by `department`, then `rnk`, then `employee`.',
     sol: 'SELECT department, employee, salary, rnk\nFROM (\n  SELECT d.name AS department, e.name AS employee, e.salary AS salary,\n         DENSE_RANK() OVER (PARTITION BY e.dept_id ORDER BY e.salary DESC) AS rnk\n  FROM employees e\n  JOIN departments d ON d.id = e.dept_id\n) ranked\nWHERE rnk <= 2\nORDER BY department, rnk, employee',
     extra: "INSERT INTO employees VALUES (24, 'Kim', 3, 7, 4000), (25, 'Lou', 3, 7, 3000), (26, 'Max', 1, 1, 9500);",
+    edge: { name: 'a tie at the second rank keeps both', sql: 'UPDATE employees SET salary = 7000 WHERE id = 3;' },
     hints: ['Rank inside each department with a window function.', 'DENSE_RANK gives ties the same rank and does not skip numbers afterwards.', 'You cannot filter on a window function in WHERE directly; wrap it in a subquery.'],
     why: '`DENSE_RANK` is the right ranking function for "distinct salaries": two people tied at 4,500 both get 1, and the next salary gets 2 (`RANK` would give it 3). The subquery is necessary because window functions are computed after `WHERE`, so you filter on `rnk` one level up. The second test adds ties and lower salaries to prove the ranking holds.',
     skills: ['sql-aggregation', 'sql-joins'],
@@ -223,6 +228,7 @@ ORDER BY e.name;
     prompt: 'Write a query listing the highest-paid employee in each department (all of them if tied). Skip employees with no department. Return `department`, `employee`, and `salary`, ordered by `department`, then `employee`.',
     sol: 'SELECT d.name AS department, e.name AS employee, e.salary AS salary\nFROM employees e\nJOIN departments d ON d.id = e.dept_id\nWHERE e.salary = (SELECT MAX(salary) FROM employees x WHERE x.dept_id = e.dept_id)\nORDER BY d.name, e.name',
     extra: "INSERT INTO employees VALUES (27, 'Nia', 2, 4, 6500), (28, 'Oz', 1, 1, 9600);",
+    edge: { name: 'the maximum is per department, not global', sql: 'UPDATE employees SET dept_id = NULL WHERE id = 3;' },
     hints: ['Compare each employee\'s salary with the maximum in their own department.', 'A correlated subquery or a window function both work.'],
     why: 'The correlated subquery computes each department\'s maximum and keeps every employee who matches it, so ties are naturally included. This is the "top 1 per group" special case of the window-function challenge, and it is worth knowing both forms because interviewers often ask for a version without window functions.',
     skills: ['sql-aggregation'],
@@ -385,7 +391,7 @@ Loading 50 posts and then running one query per post for its author is 1 + 50 qu
       ['leftmost prefix rule', `assert.equal(mod.usesIndex(db, "SELECT * FROM users WHERE last_name = 'Hopper'"), true); assert.equal(mod.usesIndex(db, "SELECT * FROM users WHERE first_name = 'Grace'"), false);`],
       ['leading wildcards scan', `assert.equal(mod.usesIndex(db, "SELECT * FROM users WHERE email LIKE '%@b.c'"), false);`],
     ],
-    hints: ['`db.prepare("EXPLAIN QUERY PLAN " + sql).all()` returns rows with a `detail` column.'],
+    hints: ['`db.prepare("EXPLAIN QUERY PLAN " + sql).all()` returns rows with a `detail` column.', "Return `plan.some((row) => String(row.detail).startsWith('SEARCH'))`. A full table scan shows up as `SCAN`, so it returns `false`."],
     why: 'The function is two lines; the tests are the lesson. They show the index rules from the explanation on a real engine: function-wrapped columns, the leftmost-prefix rule, and leading wildcards all fall back to a full scan. In an interview, "I would check the plan with EXPLAIN" is a much stronger answer than guessing.',
     skills: ['schema-design'],
   }),
@@ -398,7 +404,7 @@ Loading 50 posts and then running one query per post for its author is 1 + 50 qu
         options: ['1', '51', '2'], answer: 1 },
       { text: 'One query for posts plus one per post for its author: **51 queries**, the classic N+1. Each is fast, which is why it hides in development, but the round trips add up. The code looks like `for (const post of posts) post.author = await getUser(post.authorId)`.',
         question: 'Which change cuts the author lookups to a single query?',
-        options: ['Add an index on users.id', 'Collect the author ids and run one WHERE id IN (...) query', 'Cache each user for 5 seconds'], answer: 1 },
+        options: ['Add an index on users.id', 'Collect the author ids and run one WHERE id IN (...) query', 'Cache each user in memory for 5 seconds so repeat lookups are free'], answer: 1 },
       { text: 'Collect the distinct ids, fetch them in one `SELECT * FROM users WHERE id IN (3, 8, ...)`, and attach authors from a `Map`. A JOIN works too. The page now runs 2 queries no matter how many posts it shows.',
         question: 'In a GraphQL server, each resolver asks for one author on its own. How can you still batch?',
         options: ['A DataLoader that collects keys requested in the same tick and fetches them together', 'Run resolvers one at a time', 'Disable the author field'], answer: 0 },

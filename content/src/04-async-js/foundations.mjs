@@ -38,8 +38,8 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       prompt: 'JavaScript is "single-threaded". What does that mean for your code?',
       options: [
         'Only one file can be loaded per page',
-        'Only one piece of JS runs at a time; async callbacks wait until the current code finishes',
-        'Promises run on a second thread',
+        'Only one piece of JS runs at a time; async callbacks wait for the current code to finish',
+        'Promises run on a second thread, so their callbacks can interrupt the code that is running now',
         'You can only register one event listener',
       ],
       answer: 1,
@@ -51,7 +51,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       skills: ['async-control-flow'],
       prompt: 'Both a `setTimeout(fn, 0)` and a `Promise.resolve().then(fn2)` are queued while sync code runs. Which callback runs first when the stack empties?',
       options: [
-        '`fn` — timers have priority',
+        '`fn` — timers have priority over promise callbacks when both are ready',
         '`fn2` — the microtask queue is fully drained before the next macrotask',
         'Whichever was queued first',
         'They run in parallel',
@@ -65,8 +65,8 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       prompt: 'What does the `0` in `setTimeout(fn, 0)` guarantee?',
       options: [
         'fn runs immediately, before the next line',
-        'fn runs after at MOST 0ms of real time',
-        'Only that fn runs no sooner than now — it still waits for the stack to empty and microtasks to drain',
+        'fn runs after at MOST 0ms of real time, as soon as the current statement completes',
+        'Only that fn runs no sooner than now; it still waits for the stack to empty and microtasks to drain',
         'fn is skipped',
       ],
       answer: 2,
@@ -80,7 +80,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       options: [
         'None — the whole body is deferred',
         'Everything up to the first `await`, then it suspends and the rest resumes as a microtask',
-        'The whole body runs synchronously; only the return is deferred',
+        'The whole body runs synchronously, including every awaited call; only the return is deferred',
         'Only the first line',
       ],
       answer: 1,
@@ -91,7 +91,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       slug: 'quiz-blocking',
       prompt: 'A `while` loop runs for 5 seconds straight. What happens to a `setTimeout` callback scheduled for 10ms that was queued before the loop?',
       options: [
-        'It runs in the middle of the loop, 10ms in',
+        'It runs in the middle of the loop, about 10ms in, because timers interrupt running code',
         'It runs only after the loop (and any queued microtasks) finish — roughly 5 seconds late',
         'It is cancelled',
         'It runs on a worker thread',
@@ -107,7 +107,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
         'All four are macrotasks',
         'Micro: .then, queueMicrotask, post-await continuations. Macro: setTimeout',
         'Micro: setTimeout. Macro: the rest',
-        'Micro: .then only. Macro: the other three',
+        'Micro: .then only. Macro: queueMicrotask, setTimeout and post-await continuations',
       ],
       answer: 1,
       explanation:
@@ -293,6 +293,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       tests: [
         { name: 'does not run synchronously, resolves to the result', code: "assert.equal(typeof mod.defer, 'function', 'export defer'); let called = false; const p = mod.defer(() => { called = true; return 7; }); assert.equal(called, false, 'fn must NOT run synchronously'); assert.equal(await p, 7); assert.equal(called, true);" },
         { name: 'passes through strings', code: "assert.equal(await mod.defer(() => 'hi'), 'hi');" },
+        { name: "runs in a microtask, before any timer", code: "let ran = false; const p = mod.defer(() => { ran = true; return 'v'; }); assert.equal(ran, false); await Promise.resolve(); await Promise.resolve(); assert.equal(ran, true, 'a microtask runs before any timer'); assert.equal(await p, 'v');" },
       ],
       hints: [
         'Promise.resolve().then(fn) queues fn as a microtask.',
@@ -318,6 +319,8 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       `,
       tests: [
         { name: 'not sync, not a microtask', code: "assert.equal(typeof mod.scheduleMacro, 'function', 'export scheduleMacro'); let called = false; const p = mod.scheduleMacro(() => { called = true; return 'done'; }); assert.equal(called, false, 'not synchronous'); await Promise.resolve(); await Promise.resolve(); assert.equal(called, false, 'must not run during microtask drain'); assert.equal(await p, 'done'); assert.equal(called, true);" },
+        { name: "resolves to the return value, even undefined", code: "assert.equal(await mod.scheduleMacro(() => 42), 42); assert.equal(await mod.scheduleMacro(() => undefined), undefined);" },
+        { name: "queued behind an earlier timer", code: "const order = []; setTimeout(() => order.push('first'), 0); await mod.scheduleMacro(() => order.push('mine')); assert.deepStrictEqual(order, ['first', 'mine']);" },
       ],
       hints: [
         'Wrap setTimeout in new Promise; resolve with fn() inside the timer callback.',
@@ -349,6 +352,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
         { name: 'object without then → false', code: 'assert.equal(mod.isThenable({}), false);' },
       ],
       hints: [
+        "await treats anything with a callable then method as a promise; check for exactly that.",
         'Guard null first (typeof null is "object"!), then check typeof v.then.',
       ],
       explanation:
@@ -387,6 +391,7 @@ An \`async\` function runs **synchronously until its first \`await\`**, then sus
       tests: [
         { name: 'observed order matches the model', code: "assert.equal(typeof mod.recordOrder, 'function', 'export recordOrder'); const order = await mod.recordOrder(); assert.deepStrictEqual(order, ['start', 'end', 'microtask', 'timeout']);" },
         { name: 'fresh array per call', code: "const a = await mod.recordOrder(); const b = await mod.recordOrder(); assert.notStrictEqual(a, b); assert.deepStrictEqual(b, ['start', 'end', 'microtask', 'timeout']);" },
+        { name: "concurrent calls do not share state", code: "const [a, b] = await Promise.all([mod.recordOrder(), mod.recordOrder()]); assert.deepStrictEqual(a, ['start', 'end', 'microtask', 'timeout']); assert.deepStrictEqual(b, ['start', 'end', 'microtask', 'timeout']); assert.notStrictEqual(a, b);" },
       ],
       hints: [
         'The executor runs synchronously — push start/end there and schedule the rest.',
@@ -446,7 +451,7 @@ This translation is called **promisification**, and it is mechanical enough to a
       options: [
         'err is a string describing success',
         'It is called with `(null, result)` — a null error in the first slot',
-        'It is called with only one argument',
+        'It is called with only one argument, the result, and no error slot at all',
         'It returns true',
       ],
       answer: 1,
@@ -457,7 +462,7 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-promise-states',
       prompt: 'Which state transitions can a promise make?',
       options: [
-        'pending → fulfilled → rejected, repeatedly',
+        'pending → fulfilled → rejected, and it can keep switching each time it is awaited',
         'pending → fulfilled OR pending → rejected, exactly once — then it never changes',
         'fulfilled → pending when awaited again',
         'Any state to any state',
@@ -469,7 +474,7 @@ This translation is called **promisification**, and it is mechanical enough to a
     quiz({
       slug: 'quiz-resolve-once',
       prompt: 'Inside an executor you call `resolve("first")` and then `resolve("second")`. What does the promise fulfill with?',
-      options: ["'second' — last call wins", "'first' — the first settle wins; later calls are ignored", 'An array of both', 'It rejects with an error about double resolution'],
+      options: ["'second' — last call wins", "'first' — the first settle wins; later calls are ignored", 'An array of both', 'It rejects with an error about double resolution of the promise'],
       answer: 1,
       explanation:
         'Settling is one-shot: the first resolve or reject fixes the outcome and every later call is a silent no-op. This is a safety property — and the exact mechanism you will exploit when implementing race in a later lesson.',
@@ -491,7 +496,7 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-pending-handlers',
       prompt: 'You attach `.then(fn)` to a promise that never settles. What happens to `fn`?',
       options: [
-        'It runs after a default 30s timeout',
+        'It runs after a default 30s timeout, with undefined as the value',
         'It never runs — handlers fire only when the promise settles',
         'It runs immediately with undefined',
         'It throws',
@@ -505,8 +510,8 @@ This translation is called **promisification**, and it is mechanical enough to a
       skills: ['async-control-flow'],
       prompt: 'What is the main win of wrapping callback APIs in promises?',
       options: [
-        'Promises make the underlying operation faster',
-        'Results become composable values: chainable, awaitable, combinable with Promise.all — with one error channel instead of per-callback err checks',
+        'Promises make the underlying operation faster, because the work moves off the main thread',
+        'Results become composable values (chainable, awaitable, usable with Promise.all) with one error channel',
         'Callbacks stop being used internally',
         'It removes the need for error handling',
       ],
@@ -518,8 +523,8 @@ This translation is called **promisification**, and it is mechanical enough to a
       slug: 'quiz-resolve-vs-new',
       prompt: 'When should you reach for `new Promise(...)` instead of `Promise.resolve(value)` or just an async function?',
       options: [
-        'Always — new Promise is more explicit',
-        'Only when wrapping something that is NOT already promise-shaped: callback APIs, event listeners, timers',
+        'Always — new Promise is more explicit about resolve and reject, so prefer it for every value you return',
+        'Only when wrapping something that is NOT already promise-shaped: callback APIs, events, timers',
         'Whenever the value is an object',
         'Never — new Promise is deprecated',
       ],
@@ -581,7 +586,7 @@ This translation is called **promisification**, and it is mechanical enough to a
           difficulty: 1,
           starter: `export async function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -596,7 +601,9 @@ This translation is called **promisification**, and it is mechanical enough to a
           tests: [
             { name: 'resolves to the value', code: "assert.equal(typeof mod.promiseOf, 'function', 'export promiseOf'); const p = mod.promiseOf(5); assert.equal(typeof p.then, 'function', 'must return a promise'); assert.equal(await p, 5);" },
             { name: 'wraps objects', code: "assert.deepStrictEqual(await mod.promiseOf({ a: 1 }), { a: 1 });" },
+            { name: "falsy values and arrays", code: "assert.equal(await mod.promiseOf(0), 0); assert.equal(await mod.promiseOf(null), null); assert.deepStrictEqual(await mod.promiseOf([1]), [1]);" },
           ],
+          nudge: "Return a promise that is already fulfilled; nothing needs to wait.",
           hint: 'Promise.resolve(v) — or new Promise((res) => res(v)).',
           why: 'Promise.resolve is the shortcut for "already have the value, need the promise interface" — essential when an API must always return a promise but sometimes hits a synchronous cache.',
         },
@@ -610,7 +617,9 @@ This translation is called **promisification**, and it is mechanical enough to a
           tests: [
             { name: 'rejects with the message', code: "assert.equal(typeof mod.rejectWith, 'function', 'export rejectWith'); await assert.rejects(mod.rejectWith('boom'), /boom/);" },
             { name: 'reason is an Error instance', code: "const reason = await mod.rejectWith('x').catch((e) => e); assert.equal(reason instanceof Error, true);" },
+            { name: "nothing is thrown synchronously and the message is kept", code: "let p; assert.doesNotThrow(() => { p = mod.rejectWith(''); }); await assert.rejects(p, (e) => e instanceof Error && e.message === ''); await assert.rejects(mod.rejectWith('x y'), { message: 'x y' });" },
           ],
+          nudge: "Return a promise that is already rejected, with a real Error object as the reason.",
           hint: 'Promise.reject(new Error(msg)).',
           why: 'Rejecting with an Error (never a bare string) preserves the stack trace and lets consumers match on .message. assert.rejects in the test is the standard way to assert a promise fails.',
         },
@@ -624,7 +633,9 @@ This translation is called **promisification**, and it is mechanical enough to a
           tests: [
             { name: 'even fulfills', code: "assert.equal(typeof mod.evenOrReject, 'function', 'export evenOrReject'); assert.equal(await mod.evenOrReject(4), 'even');" },
             { name: 'odd rejects with the number', code: "await assert.rejects(mod.evenOrReject(7), /odd: 7/);" },
+            { name: "zero and negative numbers", code: "assert.equal(await mod.evenOrReject(0), 'even'); assert.equal(await mod.evenOrReject(-4), 'even'); await assert.rejects(mod.evenOrReject(-3), { message: 'odd: -3' });" },
           ],
+          nudge: "Decide even or odd first, then settle the promise one way or the other.",
           hint: 'The executor receives BOTH resolve and reject — branch and call one.',
           why: 'The executor’s two functions are the promise’s only outputs: exactly one branch should call exactly one of them. This if/else-in-executor is the template for every condition-based promise.',
         },
@@ -638,7 +649,9 @@ This translation is called **promisification**, and it is mechanical enough to a
           tests: [
             { name: 'valid JSON fulfills', code: "assert.equal(typeof mod.parseJsonAsync, 'function', 'export parseJsonAsync'); assert.deepStrictEqual(await mod.parseJsonAsync('{\"a\":1}'), { a: 1 });" },
             { name: 'invalid JSON rejects', code: "await assert.rejects(mod.parseJsonAsync('{nope'), SyntaxError);" },
+            { name: "JSON values that are not objects", code: "assert.equal(await mod.parseJsonAsync('0'), 0); assert.equal(await mod.parseJsonAsync('null'), null); await assert.rejects(mod.parseJsonAsync(''), SyntaxError);" },
           ],
+          nudge: "A throw inside a promise executor rejects that promise.",
           hint: 'If JSON.parse throws inside the executor, the promise rejects automatically.',
           why: 'The executor’s built-in try/catch converts the SyntaxError from JSON.parse into a rejection — no explicit reject path needed. Knowing which errors are channeled automatically keeps wrappers short and complete.',
         },
@@ -652,7 +665,9 @@ This translation is called **promisification**, and it is mechanical enough to a
           tests: [
             { name: 'divides', code: "assert.equal(typeof mod.divideAsync, 'function', 'export divideAsync'); assert.equal(await mod.divideAsync(10, 4), 2.5);" },
             { name: 'zero divisor rejects', code: "await assert.rejects(mod.divideAsync(1, 0), /divide by zero/);" },
+            { name: "a zero numerator and a negative divisor", code: "assert.equal(await mod.divideAsync(0, 5), 0); assert.equal(await mod.divideAsync(9, -3), -3); await assert.rejects(mod.divideAsync(0, 0), { message: 'divide by zero' });" },
           ],
+          nudge: "Check the divisor before dividing; a zero divisor is the rejection case.",
           hint: 'Guard b === 0 → reject; otherwise resolve the quotient.',
           why: 'Synchronously, 1/0 is Infinity — not an error. Promoting the domain rule ("zero divisor is invalid") into an explicit rejection gives callers one consistent failure channel instead of a surprise Infinity downstream.',
         },
@@ -668,6 +683,7 @@ This translation is called **promisification**, and it is mechanical enough to a
             { name: 'zero is fine', code: 'assert.equal(await mod.sqrtAsync(0), 0);' },
             { name: 'negative rejects', code: "await assert.rejects(mod.sqrtAsync(-1), /negative input/);" },
           ],
+          nudge: "Check for a negative input first; that is the rejection case.",
           hint: 'Same validate-then-settle shape as divideAsync.',
           why: 'Math.sqrt(-1) silently returns NaN — the quiet-failure cousin of Infinity. An explicit rejection turns a value that would poison later math into an immediate, catchable error at the source.',
         },
@@ -683,7 +699,7 @@ This translation is called **promisification**, and it is mechanical enough to a
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -704,6 +720,7 @@ This translation is called **promisification**, and it is mechanical enough to a
       tests: [
         { name: 'echoes after the delay', code: "assert.equal(typeof mod.delayedEcho, 'function', 'export delayedEcho'); assert.equal(await mod.delayedEcho('hi'), 'hi');" },
         { name: 'not settled synchronously', code: "let settled = false; const p = mod.delayedEcho(1).then(() => { settled = true; }); await Promise.resolve(); assert.equal(settled, false, 'should still be pending right after creation'); await p;" },
+        { name: "objects and falsy values come through unchanged", code: "const o = { k: 1 }; assert.equal(await mod.delayedEcho(o), o); assert.equal(await mod.delayedEcho(0), 0);" },
       ],
       hints: [
         'The executor starts the timer; the timer callback calls resolve(v).',
@@ -752,6 +769,7 @@ This translation is called **promisification**, and it is mechanical enough to a
       tests: [
         { name: 'fulfills with the user', code: "assert.equal(typeof mod.loadUserAsync, 'function', 'export loadUserAsync'); assert.deepStrictEqual(await mod.loadUserAsync(1), { id: 1, name: 'user1' });" },
         { name: 'rejects on bad id', code: "await assert.rejects(mod.loadUserAsync(0), /bad id: 0/);" },
+        { name: "negative ids reject; parallel calls get their own users", code: "await assert.rejects(mod.loadUserAsync(-1), /bad id: -1/); const [a, b] = await Promise.all([mod.loadUserAsync(2), mod.loadUserAsync(3)]); assert.deepStrictEqual([a.name, b.name], ['user2', 'user3']);" },
       ],
       hints: [
         'Call loadUser inside the executor; the callback decides resolve vs reject.',
@@ -923,7 +941,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-then-returns-new',
       prompt: 'What does `p.then(fn)` return?',
       options: [
-        'The same promise p, for chaining',
+        'The same promise p, so that further calls chain onto it',
         'A NEW promise representing fn’s eventual result',
         'fn’s return value directly',
         'undefined',
@@ -938,8 +956,8 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       options: [
         'The promise object itself',
         'undefined',
-        'The value that inner promise eventually fulfills with — the chain waits and flattens',
-        'An array containing the promise',
+        'The value that inner promise eventually fulfills with; the chain waits and flattens',
+        'An array containing the promise, which the next then receives unchanged',
       ],
       answer: 2,
       explanation:
@@ -953,7 +971,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
         'All five .then handlers, then the catch',
         'None of the .then handlers — the rejection skips straight to the catch',
         'Only the first .then',
-        'The catch runs first, then the .thens',
+        'The catch runs first, and then all five of the .then handlers run in order',
       ],
       answer: 1,
       explanation:
@@ -964,8 +982,8 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       prompt: 'What is the difference between `.then(onOk, onErr)` and `.then(onOk).catch(onErr)`?',
       options: [
         'No difference',
-        'In the two-argument form, onErr does NOT catch errors thrown by onOk; the separate .catch does',
-        'The two-argument form is faster, so it should be preferred',
+        'In the two-argument form, onErr does NOT catch errors thrown by onOk; a separate .catch does',
+        'The two-argument form is faster because it creates one promise fewer, so it should be preferred',
         '.catch only handles TypeErrors',
       ],
       answer: 1,
@@ -976,7 +994,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       slug: 'quiz-finally-arg',
       prompt: 'What does the callback passed to `.finally(fn)` receive, and what happens to the chain’s value?',
       options: [
-        'It receives the value or error; its return value replaces the outcome',
+        'It receives the value or the error, and its return value replaces the outcome',
         'It receives nothing, and the original outcome passes through unchanged',
         'It receives the value only on success',
         'It receives a boolean indicating success',
@@ -1099,7 +1117,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: '3 → 12', code: "assert.equal(typeof mod.chainDouble, 'function', 'export chainDouble'); assert.equal(await mod.chainDouble(3), 12);" },
             { name: 'returns a promise', code: "const p = mod.chainDouble(1); assert.equal(typeof p.then, 'function'); assert.equal(await p, 4);" },
+            { name: "zero and negative inputs", code: "assert.equal(await mod.chainDouble(0), 0); assert.equal(await mod.chainDouble(-2.5), -10);" },
           ],
+          nudge: "Each then receives the previous value and returns the next one.",
           hint: 'Each .then returns the doubled value so the next link receives it.',
           why: 'Each handler RETURNS its result — delete either return (or use braces without one) and the chain degrades to undefined. Returning the whole chain lets the caller await the final link.',
         },
@@ -1113,7 +1133,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: 'plucks name', code: "assert.equal(typeof mod.extractField, 'function', 'export extractField'); assert.equal(await mod.extractField(Promise.resolve({ name: 'ada', age: 36 }), 'name'), 'ada');" },
             { name: 'missing key → undefined', code: "assert.equal(await mod.extractField(Promise.resolve({}), 'zz'), undefined);" },
+            { name: "falsy values and rejections pass through", code: "assert.equal(await mod.extractField(Promise.resolve({ n: 0 }), 'n'), 0); await assert.rejects(mod.extractField(Promise.reject(new Error('down')), 'n'), /down/);" },
           ],
+          nudge: "Wait for the object, then return the one property from inside then.",
           hint: 'One .then that returns the property.',
           why: 'Transforming a promise’s eventual value is map-for-promises: the .then handler is the makePropGetter idea applied asynchronously. Note you never need the value NOW — you return a promise of the transformed future.',
         },
@@ -1127,7 +1149,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: 'passes success through', code: "assert.equal(typeof mod.orDefault, 'function', 'export orDefault'); assert.equal(await mod.orDefault(Promise.resolve(5), 0), 5);" },
             { name: 'rejection becomes the fallback', code: "assert.equal(await mod.orDefault(Promise.reject(new Error('x')), 'default'), 'default');" },
+            { name: "a falsy success value is kept", code: "assert.equal(await mod.orDefault(Promise.resolve(0), 9), 0); assert.equal(await mod.orDefault(Promise.resolve(null), 'x'), null); assert.equal(await mod.orDefault(Promise.reject(new Error('e')), undefined), undefined);" },
           ],
+          nudge: "Success passes through untouched; only a rejection is replaced.",
           hint: 'A single .catch that returns the fallback.',
           why: 'catch-and-return converts the failure track back to success with a chosen value — withDefault from the composition lesson, for the async error channel. Success flows past the catch untouched.',
         },
@@ -1141,7 +1165,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: 'hello → 5', code: "assert.equal(typeof mod.lengthOfUpper, 'function', 'export lengthOfUpper'); assert.equal(await mod.lengthOfUpper(Promise.resolve('hello')), 5);" },
             { name: 'empty string → 0', code: "assert.equal(await mod.lengthOfUpper(Promise.resolve('')), 0);" },
+            { name: "the length is measured after upper-casing", code: "assert.equal(await mod.lengthOfUpper(Promise.resolve('\\u00df')), 2, 'the sharp s upper-cases to SS'); assert.equal(await mod.lengthOfUpper(Promise.resolve('a b')), 3);" },
           ],
+          nudge: "Two links: the first returns the upper-cased string, the second its length.",
           hint: 'Return the string from link one so link two can measure it.',
           why: 'Splitting steps across links keeps each handler single-purpose and shows the data handoff explicitly. One combined handler would work too — chains let you choose the granularity.',
         },
@@ -1155,7 +1181,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: 'valid JSON parses', code: "assert.equal(typeof mod.safeParse, 'function', 'export safeParse'); assert.deepStrictEqual(await mod.safeParse('[1,2]'), [1, 2]);" },
             { name: 'invalid → null', code: "assert.equal(await mod.safeParse('{broken'), null);" },
+            { name: "valid but falsy JSON is not null", code: "assert.equal(await mod.safeParse('0'), 0); assert.equal(await mod.safeParse('false'), false); assert.equal(await mod.safeParse('{'), null);" },
           ],
+          nudge: "Start from Promise.resolve(s); a parse error becomes a rejection you can catch.",
           hint: 'A throw inside .then rejects the link; the .catch converts it to null.',
           why: 'JSON.parse throwing inside the handler rejects that link, and the catch absorbs it into null — the executor-throw trick from last lesson, relocated into a chain. Error channel in, plain value out.',
         },
@@ -1169,7 +1197,9 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           tests: [
             { name: 'fn sees the value, chain keeps it', code: "assert.equal(typeof mod.tap, 'function', 'export tap'); const seen = []; const out = await mod.tap(Promise.resolve(7), (v) => seen.push(v)); assert.equal(out, 7); assert.deepStrictEqual(seen, [7]);" },
             { name: 'fn result is ignored', code: "assert.equal(await mod.tap(Promise.resolve('keep'), () => 'discard'), 'keep');" },
+            { name: "fn runs once, and a rejection skips it", code: "let calls = 0; assert.equal(await mod.tap(Promise.resolve(0), () => { calls++; return 99; }), 0); assert.equal(calls, 1); await assert.rejects(mod.tap(Promise.reject(new Error('no')), () => { calls++; }), /no/); assert.equal(calls, 1);" },
           ],
+          nudge: "fn only observes the value; the chain must still carry the original value.",
           hint: 'Call fn, then return v — explicitly.',
           why: 'The explicit `return v` is the whole trick: without it the side-effect callback’s undefined (or its return value) would leak into the chain. tap is the chain-safe way to peek — debugging pipelines without rerouting them.',
         },
@@ -1186,6 +1216,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
             { name: 'empty fns → original value', code: "assert.equal(await mod.chainAll(Promise.resolve('same'), []), 'same');" },
             { name: 'async step is awaited (flattening)', code: "assert.equal(await mod.chainAll(Promise.resolve(2), [(v) => Promise.resolve(v * 5), (v) => v + 1]), 11);" },
           ],
+          nudge: "Start from p and add one then per function, in order.",
           hint: 'Reassign: chain = chain.then(fn) — pipe(), but each step may be async.',
           why: 'Because .then returns a new promise, reassigning in a loop builds the chain dynamically — pipe() from the composition lesson lifted into async. The third test shows flattening doing its job: a step returning a promise is awaited before the next step runs.',
         },
@@ -1201,7 +1232,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1217,6 +1248,7 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       tests: [
         { name: 'combines the names', code: "assert.equal(typeof mod.fullNameOf, 'function', 'export fullNameOf'); assert.deepStrictEqual(await mod.fullNameOf(Promise.resolve({ first: 'Ada', last: 'Lovelace' })), { fullName: 'Ada Lovelace' });" },
         { name: 'another shape', code: "assert.deepStrictEqual(await mod.fullNameOf(Promise.resolve({ first: 'Grace', last: 'Hopper' })), { fullName: 'Grace Hopper' });" },
+        { name: "only fullName is returned", code: "assert.deepStrictEqual(await mod.fullNameOf(Promise.resolve({ first: 'A', last: 'B', age: 3 })), { fullName: 'A B' });" },
       ],
       hints: [
         'One .then returning a NEW object literal.',
@@ -1247,8 +1279,10 @@ A \`.catch\` that returns normally **heals** the chain: everything after it runs
       tests: [
         { name: 'fulfilled shape', code: "assert.equal(typeof mod.describeSettled, 'function', 'export describeSettled'); assert.deepStrictEqual(await mod.describeSettled(Promise.resolve(5)), { status: 'fulfilled', value: 5 });" },
         { name: 'rejected shape', code: "assert.deepStrictEqual(await mod.describeSettled(Promise.reject(new Error('oops'))), { status: 'rejected', reason: 'oops' });" },
+        { name: "undefined values and empty messages", code: "assert.deepStrictEqual(await mod.describeSettled(Promise.resolve(undefined)), { status: 'fulfilled', value: undefined }); assert.deepStrictEqual(await mod.describeSettled(Promise.reject(new Error(''))), { status: 'rejected', reason: '' });" },
       ],
       hints: [
+        "Both outcomes must end on the success track, each with its own description object.",
         'The two-argument .then(onOk, onErr) is the right tool here — each branch returns a description object.',
       ],
       explanation:
@@ -1336,7 +1370,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     quiz({
       slug: 'quiz-async-returns-promise',
       prompt: 'An async function’s body is `return 7;`. What does calling it produce?',
-      options: ['The number 7', 'A promise that fulfills with 7', 'undefined', 'A function returning 7'],
+      options: ['The number 7', 'A promise that fulfills with 7', 'undefined', 'A function that returns 7 when called'],
       answer: 1,
       explanation:
         'async rewrites the return channel: whatever you return becomes the fulfillment value of a promise. The caller must await (or .then) to get the 7 — there is no way to opt out of the wrapping.',
@@ -1345,7 +1379,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       slug: 'quiz-throw-rejects',
       prompt: 'Inside an async function you `throw new Error("bad")`. What does the caller observe?',
       options: [
-        'A synchronous exception at the call site',
+        'A synchronous exception thrown at the call site',
         'The returned promise rejects with that error',
         'The function returns undefined',
         'The process exits',
@@ -1357,7 +1391,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     quiz({
       slug: 'quiz-await-non-promise',
       prompt: 'What does `await 5` evaluate to inside an async function?',
-      options: ['A promise of 5', '5 — non-promises are wrapped and immediately unwrapped (after a microtask)', 'undefined', 'A TypeError'],
+      options: ['A promise of 5, which the variable then holds', '5 — non-promises are wrapped and unwrapped after a microtask', 'undefined', 'A TypeError'],
       answer: 1,
       explanation:
         'await coerces its operand with Promise.resolve: a plain value becomes an already-fulfilled promise, so you get the value back — one microtask later. This makes functions that sometimes return values and sometimes promises safe to await uniformly.',
@@ -1368,8 +1402,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       prompt: 'You wrote `const user = fetchUser(1);` (missing await). What is `user.name`?',
       options: [
         'The user’s name',
-        '`undefined` — user is a pending promise object, which has no name property',
-        'A promise of the name',
+        '`undefined`: user is a pending promise, which has no name property',
+        'A promise of the name, which logs as the plain name once it resolves',
         'A ReferenceError',
       ],
       answer: 1,
@@ -1381,8 +1415,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       skills: ['error-handling'],
       prompt: 'Which failure does this catch? `try { const p = mightFail(); } catch (e) { ... }` — where mightFail returns a promise that later rejects.',
       options: [
-        'The rejection — try/catch sees everything in its block',
-        'Nothing: the promise was only CREATED in the try block; without await, the later rejection happens outside it',
+        'The rejection — try/catch sees everything started inside its block, even after the block has exited',
+        'Nothing: the promise was only CREATED in the try block, so its later rejection happens outside it',
         'Only TypeErrors',
         'It converts the rejection to undefined',
       ],
@@ -1395,9 +1429,9 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       prompt: 'An `async` function contains no `await` at all. What is true?',
       options: [
         'It is a syntax error',
-        'It behaves like a sync function except its result (and any throw) is still delivered through a promise',
+        'It behaves like a sync function, but its result and any throw still arrive through a promise',
         'It runs on a worker thread',
-        'It returns its value directly, not a promise',
+        'It returns its value directly rather than a promise, because nothing inside it is ever awaited',
       ],
       answer: 1,
       explanation:
@@ -1496,8 +1530,8 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
     }),
     ...variants(
       [
-        { slug: 'async-sum', fn: 'asyncSum', desc: 'is an async function returning the sum of its two number arguments', cases: [{ args: [2, 3], expect: 5, await: true }, { args: [-1, 1], expect: 0, await: true }], sol: 'export async function asyncSum(a, b) {\n  return a + b;\n}', hint: 'async keyword + a plain return.', why: 'The async wrapper is all that distinguishes this from a sync sum — a reminder that await-ability is an interface property, independent of whether the body actually waits for anything.' },
-        { slug: 'try-parse', skills: ['async-control-flow', 'error-handling'], fn: 'tryParse', desc: 'is an async function that returns `JSON.parse(s)`, or `null` when parsing fails — using try/catch', cases: [{ args: ['{"a":1}'], expect: { a: 1 }, await: true }, { args: ['[1,2]'], expect: [1, 2], await: true }, { args: ['{nope'], expect: null, await: true }], sol: 'export async function tryParse(s) {\n  try {\n    return JSON.parse(s);\n  } catch {\n    return null;\n  }\n}', hint: 'Wrap the parse in try; the catch returns null.', why: 'Inside an async function, try/catch handles synchronous throws AND awaited rejections with one syntax — here it tames JSON.parse. Returning null from catch fulfills the promise: handled errors leave on the success track.' },
+        { slug: 'async-sum', fn: 'asyncSum', desc: 'is an async function returning the sum of its two number arguments', cases: [{ args: [2, 3], expect: 5, await: true }, { args: [-1, 1], expect: 0, await: true }, { args: [-5, -7], expect: -12, await: true, label: 'two negatives' }], sol: 'export async function asyncSum(a, b) {\n  return a + b;\n}', nudge: "An async function always returns a promise of whatever you return.", hint: 'async keyword + a plain return.', why: 'The async wrapper is all that distinguishes this from a sync sum — a reminder that await-ability is an interface property, independent of whether the body actually waits for anything.' },
+        { slug: 'try-parse', skills: ['async-control-flow', 'error-handling'], fn: 'tryParse', desc: 'is an async function that returns `JSON.parse(s)`, or `null` when parsing fails — using try/catch', cases: [{ args: ['{"a":1}'], expect: { a: 1 }, await: true }, { args: ['[1,2]'], expect: [1, 2], await: true }, { args: ['{nope'], expect: null, await: true }], sol: 'export async function tryParse(s) {\n  try {\n    return JSON.parse(s);\n  } catch {\n    return null;\n  }\n}', nudge: "Inside an async function, try/catch handles the error JSON.parse throws.", hint: 'Wrap the parse in try; the catch returns null.', why: 'Inside an async function, try/catch handles synchronous throws AND awaited rejections with one syntax — here it tames JSON.parse. Returning null from catch fulfills the promise: handled errors leave on the success track.' },
       ],
       (p) =>
         fnEx({
@@ -1511,7 +1545,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           difficulty: 2,
           starter: `export async function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1548,7 +1582,9 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           tests: [
             { name: 'known id', code: "assert.equal(typeof mod.getUserName, 'function', 'export getUserName'); assert.equal(await mod.getUserName(1), 'ADA');" },
             { name: 'unknown id → GUEST', code: "assert.equal(await mod.getUserName(99), 'GUEST');" },
+            { name: "another user, and id 0", code: "assert.equal(await mod.getUserName(2), 'GRACE'); assert.equal(await mod.getUserName(0), 'GUEST');" },
           ],
+          nudge: "Wait for the user first; a missing user means the answer is GUEST.",
           hint: 'await fetchUser(id), guard the undefined case, then transform.',
           why: 'await unwraps the promise so the missing-user guard reads like ordinary synchronous validation. Without the guard, `user.name` on undefined would throw — and that throw would surface as a rejected promise, not a crash.',
         },
@@ -1622,7 +1658,9 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           tests: [
             { name: 'success path', code: "assert.equal(typeof mod.withFallback, 'function', 'export withFallback'); assert.equal(await mod.withFallback(false), 'live data');" },
             { name: 'failure → fallback', code: "assert.equal(await mod.withFallback(true), 'fallback');" },
+            { name: "always returns a promise", code: "const p = mod.withFallback(true); assert.equal(typeof p.then, 'function'); assert.equal(await p, 'fallback'); assert.equal(await mod.withFallback(0), 'live data');" },
           ],
+          nudge: "Await the risky call inside try so its rejection lands in your catch.",
           hint: 'try { return await ... } catch { return fallback }.',
           why: '`return await` inside try matters: with plain `return mayFail(flag)` the promise would leave the function before rejecting, skipping the catch. Awaiting pins the rejection inside the try block where the handler can reach it.',
         },
@@ -1662,7 +1700,9 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           tests: [
             { name: 'sums known items', code: "assert.equal(typeof mod.totalPrice, 'function', 'export totalPrice'); assert.equal(await mod.totalPrice(['apple', 'bread']), 350);" },
             { name: 'unknown item rejects with the original message', code: "await assert.rejects(mod.totalPrice(['apple', 'rocket']), /unknown item: rocket/);" },
+            { name: "empty and repeated items; the first unknown id wins", code: "assert.equal(await mod.totalPrice([]), 0); assert.equal(await mod.totalPrice(['apple', 'apple']), 200); await assert.rejects(mod.totalPrice(['x', 'y']), /unknown item: x/);" },
           ],
+          nudge: "Await each price in turn and add it up; do not catch anything.",
           hint: 'Just await in a loop — the rejection from priceOf automatically rejects totalPrice.',
           why: 'NOT handling an error is a valid design: the awaited rejection re-throws, nothing catches it, so it rejects totalPrice’s own promise with the original error intact. Propagation is automatic — you add try/catch only where you can actually do something about the failure.',
         },
@@ -1679,6 +1719,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
             { name: 'zero is allowed', code: 'assert.equal(await mod.mustBePositive(0), 0);' },
             { name: 'negative rejects', code: "await assert.rejects(mod.mustBePositive(-3), /negative not allowed: -3/);" },
           ],
+          nudge: "Throwing inside an async function rejects the promise it returns.",
           hint: 'In an async function, throw IS reject.',
           why: 'Compare with evenOrReject from the promises lesson: throw replaces the explicit reject call, and the async wrapper replaces new Promise. Same rejected promise, a fraction of the ceremony — this is why validation guards read so naturally in async functions.',
         },
@@ -1700,6 +1741,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
             { name: 'missing name rejects first', code: "await assert.rejects(mod.validateUser({ email: 'a@b.c' }), /missing name/);" },
             { name: 'missing email rejects', code: "await assert.rejects(mod.validateUser({ name: 'Ada' }), /missing email/);" },
           ],
+          nudge: "Check name first, then email, then return ok.",
           hint: 'Guard clauses that throw, in the specified order; the happy path falls through to return.',
           why: 'Guard-clause validation — most specific failure first, throw immediately — works unchanged in async functions because throw maps onto the rejection channel. Each distinct error message gives callers something precise to match on, as the tests do.',
         },
@@ -1736,7 +1778,9 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           tests: [
             { name: 'success returns config', code: "assert.equal(typeof mod.loadSettings, 'function', 'export loadSettings'); assert.deepStrictEqual(await mod.loadSettings(true), { theme: 'dark' });" },
             { name: 'failure gains context', code: "await assert.rejects(mod.loadSettings(false), /settings unavailable: disk offline/);" },
+            { name: "the new error carries exactly the prefixed message", code: "await assert.rejects(mod.loadSettings(0), (e) => e instanceof Error && e.message === 'settings unavailable: disk offline'); assert.deepStrictEqual(await mod.loadSettings('yes'), { theme: 'dark' });" },
           ],
+          nudge: "Catch the original error and throw a new Error whose message adds the prefix.",
           hint: 'catch (err) { throw new Error(prefix + err.message); } — catching and throwing again is allowed.',
           why: 'Catch-and-rethrow-with-context turns "disk offline" into "settings unavailable: disk offline" — each layer adds WHAT it was trying to do while preserving WHY it failed. Without this, deep errors surface at the top with no trail.',
         },
@@ -1752,7 +1796,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1812,6 +1856,7 @@ A \`throw\` inside an async function rejects the returned promise — \`throw\` 
       tests: [
         { name: 'assembles the dashboard', code: "assert.equal(typeof mod.loadDashboard, 'function', 'export loadDashboard'); assert.deepStrictEqual(await mod.loadDashboard(1), { name: 'Ada', orderCount: 2, total: 750 });" },
         { name: 'unknown user rejects', code: "await assert.rejects(mod.loadDashboard(42), /user not found: 42/);" },
+        { name: "id 0 is unknown; string ids still work", code: "await assert.rejects(mod.loadDashboard(0), /user not found: 0/); assert.deepStrictEqual(await mod.loadDashboard('1'), { name: 'Ada', orderCount: 2, total: 750 });" },
       ],
       hints: [
         'Await the user FIRST — the orders call needs user.id, so they cannot run in parallel.',

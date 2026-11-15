@@ -1,18 +1,27 @@
 import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import type { ExerciseState, GradeResult, LessonLocation, Mastery, ProjectEvidence, Submission } from '../shared/types.ts';
 
 // Load this recent Node built-in directly; older Vite versions do not recognize
 // node:sqlite in their built-in module list when running the backend tests.
 const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite') as typeof import('node:sqlite');
 
-const DATA_DIR = path.resolve(process.env.BOOTFORGE_DATA ?? 'data');
+// The default lives next to the code, NOT under the current working directory: starting the
+// server from another folder used to silently create a second, empty progress.db there.
+const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+export const DATA_DIR = process.env.BOOTFORGE_DATA ? path.resolve(process.env.BOOTFORGE_DATA) : path.join(PROJECT_ROOT, 'data');
+export const DB_PATH = path.join(DATA_DIR, 'progress.db');
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
-export const db = new DatabaseSync(path.join(DATA_DIR, 'progress.db'));
+export const db = new DatabaseSync(DB_PATH);
+
+/** Baseline schema version. Bump it (and add a guarded migration) when a change is not purely additive. */
+export const SCHEMA_VERSION = 1;
 
 db.exec(`
+  PRAGMA busy_timeout = 5000;
   PRAGMA journal_mode = WAL;
   CREATE TABLE IF NOT EXISTS progress (
     exercise_id TEXT PRIMARY KEY,
@@ -67,8 +76,51 @@ db.exec(`
 `);
 const submissionColumns = new Set((db.prepare('PRAGMA table_info(submissions)').all() as { name: string }[]).map((column) => column.name));
 if (!submissionColumns.has('miss_reason')) db.exec('ALTER TABLE submissions ADD COLUMN miss_reason TEXT;');
-// 'check' marks skill-check probes, which measure placement rather than forgetting.
+// 'check' (skill check probe) or 'pretest' (try-first before reading); null for ordinary work.
 if (!submissionColumns.has('context')) db.exec('ALTER TABLE submissions ADD COLUMN context TEXT;');
+// Scheduler state per review unit (all additive, with defaults, so older exports still import):
+// kind 'reread' = leech: re-read the lesson, then pass one probe; long_clears = clears at an interval of 60+ days;
+// miss_streak/last_miss_day = consecutive missed days on the unit's review task; opened_at = when a reread lesson was opened.
+const reviewColumns = new Set((db.prepare('PRAGMA table_info(reviews)').all() as { name: string }[]).map((column) => column.name));
+if (!reviewColumns.has('kind')) db.exec("ALTER TABLE reviews ADD COLUMN kind TEXT NOT NULL DEFAULT 'exercise';");
+if (!reviewColumns.has('long_clears')) db.exec('ALTER TABLE reviews ADD COLUMN long_clears INTEGER NOT NULL DEFAULT 0;');
+if (!reviewColumns.has('miss_streak')) db.exec('ALTER TABLE reviews ADD COLUMN miss_streak INTEGER NOT NULL DEFAULT 0;');
+if (!reviewColumns.has('last_miss_day')) db.exec('ALTER TABLE reviews ADD COLUMN last_miss_day TEXT;');
+if (!reviewColumns.has('opened_at')) db.exec('ALTER TABLE reviews ADD COLUMN opened_at TEXT;');
+db.exec(`
+  CREATE TABLE IF NOT EXISTS retired_units (skill_id TEXT PRIMARY KEY, retired_at TEXT NOT NULL, long_clears INTEGER NOT NULL DEFAULT 2);
+  CREATE TABLE IF NOT EXISTS tested_out (
+    lesson_key TEXT PRIMARY KEY, course_id TEXT NOT NULL, module_id TEXT NOT NULL, lesson_id TEXT NOT NULL, tested_at TEXT NOT NULL
+  );
+  CREATE TABLE IF NOT EXISTS practice_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT, started_at TEXT NOT NULL, mode TEXT NOT NULL, timed INTEGER NOT NULL DEFAULT 0,
+    limit_seconds INTEGER, items_json TEXT NOT NULL
+  );
+`);
+// Databases created before versioning report 0; everything above is idempotent, so they are at the baseline now.
+if ((db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version < SCHEMA_VERSION) db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+
+// ---- Write generations (wave 17): cache keys that no write can slip past ----
+// A TEMP table (never part of the database file, exports or backups) counts row writes per table through TEMP
+// triggers, so every INSERT, UPDATE or DELETE made through this connection (grading, scheduling, a checkpoint that
+// relabels a submission's context, an import or a restore) bumps its table's counter. `PRAGMA data_version` changes
+// whenever ANOTHER connection commits (a script editing the file while the server runs), which the triggers cannot see.
+// Caches compare the whole key, so a stale read is impossible: any write to a listed table changes it.
+export const GENERATION_TABLES = ['progress', 'submissions', 'reviews', 'tested_out', 'retired_units'] as const;
+export type GenerationTable = typeof GENERATION_TABLES[number];
+db.exec('CREATE TEMP TABLE IF NOT EXISTS write_generation (tbl TEXT PRIMARY KEY, n INTEGER NOT NULL)');
+for (const table of GENERATION_TABLES) {
+  db.prepare('INSERT OR IGNORE INTO temp.write_generation (tbl, n) VALUES (?, 0)').run(table);
+  for (const op of ['INSERT', 'UPDATE', 'DELETE'])
+    db.exec(`CREATE TEMP TRIGGER IF NOT EXISTS write_generation_${table}_${op.toLowerCase()} AFTER ${op} ON main.${table} BEGIN UPDATE write_generation SET n = n + 1 WHERE tbl = '${table}'; END;`);
+}
+const generationRows = db.prepare('SELECT tbl, n FROM temp.write_generation');
+const dataVersion = db.prepare('PRAGMA main.data_version');
+/** A key that changes whenever any of `tables` is written (by this connection or another one). */
+export function writeGeneration(tables: readonly GenerationTable[]): string {
+  const counts = new Map((generationRows.all() as { tbl: string; n: number }[]).map((row) => [row.tbl, row.n]));
+  return `${(dataVersion.get() as { data_version: number }).data_version}|${tables.map((table) => counts.get(table) ?? 0).join(',')}`;
+}
 
 export function recordAttempt(exerciseId: string): void {
   db.prepare(
@@ -77,13 +129,21 @@ export function recordAttempt(exerciseId: string): void {
   ).run(exerciseId);
 }
 
-/** Marks solved; returns xp awarded (0 if already solved/revealed). */
-export function recordSolve(exerciseId: string, xp: number, assisted = false): number {
+/**
+ * Marks solved; returns xp awarded (0 if already solved/revealed).
+ * B-3: mastery is set by the FIRST solve. Assisted (or legacy) work never becomes independent by being
+ * resubmitted; only `promote` (an unassisted first-try pass that clears a due review of this exercise, see
+ * saveSubmission) upgrades it. Independent mastery is never downgraded.
+ */
+export function recordSolve(exerciseId: string, xp: number, assisted = false, promote = false): number {
   const row = db
     .prepare(`SELECT status, mastery, revealed, hints_used FROM progress WHERE exercise_id = ?`)
     .get(exerciseId) as { status: string; mastery: Mastery; revealed: number; hints_used: number } | undefined;
   const now = new Date().toISOString();
-  const mastery = row?.mastery === 'independent' ? 'independent' : assisted || row?.revealed || row?.hints_used ? 'assisted' : 'independent';
+  const unassisted = !(assisted || row?.revealed || row?.hints_used);
+  const mastery = row?.mastery === 'independent' ? 'independent'
+    : row?.status === 'solved' && row.mastery ? (promote && unassisted ? 'independent' : row.mastery)
+    : unassisted ? 'independent' : 'assisted';
   db.prepare(
     `INSERT INTO progress (exercise_id, status, attempts, solved_at, mastery) VALUES (?, 'solved', 1, ?, ?)
      ON CONFLICT(exercise_id) DO UPDATE SET status = 'solved', solved_at = COALESCE(progress.solved_at, excluded.solved_at), mastery = excluded.mastery`
@@ -119,8 +179,22 @@ export interface ProgressRow {
   revealed: number;
 }
 
+let progressCache: { key: string; rows: ProgressRow[]; byId: Map<string, ProgressRow> } | null = null;
+function progressSnapshot() {
+  const key = writeGeneration(['progress']);
+  if (progressCache?.key !== key) {
+    const rows = db.prepare(`SELECT * FROM progress`).all() as unknown as ProgressRow[];
+    progressCache = { key, rows, byId: new Map(rows.map((row) => [row.exercise_id, row])) };
+  }
+  return progressCache;
+}
+/** Every progress row (re-read only after a write to `progress`; callers get their own array and must not edit the rows). */
 export function allProgress(): ProgressRow[] {
-  return db.prepare(`SELECT * FROM progress`).all() as unknown as ProgressRow[];
+  return [...progressSnapshot().rows];
+}
+/** Progress rows by exercise id, shared read-only between callers until the next write to `progress`. */
+export function progressMap(): Map<string, ProgressRow> {
+  return progressSnapshot().byId;
 }
 
 export function exerciseState(exerciseId: string): ExerciseState {
@@ -139,17 +213,58 @@ export function exerciseState(exerciseId: string): ExerciseState {
   };
 }
 
-export function saveSubmission(exerciseId: string, answer: string, result: GradeResult, xp: number): GradeResult {
+export interface SubmissionOptions {
+  /**
+   * Closed-answer formats (quiz, spot, match, steps, parsons, fill) can be solved by guessing from the
+   * grader's own feedback. A first pass that comes after more than this many failed submissions is
+   * recorded as assisted ("retried") and earns half XP. Omitted for code, output and self-assessed work.
+   */
+  retryLimit?: number;
+  /** The learner saw an answer during this visit (an earlier passing answer restored, or the solution viewed). */
+  assisted?: boolean;
+  /**
+   * A server-verified grade context ('check', 'pretest', or a later one such as 'checkpoint'; see
+   * server/probes.ts resolveGradeContext). Never the client's claim alone. Wrong answers in every context,
+   * the pre-test included, count toward the retry limit (B-2 / A7).
+   */
+  context?: string;
+  /** Clock for the due-review promotion check (defaults to now). */
+  now?: Date;
+}
+
+/** Contexts in which a pass is a probe (skill check, pre-test): it must never wash out earlier misses. */
+const PROBE_CONTEXTS = new Set(['check', 'pretest']);
+
+/**
+ * B-3: true when this pass is the first submission on the exercise since a review targeting it fell due,
+ * which is the only way assisted work can be promoted to independent (recordSolve `promote`).
+ */
+function clearsDueReviewFirstTry(exerciseId: string, now: Date): boolean {
+  const due = db.prepare(`SELECT MIN(due_at) AS due FROM reviews WHERE exercise_id = ? AND due_at <= ? AND (COALESCE(kind, 'exercise') != 'reread' OR opened_at IS NOT NULL)`)
+    .get(exerciseId, now.toISOString()) as { due: string | null };
+  if (!due.due) return false;
+  return !db.prepare('SELECT 1 AS one FROM submissions WHERE exercise_id = ? AND submitted_at >= ? LIMIT 1').get(exerciseId, due.due);
+}
+
+export function saveSubmission(exerciseId: string, answer: string, result: GradeResult, xp: number, options: SubmissionOptions = {}): GradeResult {
   db.exec('BEGIN IMMEDIATE');
   try {
-    const progress = db.prepare('SELECT hints_used, revealed FROM progress WHERE exercise_id = ?').get(exerciseId) as { hints_used: number; revealed: number } | undefined;
-    const assisted = Boolean(progress?.hints_used || progress?.revealed || result.selfAssessed);
+    const progress = db.prepare('SELECT status, hints_used, revealed FROM progress WHERE exercise_id = ?').get(exerciseId) as { status: string; hints_used: number; revealed: number } | undefined;
+    const firstSolve = progress?.status !== 'solved';
+    // Every earlier miss counts, whatever context it was made in (a pre-test miss is no longer a free guess).
+    const failedBefore = (db.prepare('SELECT COUNT(*) AS c FROM submissions WHERE exercise_id = ? AND pass = 0').get(exerciseId) as { c: number }).c;
+    // A probe pass (skill check / pre-test) after any earlier miss is never independent with full XP.
+    const probeAfterMiss = PROBE_CONTEXTS.has(options.context ?? '') && failedBefore > 0;
+    const retried = Boolean(result.pass && firstSolve && ((options.retryLimit !== undefined && failedBefore > options.retryLimit) || probeAfterMiss));
+    const assisted = Boolean(progress?.hints_used || progress?.revealed || result.selfAssessed || options.assisted || retried);
+    const promote = Boolean(result.pass && !firstSolve && !assisted && clearsDueReviewFirstTry(exerciseId, options.now ?? new Date()));
     recordAttempt(exerciseId);
     const out = { ...result };
-    out.xpAwarded = result.pass ? recordSolve(exerciseId, xp, assisted) : 0;
+    if (retried) out.retried = true;
+    out.xpAwarded = result.pass ? recordSolve(exerciseId, retried ? Math.floor(xp / 2) : xp, assisted, promote) : 0;
     out.mastery = (db.prepare('SELECT mastery FROM progress WHERE exercise_id = ?').get(exerciseId) as { mastery: Mastery }).mastery;
-    const insert = db.prepare(`INSERT INTO submissions (exercise_id, submitted_at, answer, pass, assisted, result_json) VALUES (?, ?, ?, ?, ?, ?)`)
-      .run(exerciseId, new Date().toISOString(), answer, Number(result.pass), Number(assisted), JSON.stringify(out));
+    const insert = db.prepare(`INSERT INTO submissions (exercise_id, submitted_at, answer, pass, assisted, result_json, context) VALUES (?, ?, ?, ?, ?, ?, ?)`)
+      .run(exerciseId, new Date().toISOString(), answer, Number(result.pass), Number(assisted), JSON.stringify(out), options.context ?? null);
     out.submissionId = Number(insert.lastInsertRowid);
     db.prepare('UPDATE submissions SET result_json = ? WHERE id = ?').run(JSON.stringify(out), out.submissionId);
     db.exec('COMMIT');
@@ -166,8 +281,7 @@ export function saveResume(location: LessonLocation): void {
 
 export function getResume(): LessonLocation | null {
   const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'resume'").get() as { value_json: string } | undefined;
-  // A malformed value (for example from a hand-edited import) must not break every page that reads it.
-  try { return row ? JSON.parse(row.value_json) : null; } catch { return null; }
+  return row ? JSON.parse(row.value_json) : null;
 }
 
 function lessonKey(location: Pick<LessonLocation, 'courseId' | 'moduleId' | 'lessonId'>): string {
@@ -206,6 +320,15 @@ export interface ReviewRow {
   due_at: string;
   reason: string;
   interval_days: number;
+  /** 'exercise' (default) or 'reread' (leech: re-read the lesson, then pass the probe in exercise_id). */
+  kind?: 'exercise' | 'reread';
+  /** Clears made at an interval of 60+ days; two retire the unit. */
+  long_clears?: number;
+  /** Consecutive days with a miss on this unit's review task (3 make it a leech). */
+  miss_streak?: number;
+  last_miss_day?: string | null;
+  /** When the learner opened the lesson of a 'reread' review. */
+  opened_at?: string | null;
 }
 
 export function allReviews(): ReviewRow[] {
@@ -213,10 +336,68 @@ export function allReviews(): ReviewRow[] {
 }
 
 export function saveReview(review: ReviewRow): void {
-  db.prepare(`INSERT INTO reviews (skill_id, source_exercise_id, exercise_id, due_at, reason, interval_days) VALUES (?, ?, ?, ?, ?, ?)
+  db.prepare(`INSERT INTO reviews (skill_id, source_exercise_id, exercise_id, due_at, reason, interval_days, kind, long_clears, miss_streak, last_miss_day, opened_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(skill_id) DO UPDATE SET source_exercise_id = excluded.source_exercise_id, exercise_id = excluded.exercise_id,
-    due_at = excluded.due_at, reason = excluded.reason, interval_days = excluded.interval_days`)
-    .run(review.skill_id, review.source_exercise_id, review.exercise_id, review.due_at, review.reason, review.interval_days);
+    due_at = excluded.due_at, reason = excluded.reason, interval_days = excluded.interval_days, kind = excluded.kind,
+    long_clears = excluded.long_clears, miss_streak = excluded.miss_streak, last_miss_day = excluded.last_miss_day, opened_at = excluded.opened_at`)
+    .run(review.skill_id, review.source_exercise_id, review.exercise_id, review.due_at, review.reason, review.interval_days,
+      review.kind ?? 'exercise', review.long_clears ?? 0, review.miss_streak ?? 0, review.last_miss_day ?? null, review.opened_at ?? null);
+}
+
+// ---- Retired review units and tested-out lessons ----
+
+export function retiredUnits(): Set<string> {
+  return new Set((db.prepare('SELECT skill_id FROM retired_units').all() as { skill_id: string }[]).map((row) => row.skill_id));
+}
+export function retireUnit(skillId: string, now = new Date()): void {
+  db.prepare('INSERT INTO retired_units (skill_id, retired_at) VALUES (?, ?) ON CONFLICT(skill_id) DO UPDATE SET retired_at = excluded.retired_at').run(skillId, now.toISOString());
+}
+export function resurrectUnit(skillId: string): boolean {
+  return Number(db.prepare('DELETE FROM retired_units WHERE skill_id = ?').run(skillId).changes) > 0;
+}
+
+export interface TestedOutRow { lesson_key: string; course_id: string; module_id: string; lesson_id: string; tested_at: string }
+export function testedOutLessons(): Map<string, TestedOutRow> {
+  return new Map((db.prepare('SELECT * FROM tested_out').all() as unknown as TestedOutRow[]).map((row) => [row.lesson_key, row]));
+}
+export function markTestedOut(courseId: string, moduleId: string, lessonId: string, now = new Date()): boolean {
+  const key = `${courseId}/${moduleId}/${lessonId}`;
+  return Number(db.prepare('INSERT OR IGNORE INTO tested_out (lesson_key, course_id, module_id, lesson_id, tested_at) VALUES (?, ?, ?, ?, ?)')
+    .run(key, courseId, moduleId, lessonId, now.toISOString()).changes) > 0;
+}
+
+// ---- Generic learner settings (learning_state rows) ----
+
+export function getState<T>(key: string): T | undefined {
+  const row = db.prepare('SELECT value_json FROM learning_state WHERE key = ?').get(key) as { value_json: string } | undefined;
+  if (!row) return undefined;
+  try { return JSON.parse(row.value_json) as T; } catch { return undefined; }
+}
+export function setState(key: string, value: unknown): void {
+  db.prepare('INSERT INTO learning_state (key, value_json) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json').run(key, JSON.stringify(value));
+}
+export function deleteState(key: string): void {
+  db.prepare('DELETE FROM learning_state WHERE key = ?').run(key);
+}
+
+// ---- Dismissed cards (wave 17, audit A13): stored here, so they are in exports, backups and restores ----
+// placement: course ids whose placement-check offer on Today was finished or put off ("Not now");
+// pretest: lesson keys whose "Try first" pre-test was skipped or finished. Lists only grow (newest kept).
+export interface Dismissals { placement: string[]; pretest: string[] }
+const DISMISSALS_KEY = 'dismissals';
+export const DISMISSALS_MAX = 1000;
+export function getDismissals(): Dismissals {
+  const stored = getState<Partial<Dismissals>>(DISMISSALS_KEY);
+  const list = (value: unknown) => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
+  return { placement: list(stored?.placement), pretest: list(stored?.pretest) };
+}
+/** Adds to the dismissal lists (callers validate the ids); never removes one. Returns the stored lists. */
+export function addDismissals(add: Partial<Dismissals>): Dismissals {
+  const current = getDismissals();
+  const merge = (old: string[], extra: string[] = []) => [...new Set([...old, ...extra])].slice(-DISMISSALS_MAX);
+  const next = { placement: merge(current.placement, add.placement), pretest: merge(current.pretest, add.pretest) };
+  if (JSON.stringify(next) !== JSON.stringify(current)) setState(DISMISSALS_KEY, next);
+  return next;
 }
 
 export function removeReview(skillId: string): void {
@@ -230,10 +411,11 @@ export function stats() {
     (db.prepare(`SELECT COUNT(*) AS c FROM progress WHERE status = 'solved'`).get() as {
       c: number;
     }).c;
-  const { streak, bestStreak } = streaks(activityDays().map((day) => day.date));
+  // A streak day needs at least one verified pass; XP alone (for example from a self-assessed write-up) does not count.
+  const { streak, bestStreak } = streaks(activityDays().filter((day) => day.solves > 0).map((day) => day.date));
   const level = Math.floor(Math.sqrt(totalXp / 50)) + 1;
   const nextLevelXp = 50 * level * level;
-  return { totalXp, solved, streak, bestStreak, level, nextLevelXp, todayXp: todayXp(), dailyGoal: getDailyGoal() };
+  return { totalXp, solved, streak, bestStreak, level, nextLevelXp, todayXp: todayXp(), dailyNew: getDailyNew() };
 }
 
 /** XP earned today (server-local calendar day). Only the last two UTC days can contain today's events. */
@@ -244,21 +426,35 @@ export function todayXp(now = new Date()): number {
   return rows.reduce((sum, row) => (localDay(row.ts) === today ? sum + row.xp : sum), 0);
 }
 
-/** Allowed daily XP goals; 0 turns the goal off. */
-export const DAILY_GOALS = [0, 20, 50, 100, 200] as const;
-export const DEFAULT_DAILY_GOAL = 50;
+/**
+ * The daily goal is "clear today's queue": every due review plus this many NEW exercises.
+ * (Until wave C it was an XP target; XP is still shown, as flavour.)
+ */
+export const DAILY_NEW_OPTIONS = [0, 3, 5, 10] as const;
+export const DEFAULT_DAILY_NEW = 3;
+/** The pre-wave-C XP goals, still accepted from old clients and mapped onto DAILY_NEW_OPTIONS. */
+export const LEGACY_XP_GOALS = [0, 20, 50, 100, 200] as const;
 
-export function getDailyGoal(): number {
-  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'dailyGoal'").get() as { value_json: string } | undefined;
-  let goal = 0;
-  // A learner who has never chosen gets a modest default; choosing Off stores 0.
-  if (!row) return DEFAULT_DAILY_GOAL;
-  try { goal = Number(JSON.parse(row.value_json)); } catch { goal = 0; }
-  return (DAILY_GOALS as readonly number[]).includes(goal) ? goal : 0;
+/** Old XP goal -> new-exercise count: off stays "reviews only", small goals ask for 3, larger ones 5 or 10. */
+export function newCountForXpGoal(goal: number): number {
+  return goal <= 0 ? 0 : goal <= 20 ? 3 : goal <= 50 ? 5 : 10;
 }
 
-export function setDailyGoal(goal: number): void {
-  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('dailyGoal', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify(goal));
+export function getDailyNew(): number {
+  const stored = getState<number>('dailyNew');
+  if (typeof stored === 'number' && (DAILY_NEW_OPTIONS as readonly number[]).includes(stored)) return stored;
+  // One-time migration from the stored XP goal (only when the learner had actually picked one).
+  const legacy = getState<number>('dailyGoal');
+  if (typeof legacy === 'number' && (LEGACY_XP_GOALS as readonly number[]).includes(legacy)) {
+    const migrated = newCountForXpGoal(legacy);
+    setState('dailyNew', migrated);
+    return migrated;
+  }
+  return DEFAULT_DAILY_NEW;
+}
+
+export function setDailyNew(count: number): void {
+  setState('dailyNew', count);
 }
 
 // ---- Lesson notes ----
@@ -297,7 +493,7 @@ export function localDay(value: string | Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export interface ActivityDay { date: string; solves: number; xp: number }
+export interface ActivityDay { date: string; solves: number; xp: number; /** Distinct review tasks cleared that day. */ reviews?: number }
 
 /**
  * Per-day activity, oldest first. A day counts when any exercise was passed (including
@@ -307,8 +503,13 @@ export interface ActivityDay { date: string; solves: number; xp: number }
 export function activityDays(): ActivityDay[] {
   const solves = new Map<string, Set<string>>();
   const xp = new Map<string, number>();
-  const passes = db.prepare('SELECT exercise_id, submitted_at FROM submissions WHERE pass = 1').all() as { exercise_id: string; submitted_at: string }[];
+  // Self-rated passes (flashcards, written rubrics) are practice, but they are not verified work,
+  // so they neither count as solves nor keep a streak alive on their own.
+  const passes = db.prepare(`SELECT exercise_id, submitted_at FROM submissions
+    WHERE pass = 1 AND COALESCE(json_extract(result_json, '$.selfAssessed'), 0) = 0`).all() as { exercise_id: string; submitted_at: string }[];
   const events = db.prepare('SELECT exercise_id, ts, xp FROM xp_events').all() as { exercise_id: string; ts: string; xp: number }[];
+  // XP rows stand in for solves only for work recorded before submission history existed.
+  const withHistory = new Set((db.prepare('SELECT DISTINCT exercise_id FROM submissions').all() as { exercise_id: string }[]).map((row) => row.exercise_id));
   const touch = (day: string, exerciseId: string) => {
     if (!solves.has(day)) solves.set(day, new Set());
     solves.get(day)!.add(exerciseId);
@@ -316,10 +517,24 @@ export function activityDays(): ActivityDay[] {
   for (const row of passes) touch(localDay(row.submitted_at), row.exercise_id);
   for (const row of events) {
     const day = localDay(row.ts);
-    touch(day, row.exercise_id);
+    if (!withHistory.has(row.exercise_id)) touch(day, row.exercise_id);
+    else if (!solves.has(day)) solves.set(day, new Set());
     xp.set(day, (xp.get(day) ?? 0) + row.xp);
   }
-  return [...solves.keys()].sort().map((date) => ({ date, solves: solves.get(date)!.size, xp: xp.get(date) ?? 0 }));
+  const reviews = new Map<string, Set<string>>();
+  for (const row of db.prepare('SELECT exercise_id, cleared_at FROM review_log').all() as { exercise_id: string; cleared_at: string }[]) {
+    const day = localDay(row.cleared_at);
+    if (!reviews.has(day)) reviews.set(day, new Set());
+    reviews.get(day)!.add(row.exercise_id);
+  }
+  return [...solves.keys()].sort().map((date) => ({ date, solves: solves.get(date)!.size, xp: xp.get(date) ?? 0, reviews: reviews.get(date)?.size ?? 0 }));
+}
+
+/** Distinct review tasks cleared on one local calendar day. */
+export function reviewsClearedOn(day: string): Set<string> {
+  const since = new Date(Date.parse(`${day}T00:00:00`) - 86400000).toISOString();
+  const rows = db.prepare('SELECT exercise_id, cleared_at FROM review_log WHERE cleared_at >= ?').all(since) as { exercise_id: string; cleared_at: string }[];
+  return new Set(rows.filter((row) => localDay(row.cleared_at) === day).map((row) => row.exercise_id));
 }
 
 /** Current streak (ending today or yesterday) and best-ever run of consecutive active days. */
@@ -344,159 +559,4 @@ export function streaks(days: string[], today = new Date()): { streak: number; b
 /** Review clearances, counted once per exercise per day. */
 export function reviewsCleared(): number {
   return (db.prepare("SELECT COUNT(DISTINCT exercise_id || '@' || substr(cleared_at, 1, 10)) AS c FROM review_log").get() as { c: number }).c;
-}
-
-// ---- Learner profile (onboarding answers) ----
-
-export const PROFILE_GOALS = ['ship', 'interview', 'read', 'ground-up'] as const;
-export const PROFILE_LEVELS = ['new', 'working', 'senior'] as const;
-export interface Profile { goal: typeof PROFILE_GOALS[number]; level: typeof PROFILE_LEVELS[number]; minutes: 10 | 20 | 40; setAt: string }
-
-export function getProfile(): Profile | null {
-  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'profile'").get() as { value_json: string } | undefined;
-  if (!row) return null;
-  try {
-    const value = JSON.parse(row.value_json) as Profile;
-    return (PROFILE_GOALS as readonly string[]).includes(value?.goal) && (PROFILE_LEVELS as readonly string[]).includes(value?.level) ? value : null;
-  } catch { return null; }
-}
-
-export function setProfile(profile: Omit<Profile, 'setAt'>): Profile {
-  const value: Profile = { ...profile, setAt: new Date().toISOString() };
-  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('profile', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify(value));
-  return value;
-}
-
-export function clearProfile(): void {
-  db.prepare("DELETE FROM learning_state WHERE key = 'profile'").run();
-}
-
-/** Set by "reset onboarding" so the setup questions show again; cleared when they are answered or skipped. */
-export function onboardingPending(): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM learning_state WHERE key = 'onboardingPending'").get());
-}
-
-export function setOnboardingPending(pending: boolean): void {
-  if (pending) db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('onboardingPending', 'true') ON CONFLICT(key) DO NOTHING").run();
-  else db.prepare("DELETE FROM learning_state WHERE key = 'onboardingPending'").run();
-}
-
-/** True once the learner has chosen a daily goal (including Off); new databases get a default instead. */
-export function hasDailyGoal(): boolean {
-  return Boolean(db.prepare("SELECT 1 FROM learning_state WHERE key = 'dailyGoal'").get());
-}
-
-// ---- Lessons the learner tested out of ----
-
-db.exec(`CREATE TABLE IF NOT EXISTS lesson_status (lesson_key TEXT PRIMARY KEY, status TEXT NOT NULL, set_at TEXT NOT NULL);`);
-
-/** Lesson keys (`course/module/lesson`) marked as already known through a skill check. */
-export function knownLessons(): Set<string> {
-  return new Set((db.prepare("SELECT lesson_key FROM lesson_status WHERE status = 'known'").all() as { lesson_key: string }[]).map((row) => row.lesson_key));
-}
-
-export function setLessonKnown(key: string, known: boolean): void {
-  if (known) db.prepare("INSERT INTO lesson_status (lesson_key, status, set_at) VALUES (?, 'known', ?) ON CONFLICT(lesson_key) DO UPDATE SET status = 'known', set_at = excluded.set_at").run(key, new Date().toISOString());
-  else db.prepare('DELETE FROM lesson_status WHERE lesson_key = ?').run(key);
-}
-
-// ---- Backup, export, import ----
-
-const BACKUP_DIR = path.join(DATA_DIR, 'backups');
-const BACKUP_KEEP = 14;
-const EXPORT_TABLES = ['progress', 'xp_events', 'submissions', 'learning_state', 'bookmarks', 'project_evidence', 'reviews', 'review_log', 'notes', 'lesson_status', 'project_steps', 'project_workspaces'] as const;
-const REQUIRED_TABLES: readonly string[] = ['progress', 'xp_events', 'submissions', 'learning_state'];
-/** Project tables are created by server/projects.ts, so they may be absent (in tools and some tests). */
-const tableExists = (table: string) => Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?").get(table));
-
-/** Copies the database into data/backups/ (one file per local day, newest 14 kept). Returns the file path, or null when today's backup exists or there is nothing to back up. */
-export function backupDatabase(force = false, now = new Date()): string | null {
-  const hasData = (db.prepare('SELECT (SELECT COUNT(*) FROM submissions) + (SELECT COUNT(*) FROM progress) + (SELECT COUNT(*) FROM notes) AS c').get() as { c: number }).c > 0;
-  if (!hasData) return null;
-  fs.mkdirSync(BACKUP_DIR, { recursive: true });
-  const target = path.join(BACKUP_DIR, `progress-${localDay(now)}${force ? `-${now.getTime()}` : ''}.db`);
-  if (fs.existsSync(target)) return null;
-  // VACUUM INTO writes a consistent single-file copy even while the WAL holds recent changes.
-  db.prepare('VACUUM INTO ?').run(target);
-  // Daily and manual (or pre-import) backups are pruned separately, so manual ones never push out the dailies.
-  const all = fs.readdirSync(BACKUP_DIR).filter((name) => /^progress-.*\.db$/.test(name)).sort();
-  const daily = all.filter((name) => /^progress-\d{4}-\d{2}-\d{2}\.db$/.test(name));
-  const manual = all.filter((name) => !daily.includes(name));
-  for (const group of [daily, manual])
-    for (const name of group.slice(0, Math.max(0, group.length - BACKUP_KEEP))) fs.rmSync(path.join(BACKUP_DIR, name), { force: true });
-  return target;
-}
-
-export function listBackups(): { name: string; bytes: number }[] {
-  if (!fs.existsSync(BACKUP_DIR)) return [];
-  return fs.readdirSync(BACKUP_DIR).filter((name) => /^progress-.*\.db$/.test(name)).sort().reverse()
-    .map((name) => ({ name, bytes: fs.statSync(path.join(BACKUP_DIR, name)).size }));
-}
-
-export interface ExportDocument { app: 'bootforge'; version: 1; exportedAt: string; tables: Record<string, Record<string, unknown>[]> }
-
-export function exportData(): ExportDocument {
-  const tables: ExportDocument['tables'] = {};
-  for (const table of EXPORT_TABLES) if (tableExists(table)) tables[table] = db.prepare(`SELECT * FROM ${table}`).all() as Record<string, unknown>[];
-  return { app: 'bootforge', version: 1, exportedAt: new Date().toISOString(), tables };
-}
-
-/** Replaces all learner data with an exported document. Validates the shape first and backs up the current data. */
-export function importData(document: unknown): { rows: number } {
-  const doc = document as ExportDocument;
-  if (!doc || doc.app !== 'bootforge' || doc.version !== 1 || typeof doc.tables !== 'object' || doc.tables === null) throw Object.assign(new Error('This is not a BootForge export file.'), { status: 400 });
-  const columnsOf = (table: string) => (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((column) => column.name);
-  const plan: { table: string; columns: string[]; rows: Record<string, unknown>[] }[] = [];
-  for (const table of EXPORT_TABLES) {
-    if (!tableExists(table)) continue;
-    // A table missing from the file is left as it is; an import never empties data the file does not describe.
-    if (!(table in doc.tables)) {
-      if (REQUIRED_TABLES.includes(table)) throw Object.assign(new Error(`The export is missing the ${table} table.`), { status: 400 });
-      continue;
-    }
-    const rows = doc.tables[table];
-    if (!Array.isArray(rows)) throw Object.assign(new Error(`Export table ${table} is malformed.`), { status: 400 });
-    const columns = columnsOf(table);
-    for (const row of rows) {
-      if (!row || typeof row !== 'object') throw Object.assign(new Error(`Export table ${table} has a malformed row.`), { status: 400 });
-      for (const [key, value] of Object.entries(row)) {
-        if (!columns.includes(key)) throw Object.assign(new Error(`Export table ${table} has an unknown column ${key}.`), { status: 400 });
-        if (value !== null && !['string', 'number'].includes(typeof value)) throw Object.assign(new Error(`Export table ${table} has an unsupported value in ${key}.`), { status: 400 });
-      }
-    }
-    plan.push({ table, columns, rows });
-  }
-  backupDatabase(true);
-  let count = 0;
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    for (const { table, rows } of plan) {
-      db.exec(`DELETE FROM ${table}`);
-      for (const row of rows) {
-        const keys = Object.keys(row);
-        if (!keys.length) continue;
-        db.prepare(`INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})`).run(...keys.map((key) => row[key] as string | number | null));
-        count++;
-      }
-    }
-    db.exec('COMMIT');
-  } catch (error) {
-    db.exec('ROLLBACK');
-    // Constraint and type errors mean the file does not fit the schema: a bad request, not a server fault.
-    throw Object.assign(new Error(`The export could not be imported; nothing was changed. ${String((error as Error)?.message ?? error).slice(0, 200)}`), { status: 400 });
-  }
-  return { rows: count };
-}
-
-// ---- Badges already announced ----
-
-/** Ids of badges the learner has been told about; null before the first pass with this feature. */
-export function seenBadges(): string[] | null {
-  const row = db.prepare("SELECT value_json FROM learning_state WHERE key = 'badgesSeen'").get() as { value_json: string } | undefined;
-  if (!row) return null;
-  try { const value = JSON.parse(row.value_json); return Array.isArray(value) ? value.filter((id) => typeof id === 'string') : []; } catch { return []; }
-}
-
-export function rememberBadges(ids: string[]): void {
-  db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('badgesSeen', ?) ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json").run(JSON.stringify([...new Set(ids)]));
 }

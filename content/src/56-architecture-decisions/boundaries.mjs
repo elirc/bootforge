@@ -230,11 +230,11 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
     prompt: 'A 12-engineer B2B scheduling app: two teams (booking, billing), a PDF report generator that spikes CPU at month end, deploys twice a day. Follow the model answer and predict each move.',
     steps: [
       { text: 'Start with drivers, not technology. Two teams is below the "many teams" signal, and twice-daily deploys suggest no serious contention yet.',
-        question: 'Which driver IS present?', options: ['Divergent scaling: the month-end PDF generator', 'Fault isolation for the login page', 'Deploy contention between ten teams'], answer: 0 },
+        question: 'Which driver IS present?', options: ['Divergent scaling: the month-end PDF generator', 'Fault isolation for the login page', 'Deploy contention between the ten teams that share one release train'], answer: 0 },
       { text: 'The PDF generator spikes CPU and could starve booking requests. That is one real driver: divergent scaling plus a fault-isolation flavor.',
-        question: 'What shape follows from one driver?', options: ['A modular monolith plus the PDF generator as a separate worker service', 'Split every module into its own service', 'Keep everything in one process and buy bigger servers'], answer: 0 },
+        question: 'What shape follows from one driver?', options: ['A modular monolith plus the PDF generator as a separate worker service', 'Split every module into its own service', 'Keep everything in one process and buy bigger servers until the load stops growing'], answer: 0 },
       { text: 'Keep booking and billing as modules with public entry points in one deployable, and move PDF generation behind a queue to its own worker pool that scales on queue depth.',
-        question: 'What cost should you volunteer for the split you did make?', options: ['Reports become asynchronous, so the UI needs a status view and the worker needs retries', 'There is no cost, since workers are free', 'Booking must now use a saga for every write'], answer: 0 },
+        question: 'What cost should you volunteer for the split you did make?', options: ['Reports become asynchronous, so the UI needs a status view and the worker needs retries', 'There is no cost, since workers are free', 'Booking must now use a distributed saga for every write, even ones that touch only its own table'], answer: 0 },
       { text: 'Close with the switch condition: "If billing grows into its own team with a separate release cadence and we see weekly deploy conflicts, billing is the next extraction, because it already owns its tables." That is the senior move: the next step and its trigger.' },
     ],
     hints: ['Name the drivers that are present and absent before naming a shape.'],
@@ -308,7 +308,7 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
         return { localMs, hops, remoteMs: localMs + hops * hopMs };
       }
     `,
-    hints: ['Recurse over the tree; compare the parent\'s and child\'s deployables at each edge.'],
+    hints: ['Recurse over the tree; compare the parent\'s and child\'s deployables at each edge.', "In `walk(node)`, add `node.ms`, then for each child count a hop when `placement[child.module] !== placement[node.module]` and recurse. `remoteMs` is `localMs + hops * hopMs`."],
     explanation: 'Splitting every module into its own service turns 28 ms of work into 28 ms plus five round trips. Keeping billing and invoices together costs only one hop. The drill makes the point that the boundary placement, not "services" in general, sets the latency bill, and each hop is also a new partial-failure point.',
     skills: ['service-boundaries', 'reliability'],
     reviewOf: ref(M, 'choosing-structure', 'suggest-boundaries'),
@@ -339,7 +339,7 @@ Line by line: the first block collects the forces **for** splitting, in a fixed 
         return { total, independent, share: total ? Math.round((independent / total) * 100) / 100 : 0 };
       }
     `,
-    hints: ['Map each module to its deployable, then count distinct deployables per change.'],
+    hints: ['Map each module to its deployable, then count distinct deployables per change.', "A change is independent when `new Set(modules.map((m) => groups[m] ?? m)).size === 1`. Round with `Math.round(x * 100) / 100` and return `0` for no changes."],
     explanation: 'With orders and catalog grouped, 4 of 5 changes ship alone (0.8). Splitting every module apart drops that to 0.4: most pull requests would need coordinated deploys. Running your proposed boundaries against real change history is a cheap, persuasive check before any split.',
     skills: ['service-boundaries'],
   }),
@@ -726,6 +726,7 @@ Line by line: each edge \`from → to\` adds one to \`from\`'s efferent count an
       [[{ module: 'billing', table: 'invoices', op: 'write' }, { module: 'billing', table: 'orders', op: 'read' }, { module: 'orders', table: 'orders', op: 'write' }, { module: 'reports', table: 'invoices', op: 'read' }, { module: 'reports', table: 'invoices', op: 'read' }, { module: 'orders', table: 'invoices', op: 'write' }],
         { invoices: 'billing', orders: 'orders' }],
       [[{ module: 'jobs', table: 'job_runs', op: 'write' }, { module: 'jobs', table: 'users', op: 'write' }, { module: 'users', table: 'users', op: 'read' }], { users: 'users' }],
+      [[{"module":"search","table":"orders","op":"read"},{"module":"orders","table":"orders","op":"write"},{"module":"search","table":"orders","op":"read"},{"module":"search","table":"orders","op":"write"},{"module":"audit","table":"events","op":"read"}],{"orders":"orders"}],
     ].map((args) => ({ args, expect: ownershipRef(...args) })),
     starter: S('ownershipViolations(queries, owners)'),
     solution: code`
@@ -747,7 +748,7 @@ Line by line: each edge \`from → to\` adds one to \`from\`'s efferent count an
         return out.sort((a, b) => cmp(a.module, b.module) || cmp(a.table, b.table) || cmp(a.kind, b.kind));
       }
     `,
-    hints: ['Decide the kind first, then deduplicate with a string key.'],
+    hints: ['Decide the kind first, then deduplicate with a string key.', "Check `owners[table] === undefined` first (unowned); otherwise a module that is not the owner gets `foreign-write` or `foreign-read` from `op`. Skip a `module|table|kind` key you have already seen, then sort by the three fields."],
     explanation: 'Orders writing `invoices` is the serious one: two writers means nobody can change the table or move it without coordinating. Foreign reads are softer but still freeze the schema, which is why reporting usually gets its own read model. An unowned table is a decision nobody has made yet.',
     skills: ['service-boundaries', 'schema-design'],
     reviewOf: ref(M, 'module-boundaries', 'extraction-candidates'),
@@ -935,6 +936,7 @@ Line by line: each edge \`from → to\` adds one to \`from\`'s efferent count an
           candidates: [{ module: 'web', ca: 0, ce: 2 }, { module: 'search', ca: 1, ce: 0 }, { module: 'core', ca: 2, ce: 0 }],
           blocked: [{ module: 'jobs', reasons: ['writes foreign tables'] }],
         });`),
+      { name: "repeated edges count once and ties sort by ce, then name", code: "assert.equal(typeof mod.extractionCandidates, 'function', 'export a function named extractionCandidates');\nconst edges = [{ from: 'a', to: 'lib' }, { from: 'a', to: 'lib' }, { from: 'b', to: 'lib' }, { from: 'b', to: 'util' }, { from: 'c', to: 'util' }];\nconst queries = [{ module: 'c', table: 'c_rows', op: 'write' }, { module: 'd', table: 'a_rows', op: 'write' }, { module: 'a', table: 'a_rows', op: 'read' }];\nassert.deepStrictEqual(mod.extractionCandidates(edges, queries, { c_rows: 'c', a_rows: 'a' }), {\n  candidates: [{ module: 'c', ca: 0, ce: 1 }, { module: 'b', ca: 0, ce: 2 }, { module: 'lib', ca: 2, ce: 0 }, { module: 'util', ca: 2, ce: 0 }],\n  blocked: [{ module: 'a', reasons: ['its tables are written by others'] }, { module: 'd', reasons: ['writes foreign tables'] }],\n});" },
     ],
     hints: ['Build the node list from both edges and queries before calling `topo`.', 'Collect all three reasons for a module before deciding whether it is blocked.', 'Use Sets of importers and imports so repeated edges count once.'],
     explanation: '`api` depends on the orders/catalog cycle, so `topo` cannot order it and it is blocked with the cycle. Billing looks attractive (one dependent) but orders also writes its invoices table, so moving billing out would turn that into a cross-service write. The top candidates are modules nobody (or few) depend on that own their data. The topological sort is given so the drill can focus on the new part: combining coupling and data ownership into an extraction order you can defend.',

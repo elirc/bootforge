@@ -16,6 +16,7 @@ export default applyMeta(
   {
     id: 'sql-data',
     order: 11,
+    strict: true,
     title: 'SQL & Data Modeling',
     description:
       'The database layer under every CRUD app: real SQLite queries, joins, schema design, constraints, and building safe SQL from JavaScript.',

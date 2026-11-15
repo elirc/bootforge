@@ -50,7 +50,7 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
     options: [
       'Something keeps a reference per request, such as a cache or listener that never shrinks',
       'The server needs a bigger machine',
-      'The garbage collector is broken',
+      'The garbage collector has not run yet; it waits until the heap reaches its limit before it frees anything',
       'The requests are too large',
     ],
     answer: 0,
@@ -95,9 +95,9 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
       { text: '| function | self | total |\n|---|---|---|\n| `handleExport` | 1% | 99% |\n| `buildRows` | 2% | 96% |\n| `formatRow` | 3% | 93% |\n| `findCategory` | 89% | 89% |\n| `toCsv` | 3% | 3% |',
         question: 'Which function is doing the expensive work itself?', options: ['`findCategory`', '`handleExport`', '`toCsv`'], answer: 0 },
       { text: '`handleExport` has 99% total but only 1% self: it is just at the bottom of the stack. `findCategory` has 89% **self** time, so the CPU is busy inside it.',
-        question: '`findCategory(row)` does `categories.find((c) => c.id === row.categoryId)`. With 20,000 rows and 5,000 categories, what is wrong?', options: ['It scans the category list once per row, about 100 million comparisons', 'Arrow functions are slow', 'The CSV is too large to write'], answer: 0 },
+        question: '`findCategory(row)` does `categories.find((c) => c.id === row.categoryId)`. With 20,000 rows and 5,000 categories, what is wrong?', options: ['It scans the category list once per row, about 100 million comparisons', 'Arrow functions are slow', 'The CSV is too large to write in one call, so the stream spends its time waiting on the disk'], answer: 0 },
       { text: 'A linear `find` inside a per-row loop is accidental quadratic work. Build `const byId = new Map(categories.map((c) => [c.id, c]))` once, and make `findCategory` a `byId.get(...)` call.',
-        question: 'How do you confirm the fix worked?', options: ['Profile again with the same request and compare', 'Trust the reasoning and ship', 'Check that the code is shorter'], answer: 0 },
+        question: 'How do you confirm the fix worked?', options: ['Profile again with the same request and compare', 'Trust the reasoning and ship', 'Check that the new code is shorter and easier to read than the old'], answer: 0 },
       { text: 'The new profile shows `findCategory` at 1% self and the request at 0.3 seconds. Measuring again closes the loop: the prediction "the find is the cost" was tested, not assumed.' },
     ],
     hints: ['Self time is time spent in the function\'s own code.'],
@@ -297,6 +297,25 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
         assert.equal(added.length, 1);
         w.unmount(); w.unmount();
         assert.equal(added.length, 0);`),
+      t('widgets on one bus are independent and can remount', `${has('createWidget')}
+        const listeners = new Set();
+        const bus = { on: (e, fn) => listeners.add(fn), off: (e, fn) => listeners.delete(fn) };
+        const emit = () => { for (const fn of [...listeners]) fn(); };
+        const a = mod.createWidget(bus);
+        const b = mod.createWidget(bus);
+        a.unmount();
+        assert.equal(listeners.size, 0, 'unmount before mount adds or removes nothing');
+        a.mount(); b.mount();
+        emit();
+        a.unmount();
+        emit();
+        assert.equal(listeners.size, 1, 'only b should still listen');
+        assert.equal(a.renders(), 1);
+        assert.equal(b.renders(), 2);
+        a.mount();
+        emit();
+        assert.equal(listeners.size, 2);
+        assert.equal(a.renders(), 2);`),
     ],
     hints: ['Two arrow functions with the same body are different functions.', 'Store the handler you register so you can pass the same one to `off`.'],
     explanation: '`off` removes a listener by identity, and each arrow expression creates a new function, so the starter\'s `unmount` removed nothing. Every open-and-close cycle left one more listener alive, each holding the widget\'s closure in memory and doing work on every tick. Keeping a reference to the registered handler fixes both the leak and the slowdown.',
@@ -340,6 +359,9 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
         const out = mod.uniqueIds(counted);
         assert.equal(out.length, 1500);
         assert.ok(reads <= 5 * n, 'expected about one read per element, got ' + reads + ' reads for ' + n + ' elements');`),
+      t('values that look alike stay distinct', `${has('uniqueIds')}
+        assert.deepStrictEqual(mod.uniqueIds([1, '1', 1, 'a', 'A', '1', 2]), [1, '1', 'a', 'A', 2]);
+        assert.deepStrictEqual(mod.uniqueIds([NaN, NaN, null, undefined, null]), [NaN, null, undefined]);`),
     ],
     hints: ['`indexOf` scans from the start of the array every time it is called.', 'Remember the ids you have already seen in a `Set`.'],
     explanation: '`filter` visits each element and `indexOf` rescans the array for each one, so the work grows with the square of the input: 2,000 elements need about 2 million reads, and 50,000 need over a billion. A `Set` remembers what has been seen, so each element is handled once and the cost grows linearly.',
@@ -367,7 +389,7 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
           .sort((a, b) => b.growth - a.growth || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
       }
     `,
-    hints: ['Iterate over `after`, subtract the `before` count (default 0), and filter.'],
+    hints: ['Iterate over `after`, subtract the `before` count (default 0), and filter.', 'Keep growths that are `>= minGrowth`, then sort with `b.growth - a.growth` and break ties by comparing names.'],
     explanation: 'Comparing snapshots taken before and after the same workload shows what accumulated. Here 36,000 new closures and 36,000 new timeouts appeared together, which suggests a `setTimeout` or `setInterval` created per request and never cleared, each holding a closure. Objects that shrank are ignored; leaks grow.',
     skills: ['data-transformation'],
   }),
@@ -387,6 +409,8 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
         { id: 6, parent: 1, name: 'render', start: 835, end: 895 },
       ], 3], expect: [{ name: 'loadOrders', self: 680 }, { name: 'render', self: 60 }, { name: 'sql: items', self: 60 }] },
       { args: [[{ id: 'a', parent: null, name: 'job', start: 10, end: 20 }], 5], expect: [{ name: 'job', self: 10 }] },
+      { args: [[{ id: 1, parent: null, name: 'job', start: 0, end: 100 }, { id: 2, parent: 1, name: 'b-step', start: 0, end: 40 }, { id: 3, parent: 1, name: 'a-step', start: 40, end: 80 }], 5],
+        expect: [{ name: 'a-step', self: 40 }, { name: 'b-step', self: 40 }, { name: 'job', self: 20 }], label: 'edge: equal self times sort by name' },
     ],
     starter: S('slowestSpans(spans, n)'),
     solution: code`
@@ -430,7 +454,7 @@ Every request is a new object, so \`cache.has(req)\` is never true: the cache ne
         return spikes;
       }
     `,
-    hints: ['Compare each fire time with the one before it.'],
+    hints: ['Compare each fire time with the one before it.', 'Start at index 1: the lag is `fireTimes[i] - fireTimes[i - 1] - intervalMs`, and only lags strictly greater than `toleranceMs` count.'],
     explanation: 'A timer cannot fire while synchronous code is running, so a late tick measures how long the event loop was blocked. A 750 ms stall at a known time lets you match it against logs and find the request that did heavy synchronous work, such as a huge `JSON.parse` or a quadratic loop.',
     skills: ['observability'],
   }),
@@ -590,7 +614,7 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
       'CSV export drops rows whose name contains a comma (orders page, v4.2)',
       'Export is broken',
       'URGENT: please fix ASAP',
-      'Bug in the CSV code',
+      'CSV export bug: some rows go missing for some customers, please investigate',
     ],
     answer: 0,
     hints: ['Which title could someone search for, and reproduce from, without reading the body?'],
@@ -612,7 +636,7 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
       { text: '"...10. And the first item is at index 0." Saying the number out loud exposes the mismatch: pages are numbered from 1 in the UI, but the formula assumes they start at 0.',
         question: 'What should line 2 be?', options: ['`const start = (page - 1) * size;`', '`const start = page * size - 1;`', '`const start = page + size;`'], answer: 0 },
       { text: '`(page - 1) * size` maps page 1 to index 0 and page 2 to index 10. "Line 3 slices `size` items from `start`." Correct, since `slice` excludes its end index.',
-        question: 'What else should the narration check?', options: ['Edge cases: page 0, a page past the end, an empty list', 'Whether `slice` is fast enough', 'Nothing; it is fixed'], answer: 0 },
+        question: 'What else should the narration check?', options: ['Edge cases: page 0, a page past the end, an empty list', 'Whether `slice` is fast enough for a list of a few thousand items', 'Nothing; it is fixed'], answer: 0 },
       { text: 'Narrating edge cases: page 0 would give a negative start, and `slice(-10, 0)` returns `[]`, so clamp the page to at least 1. A page past the end returns `[]`, which is fine. Add tests for page 1, page 2, and page 0, then fix.' },
     ],
     hints: ['Plug real numbers into each line as you explain it.'],
@@ -668,6 +692,8 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
         expect: '## Median of [10, 2, 9] returns 2\n\n**Environment:** v3.1\n\n### Steps to reproduce\n1. Open /stats\n2. Enter 10, 2, 9\n\n### Expected\n9\n\n### Actual\n2' },
       { args: [{ title: 'Checkout times out', environment: 'v4.0, Node 22', frequency: 'about 1 in 20 requests', steps: ['Add 3 items', 'Pay with a saved card'], expected: 'Order confirmed', actual: '504 after 30s', logs: ['level=error msg="payment timeout" reqId=r-17'] }],
         expect: '## Checkout times out\n\n**Environment:** v4.0, Node 22\n**Frequency:** about 1 in 20 requests\n\n### Steps to reproduce\n1. Add 3 items\n2. Pay with a saved card\n\n### Expected\nOrder confirmed\n\n### Actual\n504 after 30s\n\n### Logs\n```\nlevel=error msg="payment timeout" reqId=r-17\n```' },
+      { args: [{ title: 'Export button does nothing', environment: 'v2.0, Firefox', steps: ['Open /reports'], expected: 'A CSV downloads', actual: 'Nothing happens', logs: [] }],
+        expect: '## Export button does nothing\n\n**Environment:** v2.0, Firefox\n\n### Steps to reproduce\n1. Open /reports\n\n### Expected\nA CSV downloads\n\n### Actual\nNothing happens', label: 'edge: an empty logs array adds no section' },
     ],
     starter: S('formatBugReport(report)'),
     solution: code`
@@ -777,7 +803,7 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
         return 'P3';
       }
     `,
-    hints: ['Check the rules in order and return at the first match.'],
+    hints: ['Check the rules in order and return at the first match.', 'A crash that happens `"sometimes"` skips rule 2, but it is still P1 under rule 3 when 1000 or more users have no workaround.'],
     explanation: 'Triage rules turn a pile of reports into an order of work. Data loss and security come first because their damage keeps growing and cannot always be undone. A workaround lowers urgency even for widespread bugs, which is why the fields a reporter fills in (frequency, users affected, workaround) matter so much.',
   }),
   codeEx({
@@ -879,7 +905,10 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
         assert.equal(mod.titleCase('a'), 'A');`),
       t('keeps spacing and survives empty pieces', `${has('titleCase')}
         assert.equal(mod.titleCase('blue  mug'), 'Blue  Mug');
-        assert.equal(mod.titleCase(' leading and trailing '), ' Leading And Trailing ');
+        assert.equal(mod.titleCase(' leading and trailing '), ' Leading And Trailing ');`),
+      t('only the first letter of each space-separated word is upper case', `${has('titleCase')}
+        assert.equal(mod.titleCase('hELLO wORLD'), 'Hello World');
+        assert.equal(mod.titleCase("o'neil-smith RE-ORDER"), "O'neil-smith Re-order");
         assert.equal(mod.titleCase(''), '');`),
     ],
     hints: ['What does `"blue  mug".split(" ")` return?', 'An empty string has no `[0]`.'],
@@ -1034,6 +1063,22 @@ Explaining aloud: "Line 2 sorts the numbers." Does it? \`sort()\` with no compar
         assert.equal(shorter.firstBad, 'b');
         assert.deepStrictEqual(shorter.divergence, { index: 1, good: 'done', bad: null });
         assert.equal(shorter.title, 'Regression in b (last good a)');`),
+      t('fetches only the boundary logs and quotes an extra bad line', `${has('investigate')}
+        const versions = ['v1', 'v2', 'v3', 'v4', 'v5', 'v6', 'v7', 'v8'];
+        const fetched = [];
+        const out = mod.investigate({
+          versions,
+          isBad: (v) => versions.indexOf(v) >= 2,
+          logsFor: (v) => { fetched.push(v); return v === 'v2' ? ['t1 boot', 't2 ready'] : ['t9 boot', 't9 ready', 't9 retry queue full']; },
+        });
+        assert.deepStrictEqual(fetched.sort(), ['v2', 'v3'], 'fetch logs for lastGood and firstBad only');
+        assert.deepStrictEqual(out, {
+          title: 'Regression in v3 (last good v2): retry queue full',
+          lastGood: 'v2',
+          firstBad: 'v3',
+          tested: ['v4', 'v2', 'v3'],
+          divergence: { index: 2, good: null, bad: 'retry queue full' },
+        });`),
     ],
     hints: ['Reuse the bisection loop from `bisectVersions` and the comparison from `firstLogDivergence`.', 'Only fetch logs for the two boundary versions.', 'Build the title last, once you know whether there is a bad line to quote.'],
     explanation: 'This is the whole craft in one function: bisection narrows history to one release, a log diff between the two boundary versions shows where behavior changed, and the result is phrased as a report title someone can act on. Each step uses evidence, not guesses, and the output is a repro and a lead rather than "something broke".',

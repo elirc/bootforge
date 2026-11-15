@@ -17,6 +17,7 @@ import practiceLab from './21-sql-advanced/practice-lab.mjs';
 export default {
   id: 'sql-advanced',
   order: 21,
+  strict: true,
   title: 'Advanced SQL & Data Modeling',
   description:
     'The sequel to SQL & Data Modeling: multi-table and self-joins, reporting aggregation, subqueries and recursive CTEs, window functions, defensive schema design, and transactional writes — all against real SQLite.',

@@ -8,6 +8,7 @@ import practiceLab from './39-data-access/practice-lab.mjs';
 export default {
   id: 'data-access',
   order: 39,
+  strict: true,
   track: 'backend',
   title: 'Data Access Layers',
   description:

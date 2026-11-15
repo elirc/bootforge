@@ -1,5 +1,6 @@
 {
  "id": "design-patterns",
+ "strict": true,
  "order": 26,
  "title": "Design Patterns for Web Apps",
  "description": "The patterns working web code is built from: factories and dependency injection, adapters, facades, decorators and proxies, strategy/observer/command/state, repositories and units of work over real SQLite, and refactoring tangled conditionals toward them.",
@@ -119,6 +120,7 @@
         }
        ],
        "hints": [
+        "A factory is a function that creates fresh local variables on every call and returns methods that use them.",
         "Destructure with defaults, keep `n` in a `let`, and return methods that close over it."
        ],
        "explanation": "Destructuring defaults (`{ start = 0, step = 1 } = options`) is the idiomatic way to give a factory optional configuration. The `let n` lives in the factory call, so every counter has private, independent state that only its methods can touch.",
@@ -145,9 +147,14 @@
         {
          "name": "two loggers share one sink but keep their prefix",
          "code": "assert.equal(typeof mod.createLogger, 'function', 'export a function named createLogger');\nconst lines = []; mod.createLogger('a', lines).info('x'); mod.createLogger('b', lines).info('y'); assert.deepStrictEqual(lines, ['[a] INFO: x', '[b] INFO: y']);"
+        },
+        {
+         "name": "writes into the caller's array, empty messages too",
+         "code": "assert.equal(typeof mod.createLogger, 'function', 'export a function named createLogger');\nconst lines = ['old']; const log = mod.createLogger('db', lines); log.error(''); log.warn('a b'); assert.deepStrictEqual(lines, ['old', '[db] ERROR: ', '[db] WARN: a b']);"
         }
        ],
        "hints": [
+        "The three methods differ only in the LEVEL word; the prefix and the sink come from the factory parameters.",
         "A tiny helper `write(level)` that returns a function of `msg` avoids three copies of the same code."
        ],
        "explanation": "Passing the sink in (instead of calling console.log) is the first taste of dependency injection: the test hands over an array and inspects exactly what was written. The `write(level)` helper is a factory inside a factory; each method is a closure over prefix, sink and its level.",
@@ -186,6 +193,7 @@
         }
        ],
        "hints": [
+        "Start from a copy of DEFAULTS so the shared object is never touched.",
         "Copy the defaults, then loop over Object.entries(options) and skip values that are strictly undefined."
        ],
        "explanation": "Plain spread treats an explicit `undefined` as a real value, which bites when callers forward optional parameters (`{ retries: opts.retries }`). Checking `!== undefined` (not truthiness) keeps legitimate falsy settings like 0 retries or an empty base URL. Copying DEFAULTS first guarantees the shared defaults never change.",
@@ -293,6 +301,7 @@
         }
        ],
        "hints": [
+        "The counter must live inside createIdGenerator, not at module level, so each generator starts at 1.",
         "Keep a counter in the factory scope; String(n).padStart(width, '0') does the padding."
        ],
        "explanation": "An id generator is a tiny factory whose product is a stateful function. Because tests can create a fresh generator, ids are predictable (\"ord-001\") instead of random, which is exactly what later DI exercises inject into services.",
@@ -325,6 +334,7 @@
         }
        ],
        "hints": [
+        "The array is private state inside the factory; callers only ever see copies of it.",
         "Copy `initial` into a private array with spread, and return spread copies from toArray."
        ],
        "explanation": "The type parameter ties every method together: whatever T you push is what pop and peek return. At runtime the important part is defensive copying in both directions, so neither the caller's initial array nor the array handed out by toArray can reach the private state.",
@@ -470,7 +480,7 @@
        "options": [
         "`isExpired(session, now)`, with the caller passing the current time",
         "`isExpired(session)`, calling `Date.now()` inside",
-        "`isExpired(session)`, reading a global `CURRENT_TIME` variable",
+        "`isExpired(session)`, reading a global `CURRENT_TIME` variable that tests set",
         "`isExpired()`, reading the session from a module-level variable"
        ],
        "answerIndex": 0,
@@ -547,6 +557,7 @@
         }
        ],
        "hints": [
+        "Turn the clock reading into an hour first; then there are three ranges: 5-11, 12-17 and everything else.",
         "Read the hour from `new Date(clock())` with getUTCHours, then compare against the boundaries."
        ],
        "explanation": "With the clock injected, every boundary (04:59, 05:00, 11:59, 12:00, 18:00) can be tested in milliseconds instead of waiting for the right time of day. Using UTC getters keeps the result independent of the machine's time zone.",
@@ -618,6 +629,7 @@
         }
        ],
        "hints": [
+        "Every method must call clock() itself, so a later clock value changes the answer.",
         "Implement remainingMs first; isValid is just \"remaining > 0\"."
        ],
        "explanation": "Deriving isValid from remainingMs guarantees the two never disagree at the boundary. The last test is the important DI lesson: a checker that captured `clock()` once at construction would freeze time, so the clock function itself is injected and called per request.",
@@ -652,6 +664,7 @@
         }
        ],
        "hints": [
+        "Each character needs exactly one fresh random() value; nothing else is random.",
         "Loop `length` times, mapping each random() value to an index with Math.floor(r * 36)."
        ],
        "explanation": "Randomness is a dependency just like time. Injecting `random` lets tests feed exact sequences and assert exact tokens, while production passes a cryptographically secure source. The \"one call per character\" test pins the contract so a refactor cannot silently change how entropy is consumed.",
@@ -689,6 +702,7 @@
         }
        ],
        "hints": [
+        "All cart state (the quantities) must be created inside createCart, so two carts never share it.",
         "A Map from sku to qty keeps insertion order. Build fresh objects in items()."
        ],
        "explanation": "Moving the state from module scope into the factory is the smallest refactor that makes the code testable: every test calls createCart and gets a clean cart. Injecting the price table also removes a hidden dependency on a global catalog.",
@@ -714,9 +728,14 @@
         {
          "name": "clock read per call, count tracked",
          "code": "assert.equal(typeof mod.createGreeter, 'function', 'export a function named createGreeter');\nlet t = 0; const lines = []; const g = mod.createGreeter({ clock: { now: () => ++t }, logger: { info: (m) => lines.push(m) } }); g.greet('a'); g.greet('b'); assert.deepStrictEqual(lines, ['greeted a at 1', 'greeted b at 2']); assert.equal(g.count(), 2);"
+        },
+        {
+         "name": "each greeter has its own count",
+         "code": "assert.equal(typeof mod.createGreeter, 'function', 'export a function named createGreeter');\nconst deps = { clock: { now: () => 5 }, logger: { info: () => {} } }; const a = mod.createGreeter(deps); const b = mod.createGreeter(deps); assert.equal(a.count(), 0); a.greet('x'); a.greet('y'); assert.equal(a.count(), 2); assert.equal(b.count(), 0); assert.equal(b.greet(''), 'Hello, ');"
         }
        ],
        "hints": [
+        "Keep a call counter in the factory scope next to the injected deps.",
         "Interfaces describe the dependencies; the body only calls `deps.clock.now()` and `deps.logger.info(...)`."
        ],
        "explanation": "In TypeScript the interfaces become the explicit contract of the dependency: any object with a matching `now()` satisfies Clock, so a test fake needs no special base class. Structural typing is what makes parameter-based DI so lightweight in TS.",
@@ -899,7 +918,7 @@
        "xp": 5,
        "options": [
         "Adapter: wrap the existing API so it matches the interface your code expects",
-        "Facade: combine several subsystems behind one call",
+        "Facade: combine several storage subsystems behind one simpler call for the app",
         "Observer: notify listeners when storage changes",
         "Singleton: make one global storage object"
        ],
@@ -922,7 +941,7 @@
        "xp": 5,
        "options": [
         "In one adapter module at the boundary, so the rest of the app only sees your shape",
-        "Inline in every component that needs the data",
+        "Inline in every component that needs the data, so each one can shape it as it likes",
         "In the database schema",
         "Nowhere; use the third-party shape everywhere"
        ],
@@ -977,6 +996,7 @@
         }
        ],
        "hints": [
+        "Map each legacy field to one domain field; only email and the two derived values need converting.",
         "Build a brand-new object literal with exactly the five domain keys."
        ],
        "explanation": "Building the output explicitly (rather than spreading the row and deleting keys) guarantees that only domain fields exist downstream. Converting Y/N and seconds at the boundary means no other module ever has to remember the legacy encodings.",
@@ -1009,6 +1029,7 @@
         }
        ],
        "hints": [
+        "Convert each unit on its own: Kelvin minus 273.15 for Celsius, metres per second times 3.6 for km/h.",
         "Optional chaining plus `??` handles both a missing and an empty weather array."
        ],
        "explanation": "Units and nesting are the two most common mismatches between an API and a UI. The adapter flattens the payload and converts units once, so components can render `celsius` without knowing Kelvin exists.",
@@ -1045,6 +1066,7 @@
         }
        ],
        "hints": [
+        "Two situations return the fallback: getItem gave null, or the stored text does not parse.",
         "Check for null first, then JSON.parse inside try/catch."
        ],
        "explanation": "The adapter upgrades a strings-only API into a typed-value API and absorbs its failure modes (missing keys, corrupt data written by an older version). Checking `=== null` instead of truthiness is what keeps stored 0 and false from being mistaken for \"missing\".",
@@ -1104,9 +1126,14 @@
         {
          "name": "maps declines",
          "code": "assert.equal(typeof mod.adaptProviderB, 'function', 'export a function named adaptProviderB');\nconst client = { makeCharge: async () => ({ status: 'DECLINED', message: 'insufficient funds' }) }; assert.deepStrictEqual(await mod.adaptProviderB(client).charge(500, 'eur'), { ok: false, reason: 'insufficient funds' });"
+        },
+        {
+         "name": "small amounts and mixed-case currency",
+         "code": "assert.equal(typeof mod.adaptProviderB, 'function', 'export a function named adaptProviderB');\nconst calls = []; const client = { makeCharge: async (req) => { calls.push(req); return { status: 'OK', ref: 'r' + calls.length }; } }; const p = mod.adaptProviderB(client); assert.deepStrictEqual(await p.charge(5, 'Gbp'), { ok: true, id: 'r1' }); assert.deepStrictEqual(await p.charge(120000, 'jpy'), { ok: true, id: 'r2' }); assert.deepStrictEqual(calls, [{ amount: 0.05, currencyCode: 'GBP' }, { amount: 1200, currencyCode: 'JPY' }]);"
         }
        ],
        "hints": [
+        "Translate in both directions: your cents and currency into provider B's request, then its status back into your result shape.",
         "await the provider call, then build your own result object from status/ref/message."
        ],
        "explanation": "With this adapter in place, checkout code written against `charge(amountCents, currency)` works with provider B unchanged. Unit and casing conversions are classic adapter work; they belong here, not sprinkled through checkout code.",
@@ -1139,6 +1166,7 @@
         }
        ],
        "hints": [
+        "The facade only calls the three subsystems and adds up their answers; it holds no pricing rules of its own.",
         "Compute subtotal and total quantity with reduce, then call shipping and tax."
        ],
        "explanation": "The facade owns the orchestration knowledge (shipping needs the total quantity, tax applies to the subtotal only) so route handlers and UI code make one call. Each subsystem stays independently testable, and the facade itself is tested with tiny fakes.",
@@ -1173,6 +1201,7 @@
         }
        ],
        "hints": [
+        "Write one branch per provider; each branch reads only that provider's fields.",
         "Switch on `raw.source`; inside each case TypeScript narrows `raw` to that provider's shape."
        ],
        "explanation": "The discriminant lets one adapter function accept both foreign shapes and return a single domain event. Converting the decimal string with Math.round avoids the classic `19.99 * 100 = 1998.9999` truncation bug. The runtime default branch protects against sources the type system never saw.",
@@ -1302,7 +1331,7 @@
         "Rejecting writes of invalid values to a settings object at the moment they happen",
         "Making a loop run faster",
         "Sorting an array in place",
-        "Replacing all functions in a module with arrow functions"
+        "Replacing all functions in a module with arrow functions, so that `this` always binds lexically"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1373,6 +1402,7 @@
         }
        ],
        "hints": [
+        "The wrapper logs, calls the original, logs again, and returns what the original returned.",
         "Return a regular `function` (not an arrow) so it receives the caller's `this`, then use fn.apply(this, args)."
        ],
        "explanation": "A decorator must be invisible to callers: same arguments, same result, same exception, same `this`. Rethrowing the original error object (rather than a new one) keeps stack traces and error types intact for code further up.",
@@ -1407,6 +1437,7 @@
         }
        ],
        "hints": [
+        "Read the clock once before and once after the call, whether fn returns or throws.",
         "try { return fn.apply(this, args) } finally { report(...) } runs the report on both paths."
        ],
        "explanation": "`finally` is what makes this decorator honest: slow failures are often the most important timings to record. The injected clock turns a nondeterministic measurement into an exact assertion (7 ms), and counting clock reads pins the contract.",
@@ -1441,6 +1472,7 @@
         }
        ],
        "hints": [
+        "Keep the most recent error in a variable so you can throw it after the last attempt.",
         "Loop up to attempts times; `return await fn(...)` inside try exits on the first success."
        ],
        "explanation": "Note `return await` inside the try: without await, a rejected promise would escape the try/catch and skip the retry. Rejecting with the last error gives callers the most recent failure reason. Real retry decorators add backoff with an injected scheduler; the control flow stays identical.",
@@ -1475,6 +1507,7 @@
         }
        ],
        "hints": [
+        "Call validate first and look at what it returned before deciding whether to call fn.",
         "Only a non-empty string counts as a validation failure."
        ],
        "explanation": "Separating validation from the core function keeps both small and lets the same validator guard several functions. Failing before the call matters: the wrapped function never sees inputs that violate its contract.",
@@ -1548,6 +1581,7 @@
         }
        ],
        "hints": [
+        "The check belongs in the get trap, because reading a forbidden method is what must throw.",
         "In the get trap, look up the value, then check rules only when it is a function."
        ],
        "explanation": "The proxy keeps authorization out of the service itself: the service stays a plain object, and the access policy is declared as data. Binding to the original target matters because the proxy, not the service, would otherwise be `this` inside methods. This mirrors how route-level guards wrap handlers in a real API.",
@@ -1575,9 +1609,14 @@
         {
          "name": "uses fallback with error and args",
          "code": "assert.equal(typeof mod.withFallback, 'function', 'export a function named withFallback');\nconst parse = mod.withFallback((s) => JSON.parse(s), (err, s) => ({ bad: s, isSyntax: err instanceof SyntaxError })); assert.deepStrictEqual(parse('{oops'), { bad: '{oops', isSyntax: true });"
+        },
+        {
+         "name": "fallback only runs on failure and receives every argument",
+         "code": "assert.equal(typeof mod.withFallback, 'function', 'export a function named withFallback');\nlet fb = 0; const add = mod.withFallback((a, b) => a + b, () => { fb++; return -1; }); assert.equal(add(2, 3), 5); assert.equal(fb, 0); const boom = mod.withFallback((a, b) => { throw new Error(a + b); }, (err, a, b) => err.message + ':' + a + ',' + b); assert.equal(boom('x', 'y'), 'xy:x,y');"
         }
        ],
        "hints": [
+        "Call fn inside try; in catch, call fallback with the error first and then the same arguments.",
         "The body is a try/catch; the generics only describe types."
        ],
        "explanation": "`A extends unknown[]` captures the whole parameter list as a tuple type, so the decorated function has exactly the original signature, which is what makes a typed decorator stackable. Passing the original args to the fallback lets it produce context-aware defaults.",
@@ -1660,6 +1699,7 @@
         }
        ],
        "hints": [
+        "You need two pieces of state: which window you are in and how many calls it has used.",
         "Compute the window id from the clock on every call and reset the counter when it changes."
        ],
        "explanation": "Like the circuit breaker, this is a stateful decorator whose state machine is driven by an injected clock: the window id is derived from time rather than reset by a timer. It differs in policy: it protects the callee from too many calls regardless of success, while the breaker reacts to failures.",
@@ -1715,7 +1755,7 @@
        "xp": 5,
        "options": [
         "The store holds 50 stale listeners that keep running (and keep the old components in memory)",
-        "Nothing; listeners are removed automatically when the component hides",
+        "Nothing; listeners are removed automatically when the component hides or is garbage-collected",
         "The store throws after the second subscription",
         "Only the most recent listener is kept"
        ],
@@ -1792,6 +1832,7 @@
         }
        ],
        "hints": [
+        "Work in order: find the strategy, add up the cart, ask for a discount, then limit the discount.",
         "Look the strategy up with Object.hasOwn, compute the subtotal, then clamp with Math.min/Math.max."
        ],
        "explanation": "The pricer owns the invariants (a discount can never be negative or exceed the subtotal) while strategies own only the business rule. That split means a buggy promotion can never produce a negative total, and new promotions are pure additions to the table.",
@@ -1825,6 +1866,7 @@
         }
        ],
        "hints": [
+        "Keep a table from order name to comparator; an unknown name means no sorting at all.",
         "Copy with spread before sorting; `||` chains a tie-breaker comparator."
        ],
        "explanation": "Comparators are a textbook strategy: same signature, interchangeable, selected by name from a query parameter. Sorting a copy matters because Array.prototype.sort mutates, and the caller's list (often React state) must not change.",
@@ -1852,9 +1894,14 @@
         {
          "name": "zero is a valid price, ties by name",
          "code": "assert.equal(typeof mod.quoteAll, 'function', 'export a function named quoteAll');\nconst s = { b: () => 0, a: () => 0, c: () => null }; assert.deepStrictEqual(mod.quoteAll(5, s), [{ name: 'a', cents: 0 }, { name: 'b', cents: 0 }]);"
+        },
+        {
+         "name": "price order beats name order; weight reaches every strategy",
+         "code": "assert.equal(typeof mod.quoteAll, 'function', 'export a function named quoteAll');\nconst seen = []; const s = { z: (kg) => { seen.push(kg); return 100; }, y: (kg) => { seen.push(kg); return 300; } }; assert.deepStrictEqual(mod.quoteAll(7, s), [{ name: 'z', cents: 100 }, { name: 'y', cents: 300 }]); assert.deepStrictEqual(seen, [7, 7]); assert.deepStrictEqual(mod.quoteAll(1, {}), []);"
         }
        ],
        "hints": [
+        "Call every strategy once, keep only the numeric answers, then sort the quotes.",
         "Check `!== null` so a free option (0) is kept."
        ],
        "explanation": "Running every strategy and comparing results is a common twist on the pattern (a \"best price\" picker). The `number | null` return type forces each caller to handle \"not applicable\", and the runtime `!== null` check keeps free shipping from being mistaken for unavailable.",
@@ -1888,6 +1935,7 @@
         }
        ],
        "hints": [
+        "A rule is just a function; minLength and matches are factories that return such a function.",
         "map every rule over the value, then filter out the nulls."
        ],
        "explanation": "Each rule is a strategy with the same `(value) => message | null` contract, so rule lists compose freely and new rules never touch validateWith. The factories are closures that capture configuration, the same factory idea from module one producing strategies.",
@@ -1922,6 +1970,7 @@
         }
        ],
        "hints": [
+        "Remember the old state before replacing it, so listeners can receive both.",
         "Compare the updater result to the previous state with `===` before notifying."
        ],
        "explanation": "This is the core of Redux, Zustand and every React external store: an observer subject whose change detection is reference equality, which is exactly why reducers must return new objects instead of mutating. Returning a per-listener unsubscribe closure is what lets components clean up on unmount.",
@@ -1956,6 +2005,7 @@
         }
        ],
        "hints": [
+        "One throwing listener must not stop the loop, so the try/catch goes inside the loop.",
         "Wrap each listener call in its own try/catch and collect the errors."
        ],
        "explanation": "A subject should not let one faulty subscriber silence the others (an analytics listener crashing must not stop the save confirmation). Returning the errors instead of swallowing them keeps failures visible. Storing a wrapper entry per subscription lets the same function be subscribed twice and removed one subscription at a time.",
@@ -2068,7 +2118,7 @@
        "xp": 5,
        "options": [
         "Clear it, because the undone commands no longer apply on top of the new history",
-        "Keep it, so redo restores the old commands after the new one",
+        "Keep it, so that redo can still restore the undone commands on top of the new one",
         "Merge it into the undo stack",
         "Execute every command on it immediately"
        ],
@@ -2198,6 +2248,7 @@
         }
        ],
        "hints": [
+        "Keep a list of the commands that finished; that list is exactly what a failure must undo.",
         "Track which commands completed so a failure can undo just those. Copy before reversing."
        ],
        "explanation": "A macro is a command made of commands (the composite idea), so the history treats it as one undo step. The partial-failure rollback gives it all-or-nothing behavior, the same guarantee a database transaction provides, which you will meet again in the unit-of-work lesson.",
@@ -2232,6 +2283,7 @@
         }
        ],
        "hints": [
+        "A plain for...of loop can return as soon as one handler gives a non-null result.",
         "Compare strictly to null so results like 0 or an empty string still count as handled."
        ],
        "explanation": "This is the simplest chain of responsibility: ordered handlers, first claimant wins. Rule order becomes data, so reprioritizing routing is reordering an array. The strict null check keeps legitimate falsy results from being treated as \"not mine\".",
@@ -2297,9 +2349,14 @@
         {
          "name": "never mutates",
          "code": "assert.equal(typeof mod.applyAll, 'function', 'export a function named applyAll');\nassert.equal(typeof mod.applyCommand, 'function', 'export applyCommand'); const start = [{ id: 1, title: 'a', done: false }]; const frozen = JSON.stringify(start); const next = mod.applyCommand(start, { kind: 'toggle', id: 1 }); assert.equal(JSON.stringify(start), frozen); assert.notStrictEqual(next, start); assert.equal(next[0].done, true);"
+        },
+        {
+         "name": "toggle twice, unknown ids and no commands",
+         "code": "assert.equal(typeof mod.applyAll, 'function', 'export a function named applyAll');\nconst s = [{ id: 1, title: 'a', done: false }, { id: 2, title: 'b', done: false }]; assert.deepStrictEqual(mod.applyAll(s, [{ kind: 'toggle', id: 2 }, { kind: 'toggle', id: 2 }]), s); assert.deepStrictEqual(mod.applyAll(s, [{ kind: 'toggle', id: 9 }, { kind: 'remove', id: 9 }]), s); assert.deepStrictEqual(mod.applyAll(s, []), s); mod.applyCommand(s, { kind: 'toggle', id: 1 }); assert.equal(s[0].done, false, 'the original todo object is unchanged');"
         }
        ],
        "hints": [
+        "Each kind maps to one array operation: add is a spread, toggle is a map, remove is a filter.",
         "Switch on cmd.kind; applyAll is a reduce over the commands."
        ],
        "explanation": "Data commands plus a pure reducer give undo for free: the state at any point is applyAll(initial, history.slice(0, k)). This is the event-sourcing view of the command pattern, and the discriminated union makes every command kind explicit and exhaustively handled.",
@@ -2490,6 +2547,7 @@
         }
        ],
        "hints": [
+        "Write the lifecycle as a nested object: status, then event, then the next status.",
         "Check Object.hasOwn for the state row and for the event inside it."
        ],
        "explanation": "One table answers both \"is this move legal?\" and \"what can the user do next?\", so the API and the UI can never disagree. The own-property checks matter because event names often come straight from request bodies, and inherited keys like `constructor` must not look like transitions.",
@@ -2523,6 +2581,7 @@
         }
        ],
        "hints": [
+        "Reuse the same transition table; replay is a loop that walks it one event at a time.",
         "Loop with a running status; return early on the first missing transition."
        ],
        "explanation": "Replaying an event log through the machine is how event-sourced systems rebuild state and how you audit a suspicious record. Returning where and why replay stopped turns a corrupted history into a diagnosable one.",
@@ -2555,6 +2614,7 @@
         }
        ],
        "hints": [
+        "Look up the next status before changing anything, so an illegal event leaves both status and history untouched.",
         "Validate first, then push to the log and update the status together."
        ],
        "explanation": "An audit trail is a natural by-product of a state machine: every change goes through dispatch, so every change can be logged with who/what/when. Validating before writing anything keeps the status and the log consistent.",
@@ -2591,6 +2651,7 @@
         }
        ],
        "hints": [
+        "Check that the event is legal for the current status before running any guard.",
         "Make the table values functions `(order, event) => newOrder` that can throw for guard failures."
        ],
        "explanation": "Putting guard logic inside the table entries keeps each transition self-contained: legality is checked by the table shape, business preconditions by the entry. Returning new objects means a failed guard can never leave a half-updated order behind.",
@@ -2618,9 +2679,14 @@
         {
          "name": "unknown status",
          "code": "assert.equal(typeof mod.describeOrder, 'function', 'export a function named describeOrder');\nassert.throws(() => mod.describeOrder({ status: 'lost' }), { message: 'unknown status' });"
+        },
+        {
+         "name": "money formatting and empty reasons",
+         "code": "assert.equal(typeof mod.describeOrder, 'function', 'export a function named describeOrder');\nassert.equal(mod.describeOrder({ status: 'paid', paidAt: 1, amountCents: 5 }), 'Paid $0.05'); assert.equal(mod.describeOrder({ status: 'paid', paidAt: 1, amountCents: 120000 }), 'Paid $1200.00'); assert.equal(mod.describeOrder({ status: 'cancelled', reason: '' }), 'Cancelled: ');"
         }
        ],
        "hints": [
+        "Each status is one switch case, and its message only uses that state's own fields.",
         "Switch on `o.status`; TypeScript narrows each case so only that state's fields are available."
        ],
        "explanation": "The union makes each state carry exactly its own data: a shipped order has a tracking id, and a pending one cannot. The `never` assignment in the default branch makes the compiler flag any new state you forget to handle, while the runtime throw guards against bad data.",
@@ -2739,7 +2805,7 @@
        "options": [
         "Storage can be swapped (in-memory for tests, SQL in production) without changing service code",
         "Queries automatically run faster",
-        "SQL injection becomes impossible even with string concatenation",
+        "SQL injection becomes impossible, even when the repository builds queries with string concatenation",
         "The database no longer needs a schema"
        ],
        "answerIndex": 0,
@@ -2763,7 +2829,7 @@
         "A caller that mutates the returned object silently changes stored data without calling update",
         "findById will return null for every id",
         "The Map will reorder its keys",
-        "Nothing; returning the same object is required"
+        "Nothing; returning the same object is required so that callers always see the latest stored data"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2817,6 +2883,7 @@
         }
        ],
        "hints": [
+        "Copy at every boundary: data coming in and records going out.",
         "Spread on the way in and on the way out."
        ],
        "explanation": "A fake repo is only useful if it behaves like the real one, and a database never shares object identity with callers. Copying on every boundary makes the fake faithful, and it means tests that pass against it will not mysteriously fail against SQL.",
@@ -2851,6 +2918,7 @@
         }
        ],
        "hints": [
+        "A record matches when every criteria key has the same value on the record.",
         "Object.entries(criteria).every(([k, v]) => record[k] === v)."
        ],
        "explanation": "Query-by-example gives services a flexible read method without exposing the storage engine. It is also the seed of the specification pattern later in this module: here the criteria are fixed equality checks, and specs generalize them into composable predicates.",
@@ -2915,9 +2983,14 @@
         {
          "name": "stored values",
          "code": "assert.equal(typeof mod.createTaskWriter, 'function', 'export a function named createTaskWriter');\nconst { DatabaseSync } = await import('node:sqlite');\nconst db = new DatabaseSync(':memory:');\ndb.exec(\"CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, due_at INTEGER);\");\ndb.exec(\"INSERT INTO tasks (title) VALUES ('a')\"); const w = mod.createTaskWriter(db); w.setDone(1, true); assert.equal(db.prepare('SELECT done FROM tasks WHERE id = 1').get().done, 1); w.setDone(1, false); assert.equal(db.prepare('SELECT done FROM tasks WHERE id = 1').get().done, 0); w.rename(1, \"it's\"); assert.equal(db.prepare('SELECT title FROM tasks WHERE id = 1').get().title, \"it's\");"
+        },
+        {
+         "name": "only the matching row changes",
+         "code": "assert.equal(typeof mod.createTaskWriter, 'function', 'export a function named createTaskWriter');\nconst { DatabaseSync } = await import('node:sqlite');\nconst db = new DatabaseSync(':memory:');\ndb.exec(\"CREATE TABLE tasks (id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0, due_at INTEGER);\");\ndb.exec(\"INSERT INTO tasks (title, due_at) VALUES ('a', 5), ('b', 6)\"); const w = mod.createTaskWriter(db); assert.equal(w.setDone(9, true), false); assert.equal(w.rename(2, 'B'), true); assert.deepStrictEqual(db.prepare('SELECT id, title, done, due_at FROM tasks ORDER BY id').all().map((r) => ({ ...r })), [{ id: 1, title: 'a', done: 0, due_at: 5 }, { id: 2, title: 'B', done: 0, due_at: 6 }]); assert.equal(w.remove(2), true); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tasks').get().n, 1);"
         }
        ],
        "hints": [
+        "Each method is one parameterized UPDATE or DELETE; the run() result tells you whether a row matched.",
         "statement.run(...) returns { changes, lastInsertRowid }."
        ],
        "explanation": "Returning a boolean from `changes` lets the service layer turn \"no such row\" into a 404 without a separate existence query, and without racing against a concurrent delete between the check and the write.",
@@ -2978,9 +3051,14 @@
         {
          "name": "copies everywhere",
          "code": "assert.equal(typeof mod.createRepo, 'function', 'export a function named createRepo');\nconst r = mod.createRepo(); const item = { id: 'a', n: 1 }; r.save(item); item.n = 99; r.get('a').n = 50; r.all()[0].n = 60; assert.equal(r.get('a').n, 1);"
+        },
+        {
+         "name": "missing deletes, localeCompare order, save returns a copy",
+         "code": "assert.equal(typeof mod.createRepo, 'function', 'export a function named createRepo');\nconst r = mod.createRepo(); assert.equal(r.delete('x'), false); for (const id of ['b10', 'B2', 'a']) r.save({ id }); assert.deepStrictEqual(r.all().map((x) => x.id), ['a', 'b10', 'B2']); const saved = r.save({ id: 'c', v: 1 }); saved.v = 2; assert.equal(r.get('c').v, 1, 'save returns a copy');"
         }
        ],
        "hints": [
+        "Store copies in a Map keyed by id, and copy again on every read.",
         "A Map<string, T>; spread copies on save and on every read."
        ],
        "explanation": "The constraint `T extends { id: string }` is exactly what the repository needs to know about entities: they have an id. Everything else stays generic, so one implementation serves users, orders and sessions in tests.",
@@ -3114,7 +3192,7 @@
         "None of the three rows: the whole unit rolls back",
         "Only the first row",
         "The first and third rows",
-        "All three rows, with the second marked invalid"
+        "All three rows, with the second one marked as invalid"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3161,9 +3239,14 @@
         {
          "name": "no secrets, deleted flag",
          "code": "assert.equal(typeof mod.toUserDto, 'function', 'export a function named toUserDto');\nconst dto = mod.toUserDto({ id: 1, email: 'b', display_name: 'B', password_hash: 'secret', role: 'user', created_at: 86400000, deleted_at: 5 }); assert.equal(JSON.stringify(dto).includes('secret'), false); assert.equal(dto.deleted, true); assert.equal(dto.isAdmin, false); assert.equal(dto.createdAt, '1970-01-02T00:00:00.000Z');"
+        },
+        {
+         "name": "exactly six keys; a deleted_at of 0 is still a timestamp",
+         "code": "assert.equal(typeof mod.toUserDto, 'function', 'export a function named toUserDto');\nconst dto = mod.toUserDto({ id: 3, email: 'c@x.io', display_name: 'C', password_hash: 'p', role: 'Admin', created_at: 1000, deleted_at: 0 }); assert.equal(dto.deleted, true, 'deleted_at is not null'); assert.equal(dto.isAdmin, false, 'role must be exactly admin'); assert.deepStrictEqual(Object.keys(dto).sort(), ['createdAt', 'deleted', 'displayName', 'email', 'id', 'isAdmin']); assert.equal(dto.createdAt, '1970-01-01T00:00:01.000Z');"
         }
        ],
        "hints": [
+        "List the six output fields explicitly; a field you do not name cannot leak.",
         "Build the DTO field by field; never spread the row."
        ],
        "explanation": "Spreading a row into a response is how password hashes end up in API payloads. An explicit mapper is an allow-list: a column added later stays private until someone deliberately maps it.",
@@ -3196,6 +3279,7 @@
         }
        ],
        "hints": [
+        "Check each field's type before calling trim or toLowerCase, and collect errors instead of returning at the first one.",
         "Normalize defensively (check typeof before calling string methods), then collect errors in order."
        ],
        "explanation": "The inbound mapper is the validation gate: the row it produces is safe to hand to a repository, and unknown keys like `isAdmin` are dropped instead of being mass-assigned into the database. Reporting all errors at once gives API clients a useful 400 response.",
@@ -3222,9 +3306,14 @@
         {
          "name": "no items",
          "code": "assert.equal(typeof mod.toOrderDto, 'function', 'export a function named toOrderDto');\nassert.equal(mod.toOrderDto({ id: 5, customer_id: 1, status: 'pending', placed_at: 0 }, []).total, '0.00');"
+        },
+        {
+         "name": "cent formatting, and the items array is not reordered",
+         "code": "assert.equal(typeof mod.toOrderDto, 'function', 'export a function named toOrderDto');\nconst items = [{ order_id: 'o1', sku: 'b', qty: 3, unit_cents: 333 }, { order_id: 'o1', sku: 'a', qty: 1, unit_cents: 5 }, { order_id: 'o2', sku: 'a', qty: 1, unit_cents: 999 }]; const dto = mod.toOrderDto({ id: 'o1', customer_id: 'c', status: 'paid', placed_at: 86400000 }, items); assert.deepStrictEqual(dto.items, [{ sku: 'a', qty: 1, unitPrice: '0.05', lineTotal: '0.05' }, { sku: 'b', qty: 3, unitPrice: '3.33', lineTotal: '9.99' }]); assert.equal(dto.total, '10.04'); assert.equal(dto.placedAt, '1970-01-02T00:00:00.000Z'); assert.deepStrictEqual(items.map((i) => i.sku), ['b', 'a', 'a'], 'input array not reordered');"
         }
        ],
        "hints": [
+        "Filter the items to this order, sort them by sku, then map each row to its DTO shape.",
         "Sum in integer cents first, convert to a string only at the end."
        ],
        "explanation": "Money stays in integer cents through every calculation and becomes a decimal string only at the boundary, which avoids floating-point drift and gives clients an exact, display-ready value. The DTO also assembles an aggregate from two tables, a shape no single row has.",
@@ -3250,9 +3339,14 @@
         {
          "name": "originals unchanged and results are booleans",
          "code": "assert.equal(typeof mod.spec, 'function', 'export a function named spec');\nconst even = mod.spec((n) => n % 2 === 0); const big = mod.spec((n) => n > 10); even.and(big); assert.equal(even.isSatisfiedBy(4), true); assert.equal(mod.spec((n) => n).isSatisfiedBy(5), true); assert.equal(mod.spec((n) => n).isSatisfiedBy(0), false);"
+        },
+        {
+         "name": "chained combinators",
+         "code": "assert.equal(typeof mod.spec, 'function', 'export a function named spec');\nconst pos = mod.spec((n) => n > 0); const even = mod.spec((n) => n % 2 === 0); const s = pos.and(even.not()).or(mod.spec((n) => n === -2)); assert.deepStrictEqual(mod.filterBy([-3, -2, -1, 0, 1, 2, 3, 4], s), [-2, 1, 3]); assert.equal(pos.not().not().isSatisfiedBy(5), true); assert.deepStrictEqual(mod.filterBy([], pos), []);"
         }
        ],
        "hints": [
+        "and, or and not each build a new predicate from the existing ones and wrap it with spec again.",
         "Each combinator calls spec(...) again with a new predicate that closes over the old ones."
        ],
        "explanation": "Specifications turn business rules into named, testable values (\"premium and overdue\") that compose without nested ifs. Each combinator builds a new closure, so the original specs stay reusable building blocks, the same immutability idea applied to logic.",
@@ -3521,7 +3615,7 @@
        "options": [
         "Strategy: one tax function per region in a table keyed by region",
         "A longer if/else chain in calculateTax",
-        "Observer: notify regions when an order is placed",
+        "Observer: notify every region's tax module when an order is placed",
         "Singleton: one global TaxCalculator instance"
        ],
        "answerIndex": 0,
@@ -3543,7 +3637,7 @@
        "xp": 15,
        "options": [
         "A facade: one simple entry point over several subsystems",
-        "An adapter: it converts one interface into another",
+        "An adapter: it converts one interface into another that callers expect",
         "A proxy: it controls access to the SMTP client",
         "A repository: it stores emails"
        ],
@@ -3565,7 +3659,7 @@
        "xp": 15,
        "options": [
         "A function with two branches (`isAdmin ? fullView : limitedView`) that have not changed in two years",
-        "Five payment providers chosen per merchant, with more planned",
+        "Five payment providers chosen per merchant at checkout, with several more providers planned for next year",
         "Sort orders selected by a `?sort=` query parameter",
         "Discount rules that marketing changes weekly"
        ],
@@ -3588,7 +3682,7 @@
        "xp": 15,
        "options": [
         "A virtual proxy: it delays creating the real object until first use",
-        "An observer: it notifies listeners of property reads",
+        "An observer: it notifies subscribed listeners whenever a property is read",
         "A command: it records property reads for undo",
         "An adapter: it renames the object's methods"
        ],
@@ -3643,6 +3737,7 @@
         }
        ],
        "hints": [
+        "Write one helper that loads the real object the first time and returns the cached one afterwards.",
         "Cache the real object in a closure with a loaded flag; both traps call the same getter."
        ],
        "explanation": "A virtual proxy defers an expensive construction (a database client, a parsed config file) until something actually needs it, while callers write ordinary property access. Binding methods to the real object prevents the proxy itself from becoming `this`, a subtle bug in naive proxies.",
@@ -3677,6 +3772,7 @@
         }
        ],
        "hints": [
+        "The disabled case returns an object with the same methods as the real logger, each doing nothing.",
         "Define one shared null logger whose child() returns itself."
        ],
        "explanation": "The null object pattern replaces scattered `if (logger) logger.info(...)` checks with polymorphism: every logger, real or not, answers the same methods. It is also a handy default for injected dependencies, so tests that do not care about logging can simply omit it.",
@@ -3778,7 +3874,7 @@
         "Write characterization tests that record its current outputs over many inputs, including errors",
         "Rewrite it from the specification and delete the old one",
         "Fix the bugs you notice while reading it",
-        "Convert it to TypeScript so the compiler proves equivalence"
+        "Convert it to TypeScript first, so the compiler proves the new version is equivalent to the old"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3847,9 +3943,14 @@
         {
          "name": "the table drives behavior",
          "code": "assert.equal(typeof mod.statusLabel, 'function', 'export a function named statusLabel');\nassert.equal(typeof mod.STATUS_LABELS, 'object', 'export STATUS_LABELS'); mod.STATUS_LABELS.refunded = 'Refunded'; try { assert.equal(mod.statusLabel('refunded'), 'Refunded'); } finally { delete mod.STATUS_LABELS.refunded; }"
+        },
+        {
+         "name": "the table holds the legacy labels and edits take effect",
+         "code": "assert.equal(typeof mod.statusLabel, 'function', 'export a function named statusLabel');\nassert.deepStrictEqual({ ...mod.STATUS_LABELS }, { pending: 'Awaiting payment', paid: 'Paid', shipped: 'On its way', delivered: 'Delivered', cancelled: 'Cancelled' }); mod.STATUS_LABELS.paid = 'Settled'; try { assert.equal(mod.statusLabel('paid'), 'Settled'); } finally { mod.STATUS_LABELS.paid = 'Paid'; }"
         }
        ],
        "hints": [
+        "Move each branch of the chain into one key of the exported table.",
         "Object.hasOwn(STATUS_LABELS, status) keeps 'constructor' and '__proto__' mapped to Unknown."
        ],
        "explanation": "The labels were data all along; the if/else chain just hid them in control flow. The characterization grid deliberately includes casing, empty, nullish and inherited names, because those are where table refactors silently diverge from the original.",
@@ -3875,6 +3976,10 @@
         {
          "name": "METHODS drives behavior",
          "code": "assert.equal(typeof mod.shippingCost, 'function', 'export a function named shippingCost');\nassert.equal(typeof mod.METHODS, 'object', 'export METHODS'); assert.equal(typeof mod.METHODS.express, 'function', 'METHODS.express must be a function'); mod.METHODS.drone = (kg) => 42 + kg; try { assert.equal(mod.shippingCost('drone', 1), 43); } finally { delete mod.METHODS.drone; } assert.throws(() => mod.shippingCost('drone', 1), { message: 'unknown method: drone' });"
+        },
+        {
+         "name": "each METHODS entry prices on its own",
+         "code": "assert.equal(typeof mod.shippingCost, 'function', 'export a function named shippingCost');\nassert.equal(mod.METHODS.standard(1), 499); assert.equal(mod.METHODS.standard(2.5), 799); assert.equal(mod.METHODS.express(1.5), 1699); assert.equal(mod.METHODS.pickup(100), 0); assert.throws(() => mod.METHODS.overnight(21), { message: 'too heavy for overnight' }); assert.deepStrictEqual(Object.keys(mod.METHODS).sort(), ['express', 'overnight', 'pickup', 'standard']);"
         }
        ],
        "hints": [
@@ -3905,6 +4010,10 @@
         {
          "name": "totalArea works for any object with area()",
          "code": "assert.equal(typeof mod.toShape, 'function', 'export a function named toShape');\nassert.equal(typeof mod.totalArea, 'function', 'export totalArea'); const shapes = [mod.toShape({ kind: 'rect', w: 2, h: 3 }), mod.toShape({ kind: 'circle', r: 1 }), { area: () => 0.5 }]; assert.equal(mod.totalArea(shapes), 9.64); assert.equal(mod.totalArea([]), 0);"
+        },
+        {
+         "name": "circle area, rounding the sum, inherited kinds",
+         "code": "assert.equal(typeof mod.toShape, 'function', 'export a function named toShape');\nconst c = mod.toShape({ kind: 'circle', r: 2 }); assert.ok(Math.abs(c.area() - Math.PI * 4) < 1e-9); assert.equal(c.describe(), 'circle r=2'); assert.equal(mod.toShape({ kind: 'rect', w: 0, h: 9 }).area(), 0); assert.equal(mod.totalArea([c]), 12.57); assert.equal(mod.totalArea([{ area: () => 0.004 }, { area: () => 0.004 }]), 0.01, 'round the total, not each term'); assert.throws(() => mod.toShape({ kind: 'constructor' }), { message: 'unknown kind: constructor' });"
         }
        ],
        "hints": [
@@ -3935,9 +4044,14 @@
         {
          "name": "PLANS is the single source of truth",
          "code": "assert.equal(typeof mod.canInvite, 'function', 'export a function named canInvite');\nassert.equal(typeof mod.PLANS, 'object', 'export PLANS'); const saved = { ...mod.PLANS.free }; mod.PLANS.free.seats = 3; mod.PLANS.free.sso = true; mod.PLANS.free.storageGb = 5; try { assert.equal(mod.canInvite('free', 2), true); assert.equal(mod.hasSso('free'), true); assert.equal(mod.storageGb('free'), 5); } finally { Object.assign(mod.PLANS.free, saved); }"
+        },
+        {
+         "name": "PLANS holds the legacy values",
+         "code": "assert.equal(typeof mod.canInvite, 'function', 'export a function named canInvite');\nassert.deepStrictEqual(JSON.parse(JSON.stringify(mod.PLANS)), { free: { seats: 1, sso: false, storageGb: 1 }, pro: { seats: 5, sso: false, storageGb: 100 }, team: { seats: 50, sso: true, storageGb: 1000 } }); const saved = mod.PLANS.team.seats; mod.PLANS.team.seats = 2; try { assert.equal(mod.canInvite('team', 2), false); assert.equal(mod.canInvite('team', 1), true); } finally { mod.PLANS.team.seats = saved; }"
         }
        ],
        "hints": [
+        "Put each plan's three values in one PLANS entry; then every function reads one property.",
         "Record<Plan, PlanRules> forces an entry for every plan; each function becomes a property read."
        ],
        "explanation": "`Record<Plan, PlanRules>` turns \"did we remember every plan in every function?\" into a compile error when a new plan is added without its row. At runtime the table becomes the single place product managers' pricing changes land, and the tests prove all three functions now read from it.",
@@ -4046,6 +4160,10 @@
         {
          "name": "tables drive behavior and are protected",
          "code": "assert.equal(typeof mod.routeAlert, 'function', 'export a function named routeAlert');\nassert.equal(typeof mod.ROUTES, 'object', 'export ROUTES'); assert.equal(typeof mod.FALLBACK, 'object', 'export FALLBACK'); mod.ROUTES.db = { critical: ['pager'], '*': ['email'] }; try { assert.deepStrictEqual(mod.routeAlert({ type: 'db', severity: 'critical' }), ['pager']); assert.deepStrictEqual(mod.routeAlert({ type: 'db', severity: 'info' }), ['email']); } finally { delete mod.ROUTES.db; } const out = mod.routeAlert({ type: 'security', severity: 'critical' }); out.push('sms'); assert.deepStrictEqual(mod.routeAlert({ type: 'security', severity: 'critical' }), ['pager', 'email', 'slack']);"
+        },
+        {
+         "name": "table shape and FALLBACK drives unknown types",
+         "code": "assert.equal(typeof mod.routeAlert, 'function', 'export a function named routeAlert');\nassert.deepStrictEqual(Object.keys(mod.ROUTES).sort(), ['billing', 'deploy', 'security']); for (const t of Object.keys(mod.ROUTES)) assert.ok(Array.isArray(mod.ROUTES[t]['*']), t + ' needs a * entry'); assert.ok(Array.isArray(mod.FALLBACK['*'])); mod.FALLBACK.warning = ['email']; try { assert.deepStrictEqual(mod.routeAlert({ type: 'infra', severity: 'warning' }), ['email']); } finally { delete mod.FALLBACK.warning; }"
         }
        ],
        "hints": [
@@ -4075,8 +4193,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A decorator or proxy: same interface as the client it wraps, plus state that decides whether calls go through",
-        "An adapter, because it changes the dependency's interface",
+        "A decorator or proxy: same interface as the client it wraps, plus state deciding if calls go through",
+        "An adapter, because it changes the dependency's interface into one that reports open and closed states",
         "A repository, because it stores failure counts",
         "A facade, because it combines several dependencies"
        ],
@@ -4123,10 +4241,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "In one adapter (anti-corruption layer) at the boundary, so the rest of the system only sees your statuses and error kinds",
+        "In one adapter (anti-corruption layer) at the boundary, so the rest of the system sees only your statuses",
         "In every service that reads shipment status",
         "In the frontend, close to where statuses are displayed",
-        "Nowhere, so the carrier's vocabulary is used everywhere for consistency"
+        "Nowhere: use the carrier's statuses and error codes everywhere in the system, so all services stay consistent"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4302,6 +4420,7 @@
         }
        ],
        "hints": [
+        "Reads go through the cache; writes go to the repo and then remove the stale cache entry.",
         "Call `repo.update` before `cache.delete`, so a thrown error skips the delete."
        ],
        "explanation": "Because the decorator keeps the repository interface, services can add or remove the cache without touching a single caller. Deleting rather than writing the new value into the cache avoids a race where two concurrent updates leave the older value cached. Deleting only after the write succeeds keeps a failed write from evicting a perfectly valid entry.",
@@ -4468,6 +4587,7 @@
         }
        ],
        "hints": [
+        "Writes behave the same under every strategy; only reads look at the strategy name.",
         "Keep a Map of userId to last write time, and one shared round-robin cursor."
        ],
        "explanation": "Replicas scale reads, but a user who just saved their profile and then sees the old version thinks the save failed. Read-your-writes routing sends only that user to the primary, and only for the replication-lag window. Expressing the policies as a strategy table means switching a service from round-robin to read-your-writes is a one-word config change.",
@@ -4502,6 +4622,7 @@
         }
        ],
        "hints": [
+        "Call all three services before awaiting any of them, so the calls run at the same time.",
         "`Promise.allSettled` starts nothing by itself: call all three services first, then settle them together."
        ],
        "explanation": "A facade at the edge decides what a page needs to be useful: a product without a price is useless, but a product without reviews is fine. Making that decision explicit (`degraded`) keeps a non-critical outage from becoming a full outage and gives the UI and monitoring something to show. Running the calls concurrently keeps page latency at the slowest call, not the sum of all three.",
@@ -4618,6 +4739,7 @@
         }
        ],
        "hints": [
+        "Work out which steps completed and which were already compensated; what is owed is the difference, newest first.",
         "Collect compensated step names in a Set, then filter the done entries and reverse them."
        ],
        "explanation": "Orchestrators survive crashes by making the log the source of truth and deriving state from it, the same replay technique state machines use. Because the derived list only contains what is still owed, re-running recovery after a second crash does no duplicate work, provided each compensation is itself idempotent. This is the operational half of the saga challenge: compensations must eventually all happen, even across restarts.",

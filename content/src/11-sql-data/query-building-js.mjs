@@ -43,7 +43,7 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         "Why is `\"SELECT * FROM users WHERE name = '\" + input + \"'\"` dangerous, while `'SELECT * FROM users WHERE name = ?'` with `[input]` is safe?",
       options: [
-        'Interpolation lets input rewrite the SQL itself (quotes end the string, then anything goes); a bound parameter is handed to the engine as pure data that can never be parsed as SQL',
+        'Interpolated input can rewrite the SQL; a bound value is only data',
         'Interpolation is only dangerous for numbers; strings are fine',
         'Both are equally safe if you remember to trim the input',
         'The ? version is merely faster; security is identical',
@@ -57,7 +57,7 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'A user can pick the sort column from a dropdown. Why can\'t you write `ORDER BY ?` and pass the column name as a parameter?',
       options: [
-        "Parameters can only stand for *values* — the query's structure, including which columns it touches, must be fixed at prepare time. Dynamic identifiers need a whitelist check instead",
+        "Parameters stand for values only; a column name needs an allowlist check",
         'You can — ORDER BY ? works fine in every database',
         'Because column names contain letters, and parameters only accept numbers',
         'Because ORDER BY runs before WHERE',
@@ -71,7 +71,7 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         "Your search uses `LIKE '%' || ? || '%'`. A user searches for `100%`. What goes wrong, and is it injection?",
       options: [
-        'The % in their input acts as a wildcard, so the search matches far too much — a correctness bug, but not injection: the input is still only data',
+        'The % acts as a wildcard and matches too much, but it is not injection',
         'It is full SQL injection — % can execute statements',
         'Nothing — parameters neutralize wildcards automatically',
         'The query throws a syntax error',
@@ -85,8 +85,8 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'Your built query has 3 `?` placeholders but the params array has 2 values. What happens when you run it?',
       options: [
-        'The driver throws immediately — placeholder count and bound values must match',
-        'The last placeholder silently becomes NULL',
+        'The driver throws: placeholders and values must match',
+        'The last placeholder silently becomes NULL and the query runs with it as a value',
         'The query runs using the first value twice',
         'SQLite fills it with the empty string',
       ],
@@ -99,8 +99,8 @@ Column and table names **cannot** be parameters (the database must know the quer
       prompt:
         'Beyond safety, what is the main engineering reason to centralize SQL assembly in small builder functions (buildWhere, buildLimitOffset, …)?',
       options: [
-        'Every dynamic query in the app flows through a handful of audited, tested chokepoints instead of ad-hoc string concatenation scattered across handlers',
-        'Builders make queries run faster than hand-written SQL',
+        'Dynamic SQL goes through a few tested functions, not ad-hoc strings',
+        'Builders make queries run faster than hand-written SQL, because they are cached',
         'It lets you avoid learning SQL',
         'Databases require queries to be built by functions',
       ],
@@ -120,6 +120,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             { args: [0], expect: '' },
           ],
           sol: "export function makePlaceholders(n) {\n  return Array(n).fill('?').join(', ');\n}",
+          nudge: "n question marks, separated by a comma and a space.",
           hint: "Array(n).fill('?').join(', ') — or a loop.",
           why: 'Generating placeholders from a count (instead of typing them) keeps the `?` count mechanically tied to the data that will fill them — the first brick of arity-safe query building.',
         },
@@ -133,6 +134,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             { args: [0, 2], expect: '' },
           ],
           sol: "export function tuplePlaceholders(rowCount, colCount) {\n  const tuple = '(' + Array(colCount).fill('?').join(', ') + ')';\n  return Array(rowCount).fill(tuple).join(', ');\n}",
+          nudge: "First build one row's tuple, then repeat it once per row.",
           hint: 'Build one (?, ?, …) tuple, then repeat and join it rowCount times.',
           why: 'Two nested joins: columns inside each tuple, tuples across rows. This powers batch inserts — 50 rows × 4 columns becomes one statement with 200 placeholders, generated, never typed.',
         },
@@ -154,6 +156,7 @@ Column and table names **cannot** be parameters (the database must know the quer
               };
             }
           `,
+          nudge: "The SQL text and the params array must list the keys in the same order.",
           hint: 'Map the keys to "key = ?" and join with " AND "; the values become params in the same order.',
           why: 'The core invariant made executable: keys (trusted, from your code) go into the text; values go into params, in matching order. Deriving both arrays from the same `keys` list is what keeps them aligned.',
         },
@@ -177,6 +180,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Guard the empty case first — "WHERE" with nothing after it is a syntax error.',
+          hint2: "return keys.length ? { sql: 'WHERE ' + keys.map((k) => k + ' = ?').join(' AND '), params: keys.map((k) => filters[k]) } : { sql: '', params: [] };",
           why: 'The empty-filters guard matters: `SELECT * FROM t WHERE` is invalid SQL, so "no filters" must produce no clause at all. Callers can then always concatenate the result, clause present or not.',
         },
         {
@@ -197,8 +201,9 @@ Column and table names **cannot** be parameters (the database must know the quer
               };
             }
           `,
-          hint: 'One ? per value inside the parentheses; handle [] specially — IN () is a syntax error.',
-          why: '`IN ()` is invalid SQL and "empty allow-list" should logically match nothing, so `1 = 0` (always false) is the correct degenerate form. Returning a *copy* of values keeps the builder free of aliasing surprises.',
+          hint: 'One ? per value inside the parentheses; handle [] specially: an empty IN () matches nothing in SQLite and is a syntax error in PostgreSQL and MySQL.',
+          hint2: "if (!values.length) return { sql: '1 = 0', params: [] }; return { sql: column + ' IN (' + values.map(() => '?').join(', ') + ')', params: [...values] };",
+          why: '`IN ()` is invalid in PostgreSQL and MySQL (SQLite accepts it as an extension) and "empty allow-list" should logically match nothing, so `1 = 0` (always false) is the correct degenerate form. Returning a *copy* of values keeps the builder free of aliasing surprises.',
         },
         {
           slug: 'build-between',
@@ -207,9 +212,11 @@ Column and table names **cannot** be parameters (the database must know the quer
           cases: [
             { args: ['price_cents', 1000, 5000], expect: { sql: 'price_cents BETWEEN ? AND ?', params: [1000, 5000] } },
             { args: ['age', 18, 65], expect: { sql: 'age BETWEEN ? AND ?', params: [18, 65] } },
+            { args: ['stock', 5, 50], expect: { sql: 'stock BETWEEN ? AND ?', params: [5, 50] }, label: 'another column and range' },
           ],
           sol: "export function buildBetween(column, min, max) {\n  return { sql: column + ' BETWEEN ? AND ?', params: [min, max] };\n}",
           hint: 'Two placeholders, params [min, max] in that order.',
+          hint2: "return { sql: column + ' BETWEEN ? AND ?', params: [min, max] };",
           why: 'Tiny, but it encodes the positional contract: BETWEEN consumes its parameters low-then-high, so the builder fixes `[min, max]` order once, and no call site can flip them into a never-matching range unnoticed.',
         },
         {
@@ -231,6 +238,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Three replaceAll calls — and escape the backslash itself FIRST, or you will double-escape your own escapes.',
+          hint2: "term.replaceAll('\\\\', '\\\\\\\\').replaceAll('%', '\\\\%').replaceAll('_', '\\\\_')",
           why: 'Order is the trick: backslashes must be doubled before you start adding new ones, otherwise the backslash you just inserted before % gets doubled again. With this, "100%" searches for a literal percent instead of a prefix.',
         },
         {
@@ -240,8 +248,10 @@ Column and table names **cannot** be parameters (the database must know the quer
           cases: [
             { args: ['launch'], expect: { sql: "title LIKE '%' || ? || '%' ESCAPE '\\'", params: ['launch'] } },
             { args: ['100\\%'], expect: { sql: "title LIKE '%' || ? || '%' ESCAPE '\\'", params: ['100\\%'] } },
+            { args: ["100\\% b"], expect: {"sql":"title LIKE '%' || ? || '%' ESCAPE '\\'","params":["100\\% b"]}, label: 'another input' },
           ],
           sol: "export function buildSearch(term) {\n  return { sql: \"title LIKE '%' || ? || '%' ESCAPE '\\\\'\", params: [term] };\n}",
+          nudge: "The term is a parameter; the % wildcards are glued on in SQL with ||, so the term itself is never pasted into the text.",
           hint: "The SQL is a fixed string; only the term varies. In a JS string literal, the SQL text ESCAPE '\\' is written as \"ESCAPE '\\\\'\".",
           why: 'The finished safe-search clause: your %s concatenate inside SQL, the user term binds as a parameter, and ESCAPE makes the escapes from escapeLike meaningful. SQL structure fixed, data bound — the lesson in one line.',
         },
@@ -261,6 +271,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'allowed.includes(requested) decides; anything unrecognized gets the fallback.',
+          hint2: "const column = allowed.includes(requested) ? requested : fallback; return 'ORDER BY ' + column;",
           why: "Identifiers can't be parameterized, so the whitelist IS the defense: whatever hostile string arrives, the only characters that can ever reach the SQL are from your hard-coded `allowed` list or the fallback. Note the third case — 'title' was simply not allowed, same path as an attack.",
         },
         {
@@ -281,6 +292,7 @@ Column and table names **cannot** be parameters (the database must know the quer
               return { column, dir };
             }
           `,
+          nudge: "Both the column and the direction must be valid, or the whole spec falls back.",
           hint: 'Split on ":", validate both halves independently, and fall back whole — not half.',
           why: 'Both halves are identifier-position data, so both get whitelisted (the direction against exactly two spellings). Falling back *as a pair* avoids weird hybrids like a valid column with an invalid direction leaking through half-sanitized.',
         },
@@ -301,6 +313,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Clamp the page with Math.max(1, page) before computing the offset.',
+          hint2: "const p = Math.max(1, page); return { sql: 'LIMIT ? OFFSET ?', params: [pageSize, (p - 1) * pageSize] };",
           why: 'Page numbers come from URLs, and URLs lie: ?page=0, ?page=-3. Clamping before the offset math turns every nonsense page into page 1 instead of a negative OFFSET error. The values ride as params even though they are numbers — uniformity is the policy.',
         },
         {
@@ -310,6 +323,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           cases: [
             { args: ['tasks', { title: 'Ship', status: 'todo' }], expect: { sql: 'INSERT INTO tasks (title, status) VALUES (?, ?)', params: ['Ship', 'todo'] } },
             { args: ['users', { email: 'a@b.c' }], expect: { sql: 'INSERT INTO users (email) VALUES (?)', params: ['a@b.c'] } },
+            { args: ["tasks",{"title":"Ken","status":"todo"}], expect: {"sql":"INSERT INTO tasks (title, status) VALUES (?, ?)","params":["Ken","todo"]}, label: 'another input' },
           ],
           sol: code`
             export function buildInsert(table, row) {
@@ -321,6 +335,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Object.keys gives the column list AND drives the placeholders AND orders the params — one source of truth.',
+          hint2: "sql: 'INSERT INTO ' + table + ' (' + keys.join(', ') + ') VALUES (' + keys.map(() => '?').join(', ') + ')', params: keys.map((k) => row[k])",
           why: 'Column list, placeholder count and param order all derive from the same `keys` array, so they cannot drift apart. The table name is a code-supplied constant; if it ever came from users you would whitelist it like a sort column.',
         },
         {
@@ -352,6 +367,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           cases: [
             { args: ['tasks', { status: 'done' }, 7], expect: { sql: 'UPDATE tasks SET status = ? WHERE id = ?', params: ['done', 7] } },
             { args: ['tasks', { title: 'X', priority: 1 }, 2], expect: { sql: 'UPDATE tasks SET title = ?, priority = ? WHERE id = ?', params: ['X', 1, 2] } },
+            { args: ["tasks",{"status":"done"},13], expect: {"sql":"UPDATE tasks SET status = ? WHERE id = ?","params":["done",13]}, label: 'another input' },
           ],
           sol: code`
             export function buildUpdate(table, changes, id) {
@@ -363,6 +379,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'SET params first, then push the id — it must line up with the final ? in the WHERE.',
+          hint2: "sql: 'UPDATE ' + table + ' SET ' + keys.map((k) => k + ' = ?').join(', ') + ' WHERE id = ?', params: [...keys.map((k) => changes[k]), id]",
           why: 'Placeholders bind in textual order, so params must be [set values…, id] — exactly the order the ?s appear. Appending the id last is the whole function; getting it wrong would quietly update the wrong row, which is why this builder earns a unit test.',
         },
         {
@@ -384,6 +401,7 @@ Column and table names **cannot** be parameters (the database must know the quer
               };
             }
           `,
+          nudge: "An empty filter must never delete everything; it should delete nothing.",
           hint: 'Same WHERE assembly as before, but the empty case emits an impossible condition instead of no condition.',
           why: "An empty filter on SELECT means 'everything' — fine. On DELETE it means catastrophe, so this builder makes the degenerate case inert (`WHERE 1 = 0` deletes nothing) and forces callers who truly want a full wipe to write that statement explicitly, by hand, on purpose.",
         },
@@ -400,6 +418,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           ],
           sol: "export function isSafeIdentifier(name) {\n  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);\n}",
           hint: 'One regex with ^ and $ anchors does it.',
+          hint2: "return /^[A-Za-z_][A-Za-z0-9_]*$/.test(name);",
           why: 'A strict shape check is the backstop for identifier positions when a fixed whitelist is impractical (say, user-defined report columns). The anchors are load-bearing: without ^ and $, "name; DROP TABLE users" contains a valid identifier and would pass.',
         },
         {
@@ -413,6 +432,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           ],
           sol: 'export function quoteIdent(name) {\n  return \'"\' + String(name).replaceAll(\'"\', \'""\') + \'"\';\n}',
           hint: "Wrap in double quotes; an inner double quote is escaped by doubling it: \" → \"\".",
+          hint2: "return '\"' + String(name).replaceAll('\"', '\"\"') + '\"';",
           why: 'Standard SQL quotes identifiers with double quotes and escapes an embedded quote by doubling it — the mirror image of the single-quote rule for strings. Quoting also lets reserved words like `order` serve as column names. Belt-and-suspenders: validate with isSafeIdentifier *and* quote.',
         },
         {
@@ -434,6 +454,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Iterate the ALLOWED list, not the object — copy only what is both allowed and present.',
+          hint2: "const out = {}; for (const key of allowed) if (key in obj) out[key] = obj[key]; return out;",
           why: 'This is the filter whitelist for buildWhere: req.query goes in, only known columns come out, and the hostile `admin` key never reaches the SQL text. Iterating the allowed list (not the input) means unknown keys are not even inspected.',
         },
         {
@@ -447,6 +468,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           ],
           sol: "export function countPlaceholders(sql) {\n  return sql.split('?').length - 1;\n}",
           hint: "Splitting on a character yields one more piece than there are occurrences.",
+          hint2: "return sql.split('?').length - 1;",
           why: 'A one-liner that enables a priceless sanity check: `countPlaceholders(sql) === params.length` asserted before every execution catches builder bugs at the door instead of as a cryptic bind error in production. (A full SQL tokenizer would also skip ?s inside literals — overkill here.)',
         },
         {
@@ -460,6 +482,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           ],
           sol: "export function joinClauses(parts) {\n  return parts.filter((p) => p !== '').join(' ');\n}",
           hint: 'filter out empty strings, then join with a space.',
+          hint2: "return parts.filter((p) => p !== '').join(' ');",
           why: 'Builders that return "" for absent clauses (buildWhere with no filters) need an assembler that tolerates the gaps — filter-then-join produces clean SQL with no double spaces or dangling keywords either way.',
         },
         {
@@ -480,6 +503,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Join the non-empty sqls; flatMap the params arrays.',
+          hint2: "return { sql: pieces.map((p) => p.sql).filter(Boolean).join(' '), params: pieces.flatMap((p) => p.params) };",
           why: 'Because each piece carries its own params, concatenating pieces in SQL order automatically concatenates params in bind order — the arity and ordering guarantees survive composition. This is the combinator that turns small builders into whole queries.',
         },
         {
@@ -502,6 +526,7 @@ Column and table names **cannot** be parameters (the database must know the quer
               };
             }
           `,
+          nudge: "Even zero rows has one page; next and previous depend on where page sits between 1 and pageCount.",
           hint: 'Math.ceil for the page count, clamped to a minimum of 1; compare page against 1 and pageCount.',
           why: 'The companion math to LIMIT/OFFSET: the API returns these three fields next to the rows so the UI can render pagination without guessing. The Math.max(1, …) keeps an empty table at "page 1 of 1" rather than a nonsensical page 0.',
         },
@@ -525,6 +550,7 @@ Column and table names **cannot** be parameters (the database must know the quer
               };
             }
           `,
+          nudge: "The count query has the same WHERE as the list query, so build it the same way.",
           hint: 'Same WHERE assembly as buildWhere, glued to a COUNT(*) SELECT.',
           why: 'Every paginated endpoint runs this twin query: identical filters, COUNT instead of columns, feeding pageMeta. Sharing the WHERE-building logic between the row query and the count query guarantees the two can never disagree about what "matching" means.',
         },
@@ -547,6 +573,7 @@ Column and table names **cannot** be parameters (the database must know the quer
             }
           `,
           hint: 'Check !== null and !== undefined explicitly — a truthiness check would wrongly drop 0 and false.',
+          hint2: "for (const key of Object.keys(obj)) if (obj[key] !== null && obj[key] !== undefined) out[key] = obj[key];",
           why: 'Query-string parsing produces objects full of undefineds for absent filters; feeding those to buildWhere would generate `priority = ?` bound to NULL, which matches nothing (remember: NULL needs IS NULL). Stripping only null/undefined — not all falsy values — keeps priority=0 a real, working filter.',
         },
       ],
@@ -560,7 +587,7 @@ Column and table names **cannot** be parameters (the database must know the quer
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

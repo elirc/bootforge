@@ -64,6 +64,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
             { args: [123], expect: '123' },
           ],
           sol: "export function pad2(n) {\n  return String(n).padStart(2, '0');\n}",
+          nudge: "Turn the number into text first; padding is a string operation.",
           hint: "String(n) first — padStart is a string method.",
           why: "The workhorse of all clock-style formatting: convert, then pad to a minimum width of 2 with '0'. The 123 case pins the 'minimum, not maximum' semantics — padStart never truncates, which is exactly what you want for years or large hour counts.",
         },
@@ -82,6 +83,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
               return d.getUTCFullYear() + '-' + pad(d.getUTCMonth() + 1) + '-' + pad(d.getUTCDate());
             }
           `,
+          nudge: "An offset input such as '...T23:00-05:00' is already the next day in UTC, so do not slice the input text.",
           hint: 'Slicing the input string fails the offset case — go through a Date and the UTC getters.',
           why: "The tempting shortcut iso.slice(0, 10) copies the input's LOCAL calendar date, which is wrong the moment an offset appears: 22:00 at -05:00 is already 03:00Z the NEXT day. Parsing to an instant and reading UTC fields gives the date the rest of your UTC-based system will agree with.",
         },
@@ -118,6 +120,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
               return pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ':' + pad(d.getUTCSeconds());
             }
           `,
+          nudge: "Read the three UTC time fields and pad each to two digits.",
           hint: 'getUTCHours / getUTCMinutes / getUTCSeconds, each through pad.',
           why: "The time-of-day half of the formatting toolkit: three UTC getters, three pads, two colons. Midnight renders as 00:00:30-style strings rather than disappearing — zero is a value like any other once padding is unconditional.",
         },
@@ -137,6 +140,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
               return MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
             }
           `,
+          nudge: "Month names come from a lookup array; the day is not padded.",
           hint: 'A 12-element names array indexed by getUTCMonth() — 0-based is an advantage here.',
           why: "The 0-based month finally pays off: it indexes the names array directly, no + 1. A fixed English array makes the output identical on every machine, which is the manual alternative to Intl.DateTimeFormat — were you to use Intl instead, you would pin both 'en-US' and timeZone: 'UTC'.",
         },
@@ -157,6 +161,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
               return DAYS[d.getUTCDay()] + ', ' + MONTHS[d.getUTCMonth()] + ' ' + d.getUTCDate() + ', ' + d.getUTCFullYear();
             }
           `,
+          nudge: "This is formatLongDate with a weekday name in front, from a second lookup array.",
           hint: 'Two lookup arrays: DAYS indexed by getUTCDay() (0 = Sunday), MONTHS by getUTCMonth().',
           why: "Two parallel arrays, two getters, one assembly line. getUTCDay (day-of-week, 0 = Sunday) and getUTCDate (day-of-month) differ by one letter and burn everyone once — the test cases would catch the swap immediately, which is what good cases are for.",
         },
@@ -186,6 +191,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
               return n + 'th';
             }
           `,
+          nudge: "Most numbers follow the last digit, except 11, 12 and 13 (and 111, 112...), which always take 'th'.",
           hint: 'Check n % 100 for the 11-13 exception BEFORE looking at n % 10.',
           why: "English ordinals follow the last digit (1→st, 2→nd, 3→rd) EXCEPT the teens: 11th, 12th, 13th — and that exception recurs every hundred (111th, 112th). Testing n % 100 against 11-13 before the last-digit rules encodes the exception at the right precedence; checking n % 10 first ships '21st'-style code that also says '11st'.",
         },
@@ -220,7 +226,7 @@ For names rather than numbers, index a fixed English array: \`MONTHS[d.getUTCMon
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // UTC getters + String(n).padStart(2, '0') — no local-time methods\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -404,6 +410,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return sign + out;
             }
           `,
+          nudge: "Group digits in threes from the right, and keep the minus sign out of the grouping.",
           hint: 'Split off the sign first, then walk the digits placing a comma whenever the remaining count is a positive multiple of 3.',
           why: "Commas count from the RIGHT, so the walk tracks how many digits remain: a comma lands after a digit when the remainder is a positive multiple of three, which naturally makes the leftmost group the short one. Handling the sign separately keeps '-1,234' from becoming '-,1,234'. Intl.NumberFormat('en-US').format does the same thing — pinned locale required — but now you know the algorithm inside it.",
         },
@@ -416,6 +423,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
             { args: [1.239], expect: '1.24' },
           ],
           sol: "export function formatFixed(n) {\n  return n.toFixed(2);\n}",
+          nudge: "One Number method rounds and pads to a fixed number of decimals.",
           hint: 'toFixed(2) both rounds and pads — and returns a string.',
           why: "toFixed does two jobs at once: rounds to the requested precision (1.239 → '1.24') and pads with zeros (3.5 → '3.50'). The return type is a STRING — the padding would be unrepresentable in a number. Treat it as a display-edge tool only; doing further math on its output means parsing it back and reintroducing float error.",
         },
@@ -443,6 +451,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return sign + '$' + grouped + '.' + rem;
             }
           `,
+          nudge: "Never divide into a float: split the integer cents into whole dollars and leftover cents.",
           hint: 'floor(abs / 100) for dollars, abs % 100 padded to 2 for cents, thousands-group the dollars, reattach the sign in front of the $.',
           why: "Integer divmod splits cents into dollars and remainder with zero floating-point involvement — 99 cents is $0.99 by arithmetic, not by rounding luck. Padding the cents field matters ($1,000.00, never $1,000.0), and placing the sign before the $ (-$5.00) is the US convention. Everything stays exact because no value was ever a float.",
         },
@@ -464,6 +473,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return dollars * 100 + Number(m[2]);
             }
           `,
+          nudge: "Check the whole shape first ($, comma groups, two decimals); only then strip characters and compute cents.",
           hint: "The grouping pattern is \\d{1,3} followed by zero or more (?:,\\d{3}) groups; strip the commas only AFTER the shape check passes.",
           why: "The regex encodes the full format contract: leading $, a 1-3 digit head, then comma-separated groups of exactly three, then exactly two decimals. '$1234.56' fails because four ungrouped digits cannot match the head — strictness catches malformed data instead of guessing. Once the shape is verified, stripping commas and converting to integer cents is safe, and the result feeds straight back into exact integer math.",
         },
@@ -491,6 +501,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return { year, month, day };
             }
           `,
+          nudge: "Validate in layers: the text shape, then the month range, then whether that day exists in that month.",
           hint: 'Shape (regex) → range (month 1-12) → calendar (day against the real month length via the Date.UTC day-0 trick).',
           why: "The three validation layers each catch what the previous cannot: the regex rejects 'hello', the range check rejects month 13, and the day-0 month-length lookup rejects Feb 30 always and Feb 29 in non-leap years — the exact dates Date.parse would silently roll over. The 2024/2023 case pair is the leap-year rule made executable.",
         },
@@ -508,6 +519,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return ((part / whole) * 100).toFixed(1) + '%';
             }
           `,
+          nudge: "Turn the ratio into a percentage first, then fix the decimals and add the sign.",
           hint: "Scale the ratio by 100 BEFORE toFixed(1), then append '%'.",
           why: "Order matters: toFixed must see the already-scaled value, or 1/3 would render as '0.3%' instead of '33.3%'. One decimal of precision keeps 33.333... honest without noise, and even 100 gets the uniform treatment — '100.0%' keeps columns aligned in a report.",
         },
@@ -532,6 +544,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
               return hours * 60 + minutes;
             }
           `,
+          nudge: "Shape check first, then range check. A clock time has a maximum hour.",
           hint: "Shape first, then range — and unlike a duration, a wall-clock hour IS capped at 23.",
           why: "Compare this to the duration parser from the previous module's lesson: identical shape check, but now hours cap at 23 because '24:00' is not a time on the clock. Whether a field has a semantic ceiling depends on what the value MEANS, not what it looks like. Minutes-since-midnight output turns later time comparisons into plain integer math.",
         },
@@ -548,7 +561,7 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // validate shape, then range, then meaning — return null on any failure\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -568,6 +581,8 @@ Number formatting is the same assembly discipline in reverse. Group thousands by
         { args: ['13/01/2024'], expect: null },
         { args: ['00/10/2024'], expect: null },
         { args: ['3/5/2024'], expect: null },
+        { args: ['01/01/2024'], expect: '2024-01-01T00:00:00.000Z', label: 'boundary: January 1st is valid' },
+        { args: ['12/31/2023'], expect: '2023-12-31T00:00:00.000Z', label: 'boundary: December 31st is valid' },
       ],
       difficulty: 3,
       skills: ['formatting', 'timestamps'],

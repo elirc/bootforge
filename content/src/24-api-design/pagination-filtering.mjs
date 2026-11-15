@@ -49,8 +49,8 @@ Just as important as the data is the **meta contract**: clients render "page 2 o
       slug: 'quiz-total-pages',
       prompt: 'A collection has 45 items and `perPage` is 10. How many pages, and why?',
       options: [
-        '4 — integer division truncates',
-        '5 — `Math.ceil(45 / 10)`',
+        '4 — integer division truncates 4.5, and the 5 leftover items are dropped',
+        '5 — `Math.ceil(45 / 10)`: the 5 leftover items still need a page',
         '4.5 — pages can be fractional',
         '10 — one page per item batch of 4.5',
       ],
@@ -96,7 +96,7 @@ Just as important as the data is the **meta contract**: clients render "page 2 o
           return items.slice(start, start + perPage);
         }
       `,
-      hints: ['start = (page - 1) * perPage; slice is end-exclusive and forgiving past the end.'],
+      hints: ["Pages are 1-based. Work out the index where page n starts.", 'start = (page - 1) * perPage; slice is end-exclusive and forgiving past the end.'],
       explanation:
         '`slice` never throws for out-of-range indexes — it just returns what exists, which is exactly the contract you want: the short final page and the empty past-the-end page both fall out of the same two lines with no special cases.',
     }),
@@ -115,7 +115,7 @@ Just as important as the data is the **meta contract**: clients render "page 2 o
       skills: ['pagination'],
       starter: 'export function pageCount(total, perPage) {\n  // your code here\n}\n',
       solution: 'export function pageCount(total, perPage) {\n  return total === 0 ? 0 : Math.ceil(total / perPage);\n}',
-      hints: ['Math.ceil — a partial page is still a page.'],
+      hints: ["45 items at 10 per page fill 4 pages and part of a fifth. Which rounding counts that last page?", 'Math.ceil — a partial page is still a page.'],
       explanation:
         'The ceil is the whole function: 45 items at 10 per page is 5 pages because the trailing 5 items still need a home. An empty collection having 0 pages (not 1 empty page) is a contract decision — this course picks 0, and `hasNext`/`hasPrev` logic downstream is built on it.',
     }),
@@ -150,7 +150,7 @@ Just as important as the data is the **meta contract**: clients render "page 2 o
           };
         }
       `,
-      hints: ['Compute totalPages first; both has-flags derive from it and page.'],
+      hints: ["Most of the fields come straight from the arguments; work out totalPages first and derive the two flags from it.", 'Compute totalPages first; both has-flags derive from it and page.'],
       explanation:
         'This object IS the pagination contract: the client renders "page 2 of 5" from `page`/`totalPages` and wires its buttons to `hasPrev`/`hasNext` without re-deriving anything. Putting the derivation server-side once means every client agrees — the alternative is each client reimplementing the ceil rule, some of them wrongly.',
     }),
@@ -380,8 +380,8 @@ One requirement cursors inherit: the ordering must be a **total order** (e.g. a 
       slug: 'quiz-why-cursor',
       prompt: 'A feed is paged by offset while new items are inserted at the top. What does the client experience?',
       options: [
-        'Nothing unusual — offsets are position-independent',
-        'Duplicated items at page boundaries, and skipped items after deletes',
+        'Nothing unusual — offsets are position-independent, so new inserts never move the items that later pages will return',
+        'Duplicated items at page boundaries (and skipped items after deletes), because every insert shifts all positions',
         'An error — the server detects the shift',
         'Pages load slower but stay correct',
       ],
@@ -394,9 +394,9 @@ One requirement cursors inherit: the ordering must be a **total order** (e.g. a 
       slug: 'quiz-opaque',
       prompt: 'Cursors are documented as "opaque". What does that obligate the CLIENT to do?',
       options: [
-        'Decode it to read the position when needed, but never modify the value it sends back',
-        'Pass it back exactly as received; never parse or construct one',
-        'Base64-decode it and check its fields to verify integrity before sending it back',
+        'Decode it to read the current position for display, but never modify or construct one yourself',
+        'Treat it as a magic string: pass it back exactly as received, never parse or construct one',
+        'Base64-decode it to verify integrity before use',
         'Store it in a cookie',
       ],
       answer: 1,
@@ -408,9 +408,9 @@ One requirement cursors inherit: the ordering must be a **total order** (e.g. a 
       slug: 'quiz-total-order',
       prompt: 'Why does cursor pagination require sorting by something unique (like an id, or createdAt + id as a tiebreaker)?',
       options: [
-        'Unique keys compress better, which keeps the encoded cursor under the URL length limit of most servers',
-        "Without a total order, rows that tie with the cursor's sort value get skipped or duplicated",
-        'Databases refuse to sort non-unique columns',
+        'Unique keys compress better in the cursor',
+        "Without a total order, 'items after X' is ambiguous at ties — rows equal to X's sort value get skipped or duplicated",
+        'Databases refuse to sort by non-unique columns, so the cursor query fails with an error unless a unique key such as id is appended',
         'It is only a style convention',
       ],
       answer: 1,
@@ -560,7 +560,7 @@ One requirement cursors inherit: the ordering must be a **total order** (e.g. a 
           return basePath + '?limit=' + limit + '&cursor=' + cursor;
         }
       `,
-      hints: ['No cursor means no next page — propagate the null.'],
+      hints: ["A null cursor means there is no next page, so there is no link.", 'No cursor means no next page — propagate the null.'],
       explanation:
         'Because the cursor is base64url, it can be spliced into the query string with no extra escaping — that was the point of choosing the URL-safe alphabet. Serving the full link (instead of the bare cursor) keeps clients on the follow-the-link pattern: when `next` is `null`, they stop.',
     }),
@@ -735,9 +735,9 @@ Filtering has the same move: turn strings into structure first. A filter express
       prompt: 'What does `?sort=-price,name` instruct the server to do?',
       options: [
         'Sort by price descending; break ties by name ascending',
-        'Remove the price field from each item, then sort by name ascending',
-        'Sort by name ascending first, then by price descending within each name',
-        'Sort by the numeric value of price minus name, ascending',
+        'Exclude the price field, then sort the rest by name ascending',
+        'Sort by name first, then price',
+        'Sort by price minus name',
       ],
       answer: 0,
       skills: ['pagination'],
@@ -782,7 +782,7 @@ Filtering has the same move: turn strings into structure first. A filter express
             .map((s) => (s.startsWith('-') ? { field: s.slice(1), dir: 'desc' } : { field: s, dir: 'asc' }));
         }
       `,
-      hints: ['Split on comma, trim, drop empties — then map each entry through the minus-prefix rule.'],
+      hints: ["Clean up the comma list first, then decide each entry's direction from its first character.", 'Split on comma, trim, drop empties — then map each entry through the minus-prefix rule.'],
       explanation:
         'Parsing the string ONCE at the edge into `{ field, dir }` objects means every downstream consumer (the comparator, the SQL builder, the response meta) works with structure instead of re-splitting strings. The trim-and-filter steps absorb the whitespace and stray commas that real clients send.',
     }),
@@ -808,7 +808,7 @@ Filtering has the same move: turn strings into structure first. A filter express
           return 0;
         }
       `,
-      hints: ['Two ifs and a 0. Subtraction would give NaN for strings.'],
+      hints: ["The comparator must also work for strings, where subtraction does not.", 'Two ifs and a 0. Subtraction would give NaN for strings.'],
       explanation:
         "The relational operators compare numbers numerically and strings lexicographically, so one function covers both — which is exactly what a generic sort comparator needs. `a - b` is the tempting shortcut that returns `NaN` for strings, and `sort` treats `NaN` as 'equal', quietly producing garbage order.",
     }),

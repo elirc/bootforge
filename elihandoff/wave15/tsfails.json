@@ -1,0 +1,8 @@
+[
+ {
+  "id": "react-ts/typed-logic/typed-hooks-logic/make-list-logic",
+  "d": [
+   "L20: Type 'ListLogic<never>' is not assignable to type 'ListLogic<T>'.\n  Types of property 'add' are incompatible.\n    Type '(item: never) => ListLogic<never>' is not assignable to type '(item: T) => ListLogic<T>'.\n      Types of parameters 'item' and 'item' are incompatible.\n        Type 'T' is not assignable to type 'never'."
+  ]
+ }
+]

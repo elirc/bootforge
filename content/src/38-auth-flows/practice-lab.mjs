@@ -545,7 +545,7 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'Ana (MFA enabled, record `scrypt$1024$...`, current policy N = 2048) signs in. Follow the request through every layer.',
     steps: [
       { text: 'The handler normalizes `" Ana@X.com"` to `ana@x.com`, checks the throttle for `ana@x.com|<ip>` (no delay active), and verifies the password against her record using the record\'s N = 1024.',
-        question: 'Verification succeeds. What happens to the hash?', options: ['It is rehashed with N = 2048 and saved', 'Nothing; hashes never change', 'It is deleted until MFA passes'], answer: 0 },
+        question: 'Verification succeeds. What happens to the hash?', options: ['It is rehashed with N = 2048 and saved', 'Nothing; hashes never change', 'It is deleted from the session until MFA passes'], answer: 0 },
       { text: 'A successful verify plus `needsRehash` triggers a login-time upgrade. The throttle state for her key is cleared.',
         question: 'Ana has MFA enabled. Does she get a session cookie now?', options: ['No; the login state becomes mfa-pending', 'Yes; MFA is checked on the next request'], answer: 0 },
       { text: 'The state machine moves to `mfa-pending` with `attempts: 0`. No session is issued yet. She types a code; the server tries steps current ±1, skipping any step at or before `lastUsedStep`.',
@@ -562,7 +562,7 @@ This lesson's exercises *are* the worked examples. Each one traces a complete au
     prompt: 'An attacker knows Ana\'s email and is logged into her account with a stolen session. Ana notices and resets her password.',
     steps: [
       { text: 'Ana submits "forgot password". The server deletes her outstanding reset tokens, stores `sha256(token)` with a 30-minute expiry, and emails her the link. The response is the same 202 it gives for any email.',
-        question: 'The attacker also requests a reset for Ana a minute later. What happens to Ana\'s link?', options: ['It is superseded; only the newest link works', 'Both links work', 'The attacker\'s request fails'], answer: 0 },
+        question: 'The attacker also requests a reset for Ana a minute later. What happens to Ana\'s link?', options: ['It is superseded; only the newest link works', 'Both links work', 'The attacker\'s request fails, because it came second'], answer: 0 },
       { text: 'Only the newest token is valid, but that link went to **Ana\'s** inbox too. The attacker cannot read it. Ana uses the latest email and submits a strong new password.',
         question: 'What must happen besides storing the new password hash?', options: ['Mark the token used, delete her other tokens, and revoke all her sessions and remember-me tokens', 'Only mark the token used'], answer: 0 },
       { text: 'Revoking sessions is what evicts the attacker, who was already logged in. Without that step the reset changes the password but leaves the intruder inside.',

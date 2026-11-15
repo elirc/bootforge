@@ -8,6 +8,7 @@ import practiceLab from './38-auth-flows/practice-lab.mjs';
 export default {
   id: 'auth-flows',
   order: 38,
+  strict: true,
   track: 'backend',
   title: 'Authentication Flows',
   description:

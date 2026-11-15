@@ -21,7 +21,9 @@ export default defineConfig({
   server: {
     port: 5192,
     proxy: {
-      '/api': 'http://localhost:8020',
+      // 127.0.0.1, not localhost: the server binds IPv4 loopback and Windows resolves localhost to ::1 first.
+      // The proxy keeps the browser's Host header (localhost:5192), which the server's Host check accepts.
+      '/api': process.env.BOOTFORGE_API ?? 'http://127.0.0.1:8020',
     },
   },
 });

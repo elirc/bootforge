@@ -75,7 +75,7 @@ A broker keeps a list of \`{ pattern, handler }\` subscriptions. \`publish(topic
       prompt: 'What is the main design benefit of publishing `order.created` to a broker instead of calling `sendEmail()`, `updateStats()` and `notifyWarehouse()` directly from the order service?',
       options: [
         'The order service no longer needs to know which features react to new orders',
-        'Messages are delivered faster than function calls',
+        'Messages are delivered faster than function calls, so checkout finishes sooner',
         'The broker guarantees every handler succeeds',
         'It removes the need to validate order data',
       ],
@@ -251,6 +251,7 @@ A broker keeps a list of \`{ pattern, handler }\` subscriptions. \`publish(topic
       tests: [
         t('builds the table', "assert.equal(typeof mod.routingTable, 'function', 'export routingTable'); assert.deepStrictEqual(mod.routingTable(['a.*', 'a.#', 'b'], ['a', 'a.x', 'a.x.y', 'c']), { 'a.*': ['a.x'], 'a.#': ['a', 'a.x', 'a.x.y'], b: [] });"),
         t('empty inputs', "assert.deepStrictEqual(mod.routingTable([], ['a']), {}); assert.deepStrictEqual(mod.routingTable(['a'], []), { a: [] });"),
+        t("# matches zero or more words, * exactly one", "assert.deepStrictEqual(mod.routingTable(['a.#', 'a.*', '#', '*.b'], ['a', 'a.b', 'a.b.c', 'x.b']), { 'a.#': ['a', 'a.b', 'a.b.c'], 'a.*': ['a.b'], '#': ['a', 'a.b', 'a.b.c', 'x.b'], '*.b': ['a.b', 'x.b'] });"),
       ],
       hints: ['Object.fromEntries over patterns.map(...)', 'Each value is topics.filter(...) with your matcher.'],
       skills: ['data-transformation', 'message-protocols'],
@@ -474,7 +475,7 @@ Line by line: \`JSON.parse\` throws on malformed input, so it **must** be wrappe
       prompt: 'A WebSocket server does `const msg = JSON.parse(data)` with no try/catch. What can a single client do by sending the text `{oops`?',
       options: [
         'Throw an uncaught exception in the message handler, which may crash the process or drop the connection for everyone',
-        'Nothing: JSON.parse returns undefined for bad input',
+        'Nothing: JSON.parse returns undefined for bad input, so the handler simply skips that one message and carries on',
         'Only their own message is ignored',
         'JSON.parse fixes the input automatically',
       ],
@@ -524,8 +525,9 @@ Line by line: \`JSON.parse\` throws on malformed input, so it **must** be wrappe
       tests: [
         t('builds a deterministic envelope', "assert.equal(typeof mod.makeEnvelope, 'function', 'export makeEnvelope'); let n = 0; const deps = { id: () => 'm-' + (++n), now: () => 1000 }; assert.deepStrictEqual(mod.makeEnvelope('chat.sent', { text: 'hi' }, deps), { type: 'chat.sent', v: 1, id: 'm-1', ts: 1000, payload: { text: 'hi' } }); assert.equal(mod.makeEnvelope('x', null, deps).id, 'm-2');"),
         t('rejects bad types', "const deps = { id: () => 'a', now: () => 0 }; assert.throws(() => mod.makeEnvelope('', {}, deps), { name: 'TypeError', message: 'type must be a non-empty string' }); assert.throws(() => mod.makeEnvelope(5, {}, deps), TypeError);"),
+        t("id and now run once per envelope, and not for a rejected one", "let ids = 0; let clock = 0; const deps = { id: () => 'id-' + ++ids, now: () => (clock += 5) }; const payload = { n: 1 }; const a = mod.makeEnvelope('t', payload, deps); const b = mod.makeEnvelope('t', null, deps); assert.deepStrictEqual(a, { type: 't', v: 1, id: 'id-1', ts: 5, payload }); assert.strictEqual(a.payload, payload); assert.deepStrictEqual(b, { type: 't', v: 1, id: 'id-2', ts: 10, payload: null }); assert.throws(() => mod.makeEnvelope('', {}, deps), TypeError); assert.equal(ids, 2, 'do not call id() for a rejected envelope');"),
       ],
-      hints: ['Validate type first, then call id() and now() once each.'],
+      hints: ['Validate type first, then call id() and now() once each.', "`if (typeof type !== 'string' || type === '') throw new TypeError('type must be a non-empty string');` comes before any call to `id()` or `now()`, so a rejected envelope uses no id."],
       explanation:
         'Injecting id and now keeps envelope creation pure from the test\'s point of view, so tests can assert the exact object. In production, id would be crypto.randomUUID and now would be Date.now, passed in at the edge of the program.',
     }),
@@ -714,6 +716,7 @@ Line by line: \`JSON.parse\` throws on malformed input, so it **must** be wrappe
       tests: [
         t('describes each variant', "assert.equal(typeof mod.describe, 'function', 'export describe'); assert.equal(mod.describe({ type: 'ack', id: 'm1' }), 'ack m1'); assert.equal(mod.describe({ type: 'error', id: 'm2', code: 429 }), 'error m2 (429)'); assert.equal(mod.describe({ type: 'event', topic: 'chat.lobby', data: 1 }), 'event on chat.lobby');"),
         t('unknown variant throws at runtime', "assert.throws(() => mod.describe({ type: 'pong' }), { message: 'unexpected message: {\"type\":\"pong\"}' });"),
+        t("falsy fields still render", "assert.equal(mod.describe({ type: 'error', id: 'e1', code: 0 }), 'error e1 (0)'); assert.equal(mod.describe({ type: 'event', topic: '', data: null }), 'event on '); assert.equal(mod.describe({ type: 'ack', id: '' }), 'ack ');"),
       ],
       hints: ['Each union member has a literal type field.', 'In the default branch msg has type never. Pass it to assertNever.'],
       skills: ['discriminated-unions'],

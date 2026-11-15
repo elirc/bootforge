@@ -1,6 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, parsonsEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketAuditKeyOrder, ticketReviewRevert } from './_tickets.mjs';
 
 const CHANGED_GIVEN = `// GIVEN (simplified copy of changedPaths from Forms, Validation & UX): sorted dotted leaf paths that differ.
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -69,8 +68,8 @@ Write the update and its audit rows in **one transaction**. If the update fails 
     options: [
       'Field-level entries `{ field, from, to, actor, at }` filtered by field = "tier"',
       'A full snapshot of the customer after every change, diffed pair by pair to find tier changes',
-      'The application\'s HTTP request logs, searched for PATCH requests',
-      'The current row\'s `updatedAt` and `updatedBy` columns',
+      'The application\'s HTTP request logs, searched for PATCH requests to that customer\'s URL',
+      'The current row\'s `updatedAt` column together with the `updatedBy` user stored next to it',
     ],
     answer: 0,
     hints: ['Which design stores the question\'s answer directly?'],
@@ -92,7 +91,6 @@ Write the update and its audit rows in **one transaction**. If the update fails 
   }),
   fnEx({
     slug: 'audit-entries',
-    tier: 'core',
     title: 'Build audit entries',
     prompt: 'Export `auditEntries(before, after, { actor, at, redact })`. The starter gives you `changedPaths(before, after)` (a simplified copy of the helper you write in *Forms, Validation & UX*: sorted dotted paths of changed leaves, recursing only where both sides are plain objects). For every path it returns, emit `{ field, from, to, actor, at }` where `from`/`to` are the values at that path (`null` when missing). When the path, or its first segment, is listed in `redact`, both `from` and `to` become `"[redacted]"`.',
     fn: 'auditEntries',
@@ -238,6 +236,32 @@ export function updateWithAudit(db, id, patch, actor, at) {
     explanation: 'All seven values bind through placeholders, so a customer name like `O\'Brien` (or something hostile) can never change the SQL. `run` executes a statement that returns no rows.',
     skills: ['injection-defense'],
   }),
+  outputEx({
+    slug: 'output-blind-vs-guarded',
+    title: 'Two editors, blind and guarded writes',
+    prompt: 'Ana and Ben both open note 1 at version 4 and both save a new title. This runs on real SQLite. Predict exactly what it prints.',
+    code: code`
+      process.removeAllListeners('warning');
+      const { DatabaseSync } = await import('node:sqlite');
+      const db = new DatabaseSync(':memory:');
+      db.exec("CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT, version INTEGER); INSERT INTO notes VALUES (1, 'Plan', 4)");
+      const load = () => ({ ...db.prepare('SELECT title, version FROM notes WHERE id = 1').get() });
+      const ana = load();
+      const ben = load();
+      db.prepare('UPDATE notes SET title = ? WHERE id = 1').run('Ana title');
+      db.prepare('UPDATE notes SET title = ? WHERE id = 1').run('Ben title');
+      console.log('blind:', load().title);
+      db.exec("UPDATE notes SET title = 'Plan', version = 4 WHERE id = 1");
+      const guarded = (title, v) => db.prepare('UPDATE notes SET title = ?, version = version + 1 WHERE id = 1 AND version = ?').run(title, v).changes;
+      console.log('ana changes', guarded('Ana title', ana.version));
+      console.log('ben changes', guarded('Ben title', ben.version));
+      console.log('guarded:', JSON.stringify(load()));
+    `,
+    difficulty: 2,
+    hints: ['A blind UPDATE by id always wins, so the last writer\'s value is all that remains.', 'Both editors loaded version 4; after the first guarded write the row is at version 5.'],
+    explanation: 'With blind writes Ben silently replaces Ana\'s title, and nothing tells either of them. With the version in the WHERE clause, Ana\'s write matches and bumps the row to 5, so Ben\'s write, still carrying 4, changes 0 rows. That 0 is the signal to answer 409, show Ben the current title and let him merge, which is also what keeps the audit log from recording a change he never saw.',
+    skills: ['lost-updates'],
+  }),
   flashcard({
     slug: 'card-same-transaction',
     front: 'Why must audit rows be written in the same transaction as the update they describe?',
@@ -258,7 +282,6 @@ export function updateWithAudit(db, id, patch, actor, at) {
     explanation: 'Snapshots are easy to write and hard to read; field entries are easy to read; domain events carry intent (covered in depth in *Distributed Data & Workflows*); a timestamp alone answers almost nothing.',
     skills: ['schema-design'],
   }),
-  ticketAuditKeyOrder,
 ]);
 
 // ---------- Lesson 8: history views and safe reverts ----------
@@ -310,7 +333,7 @@ Line by line: the first call is safe because the field still holds exactly what 
       'A new update setting tier to free, with its own audit entry naming who reverted',
       'Delete the original audit entry and set tier back to free, so the history shows it never happened',
       'Delete the original entry only and leave the value at pro, because history is just for display',
-      'Nothing new; mark the original entry as hidden in the timeline',
+      'Nothing new; mark the original entry as hidden so the timeline no longer shows the change',
     ],
     answer: 0,
     hints: ['History is append-only.'],
@@ -319,7 +342,6 @@ Line by line: the first call is safe because the field still holds exactly what 
   }),
   pureFnEx({
     slug: 'as-of',
-    tier: 'core',
     title: 'What did it look like then?',
     prompt: 'Export `asOf(current, entries, t)`. `entries` are flat-field history entries `{ field, from, to, at }` sorted oldest → newest. Return a NEW record without modifying `current` (the tests freeze it): start from a copy of `current` and undo every entry with `at > t`, newest first, by setting `field` to `from` (a `from` of `null` stores `null`). Entries at or before `t` stay applied.',
     fn: 'asOf',
@@ -361,7 +383,7 @@ Line by line: the first call is safe because the field still holds exactly what 
       { args: [{}, { field: 'phone', from: '555', to: null, at: 3 }], expect: { ok: true, patch: { phone: '555' } } },
       { args: [{ tags: ['a', 'b'] }, { field: 'tags', from: ['a'], to: ['a', 'b'], at: 3 }], expect: { ok: true, patch: { tags: ['a'] } } },
     ],
-    hints: ['Compare the current value with `entry.to`, not `entry.from`.', 'Read the current value first (`null` when the key is missing), then compare its JSON text with the JSON text of `entry.to`.', 'Shape: on a mismatch `return { ok: false, reason: \'changed-since\', current: now }`. Otherwise the patch uses a computed key: `{ [entry.field]: <value to restore> }`.'],
+    hints: ['Compare the current value with `entry.to`, not `entry.from`.', "Read the current value with `Object.hasOwn(current, entry.field) ? current[entry.field] : null`, then compare `JSON.stringify` of both sides so objects and arrays compare by content."],
     explanation: 'The precondition "the field still holds what this entry wrote" is what makes the revert safe. If it fails, returning the current value lets the UI show a clear conflict ("it is now enterprise; revert anyway?").',
     skills: ['consistency', 'data-integrity'],
     reviewOf: ref(M, 'as-of-and-revert', 'revert-event'),
@@ -383,7 +405,7 @@ Line by line: the first call is safe because the field still holds exactly what 
       { args: [{ field: 'notes', from: 'x', to: '', actor: 'Cy' }, { notes: 'Notes' }], expect: 'Cy changed Notes from “x” to empty' },
       { args: [{ field: 'seats', from: 0, to: 5, actor: 'Di' }, { seats: 'Seats' }], expect: 'Di changed Seats from “0” to “5”' },
     ],
-    hints: ['Write a small `show(value)` helper. Note that 0 is a real value, not empty.', 'The helper needs one conditional: `null`, `undefined` and `\'\'` give the word `empty`; anything else is `String(v)` between the two curly quotes. Look the label up with `Object.hasOwn` and fall back to the field name.', 'Shape of the result: `entry.actor + \' changed \' + label + \' from \' + show(entry.from) + \' to \' + show(entry.to)`.'],
+    hints: ['Write a small `show(value)` helper. Note that 0 is a real value, not empty.', "Test for empty with `v === null || v === undefined || v === ''` rather than `!v`, so `0` and `false` are shown in quotes. Use `labels[field]` only when `Object.hasOwn(labels, field)`."],
     explanation: 'A timeline is read by non-engineers, so `null` becomes "empty" and field names become labels. Treating `0` as a real value avoids the same falsy-value trap as the PATCH lesson.',
     skills: ['data-transformation'],
   }),
@@ -410,7 +432,7 @@ Line by line: the first call is safe because the field still holds exactly what 
         expect: [{ actor: 'ana', at: 1, fields: ['a'] }, { actor: 'ana', at: 2, fields: ['b'] }, { actor: 'ana', at: 1, fields: ['c'] }] },
       { args: [[]], expect: [] },
     ],
-    hints: ['Compare each entry with the last group you built.', 'Keep an output array. For each entry look at the last group with `out.at(-1)`: push the field onto it, or start a new group.', 'Shape: `if (last && last.actor === entry.actor && last.at === entry.at) last.fields.push(entry.field); else out.push({ ... })`.'],
+    hints: ['Compare each entry with the last group you built.', "Keep `out.at(-1)`: when its `actor` and `at` both match the entry, push the field into it; otherwise start a new group. Do not merge non-adjacent entries."],
     explanation: 'Users think in saves ("Ana updated phone and plan"), not in rows. Grouping consecutive entries with the same actor and timestamp reconstructs the save without needing a separate save id, though storing one is more robust.',
     skills: ['data-transformation'],
   }),
@@ -541,7 +563,6 @@ Risk: bulk imports and integrations updating thousands of contacts can flood his
     skills: ['data-transformation'],
     reviewOf: ref(M, 'as-of-and-revert', 'design-crm-history'),
   }),
-  ticketReviewRevert,
 ]);
 
 export default module_(M, 'Change History', [fieldAudit, asOfRevert]);

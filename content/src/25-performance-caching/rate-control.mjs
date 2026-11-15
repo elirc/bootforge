@@ -72,7 +72,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
       options: [
         'Tests can advance time instantly and exactly, so timing behaviour is deterministic and fast',
         'The global setTimeout does not exist in Node',
-        'Injected schedulers make timers more accurate in production',
+        'Injected schedulers make the timers more accurate in production, where real system clocks drift',
         'It stops the functions from ever using closures',
       ],
       answer: 0,
@@ -165,7 +165,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
             { name: 'works after cancel', code: SCHED + "const s = makeScheduler(); const log = []; const d = mod.debounceCancelable((x) => log.push(x), 100, s); d('a'); d.cancel(); d('b'); s.advance(100); assert.deepStrictEqual(log, ['b']);" },
             { name: 'cancel with nothing pending is harmless', code: SCHED + 'const s = makeScheduler(); const d = mod.debounceCancelable(() => {}, 10, s); d.cancel(); d.cancel(); assert.equal(s.pending(), 0);' },
           ],
-          hints: ['Attach `cancel` to the returned function and clear the stored timer.'],
+          hints: ["A trailing debounce keeps one pending timer. cancel only needs to clear that timer and forget it.", 'Attach `cancel` to the returned function and clear the stored timer.'],
           why: 'Cancel is what you call when a component unmounts or a form is submitted. A debounced autosave that fires after the user navigated away writes to a form that no longer exists. Checking that no timer is left pending catches the leak, not just the missing call.',
         },
         {
@@ -177,6 +177,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
           tests: [
             { name: 'flush runs immediately, once', code: SCHED + "assert.equal(typeof mod.debounceFlushable, 'function', 'export debounceFlushable'); const s = makeScheduler(); const log = []; const d = mod.debounceFlushable((x) => log.push(s.now() + ':' + x), 100, s); d('draft1'); s.advance(10); d('draft2'); s.advance(10); d.flush(); assert.deepStrictEqual(log, ['20:draft2']); s.advance(1000); assert.deepStrictEqual(log, ['20:draft2'], 'must not fire again after flush');" },
             { name: 'flush with nothing pending', code: SCHED + 'const s = makeScheduler(); let n = 0; const d = mod.debounceFlushable(() => n++, 100, s); d.flush(); d(1); s.advance(100); d.flush(); assert.equal(n, 1);' },
+            { name: 'after a flush, calls debounce normally again', code: SCHED + "const s = makeScheduler(); const log = []; const d = mod.debounceFlushable((x) => log.push(s.now() + ':' + x), 100, s); d('a'); d.flush(); d.flush(); assert.deepStrictEqual(log, ['0:a'], 'the second flush has nothing pending'); d('b'); s.advance(99); assert.deepStrictEqual(log, ['0:a']); s.advance(1); assert.deepStrictEqual(log, ['0:a', '100:b']);" },
           ],
           hints: ['Remember the latest args separately from the timer.', 'flush: if a timer exists, clear it and run with the saved args.'],
           why: 'Flush is the "save now" button for a debounced autosave: on blur or before unload you cannot wait for the quiet period. Running the pending call immediately and cancelling the timer guarantees the work happens exactly once, never zero times and never twice.',
@@ -190,8 +191,9 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
           tests: [
             { name: 'first call fires, burst is dropped', code: SCHED + "assert.equal(typeof mod.debounceLeading, 'function', 'export debounceLeading'); const s = makeScheduler(); const log = []; const d = mod.debounceLeading((x) => log.push(s.now() + ':' + x), 100, s); d('a'); s.advance(50); d('b'); s.advance(99); d('c'); s.advance(100); assert.deepStrictEqual(log, ['0:a']); d('d'); assert.deepStrictEqual(log, ['0:a', '249:d']);" },
             { name: 'quiet gap re-arms', code: SCHED + 'const s = makeScheduler(); let n = 0; const d = mod.debounceLeading(() => n++, 10, s); d(); s.advance(10); d(); assert.equal(n, 2);' },
+            { name: 'dropped calls keep extending the cooldown', code: SCHED + "const s = makeScheduler(); const log = []; const d = mod.debounceLeading((...a) => log.push(s.now() + ':' + a.join(',')), 50, s); d(1, 2); s.advance(40); d(3); s.advance(40); d(4); assert.deepStrictEqual(log, ['0:1,2'], 'each dropped call restarts the cooldown'); s.advance(50); d(5, 6); assert.deepStrictEqual(log, ['0:1,2', '130:5,6']);" },
           ],
-          hints: ['If no cooldown timer exists, call fn. Then always restart the cooldown timer.'],
+          hints: ["Fire when no cooldown is running. Every call, whether it fires or not, restarts the cooldown.", 'If no cooldown timer exists, call fn. Then always restart the cooldown timer.'],
           why: 'The leading edge gives instant feedback, for example a "Submit" button that reacts to the first click and ignores the double-click that follows. Restarting the cooldown on every call means a continuous burst stays suppressed until it truly stops, unlike a throttle.',
         },
         {
@@ -205,7 +207,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
             { name: 'exact interval boundary fires', code: SCHED + 'const s = makeScheduler(); let n = 0; const th = mod.throttle(() => n++, 50, s); th(); s.advance(49); th(); s.advance(1); th(); assert.equal(n, 2);' },
             { name: 'first call fires even at time 0', code: SCHED + 'const s = makeScheduler(); let n = 0; mod.throttle(() => n++, 1000, s)(); assert.equal(n, 1);' },
           ],
-          hints: ['Remember the time of the last call that fired. Start with null so that the first call always fires.'],
+          hints: ["Compare now with the time of the last call that fired, not the last call made.", 'Remember the time of the last call that fired. Start with null so that the first call always fires.'],
           why: 'A leading throttle needs no timers at all, just a timestamp comparison against the injected clock. Starting from null (rather than 0) matters: with `last = 0`, a call at t = 0 would be blocked by a fire that never happened.',
         },
         {
@@ -220,6 +222,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
           tests: [
             { name: 'leading, trailing and re-opened windows', code: SCHED + "assert.equal(typeof mod.throttleTrailing, 'function', 'export throttleTrailing'); const s = makeScheduler(); const log = []; const th = mod.throttleTrailing((x) => log.push(s.now() + ':' + x), 100, s); th(1); s.advance(30); th(2); s.advance(30); th(3); s.advance(90); th(4); s.advance(200); th(5); assert.deepStrictEqual(log, ['0:1', '100:3', '200:4', '350:5']);" },
             { name: 'single call has no trailing duplicate', code: SCHED + 'const s = makeScheduler(); let n = 0; const th = mod.throttleTrailing(() => n++, 100, s); th(); s.advance(500); assert.equal(n, 1); assert.equal(s.pending(), 0);' },
+            { name: 'the trailing call uses only the latest arguments', code: SCHED + "const s = makeScheduler(); const log = []; const f = mod.throttleTrailing((x) => log.push(s.now() + ':' + x), 100, s); f('a'); f('b'); f('c'); s.advance(100); assert.deepStrictEqual(log, ['0:a', '100:c']); s.advance(100); assert.deepStrictEqual(log, ['0:a', '100:c'], 'an empty window just closes'); f('d'); assert.deepStrictEqual(log, ['0:a', '100:c', '200:d']);" },
           ],
           hints: ['Track an open-window timer and the pending args.', 'When the window timer fires with pending args, call fn and open another window.'],
           why: 'The trailing call guarantees the final state is delivered (the last scroll position, the final slider value) while still capping the rate. Opening a new window after the trailing call keeps the guarantee that calls are at least intervalMs apart. A single isolated call fires exactly once, with no ghost repeat.',
@@ -250,6 +253,7 @@ Line by line: each call clears the pending timer and schedules a new one \`wait\
           tests: [
             { name: 'debounces keystrokes', code: SCHED + "assert.equal(typeof mod.createTypeahead, 'function', 'export createTypeahead'); const s = makeScheduler(); const q = []; const ta = mod.createTypeahead((x) => q.push(s.now() + ':' + x), 150, s); ta.input('c'); s.advance(40); ta.input('ca'); s.advance(40); ta.input('cat'); s.advance(150); assert.deepStrictEqual(q, ['230:cat']);" },
             { name: 'skips blank and repeated queries', code: SCHED + "const s = makeScheduler(); const q = []; const ta = mod.createTypeahead((x) => q.push(x), 100, s); ta.input('dog'); s.advance(100); ta.input('dog '); s.advance(100); ta.input('   '); s.advance(100); ta.input('dogs'); s.advance(100); ta.input('dog'); s.advance(100); assert.deepStrictEqual(q, ['dog', 'dogs', 'dog']);" },
+            { name: 'compares trimmed queries and uses the last text of a burst', code: SCHED + "const s = makeScheduler(); const sent = []; const t = mod.createTypeahead((q) => sent.push(s.now() + ':' + q), 200, s); t.input('ca'); s.advance(150); t.input('  cat '); s.advance(199); assert.deepStrictEqual(sent, []); s.advance(1); assert.deepStrictEqual(sent, ['350:cat']); t.input('cat  '); s.advance(200); assert.deepStrictEqual(sent, ['350:cat'], 'the same trimmed query is not sent again'); t.input('dog'); s.advance(200); assert.deepStrictEqual(sent, ['350:cat', '750:dog']);" },
           ],
           hints: ['A plain trailing debounce, with the filtering inside the timer callback.', 'Compare against the last query actually sent, not the last text typed.'],
           why: 'Debouncing removes the per-keystroke requests, and the filter removes the requests that would return what is already on screen. "dog" followed by "dog " (just a trailing space) costs nothing. Comparing against the last query sent, not the last input, is what lets "dog" run again after "dogs".',
@@ -376,7 +380,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
         'The queue grows by about 200 jobs per second: latency rises without limit until memory runs out',
         'The queue stabilizes once it holds 200 jobs',
         'Workers automatically speed up to 1,000/s',
-        'Nothing, because unbounded queues are self-limiting',
+        'Nothing, because an unbounded queue is self-limiting: producers slow down once it holds enough jobs',
       ],
       answer: 0,
       hints: ['Compare the arrival rate with the completion rate.'],
@@ -388,7 +392,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
       prompt: 'Which pairing of overflow policies makes most sense?',
       options: [
         'Payment requests → reject new items when full. Live GPS telemetry → drop the oldest.',
-        'Payment requests → drop the oldest. Live GPS telemetry → reject new items.',
+        'Payment requests → drop the oldest. Live GPS telemetry → reject new items when full.',
         'Both → drop the oldest',
         'Both → grow without bound',
       ],
@@ -449,8 +453,9 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'rejects when full', code: "assert.equal(typeof mod.createBoundedQueue, 'function', 'export createBoundedQueue'); const q = mod.createBoundedQueue(2); assert.deepStrictEqual([q.offer('a'), q.offer('b'), q.offer('c')], [true, true, false]); assert.equal(q.size(), 2);" },
             { name: 'FIFO and space frees up', code: "const q = mod.createBoundedQueue(2); q.offer(1); q.offer(2); assert.equal(q.poll(), 1); assert.equal(q.offer(3), true); assert.equal(q.poll(), 2); assert.equal(q.poll(), 3); assert.equal(q.poll(), undefined);" },
+            { name: 'capacity 0 and 1, and polling an empty queue', code: "const q = mod.createBoundedQueue(0); assert.equal(q.offer('x'), false); assert.equal(q.size(), 0); assert.equal(q.poll(), undefined); const r = mod.createBoundedQueue(1); assert.equal(r.offer(0), true); assert.equal(r.offer(1), false); assert.equal(r.poll(), 0); assert.equal(r.poll(), undefined); assert.equal(r.size(), 0);" },
           ],
-          hints: ['Compare the length with capacity before pushing.'],
+          hints: ["A full queue rejects the new item and keeps what it has; poll takes from the front.", 'Compare the length with capacity before pushing.'],
           why: 'The boolean returned by offer is the whole point: it pushes the overload signal back to the producer at the moment it happens, instead of hiding it as unbounded memory growth. HTTP servers express the same signal as 503 Service Unavailable or 429 Too Many Requests.',
           skills: ['complexity'],
         },
@@ -463,8 +468,9 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'drops the oldest', code: "assert.equal(typeof mod.createDroppingQueue, 'function', 'export createDroppingQueue'); const q = mod.createDroppingQueue(2); assert.equal(q.offer('p1'), undefined); assert.equal(q.offer('p2'), undefined); assert.equal(q.offer('p3'), 'p1'); assert.equal(q.size(), 2); assert.equal(q.poll(), 'p2'); assert.equal(q.dropped(), 1);" },
             { name: 'keeps the freshest window', code: 'const q = mod.createDroppingQueue(3); for (let i = 1; i <= 10; i++) q.offer(i); assert.deepStrictEqual([q.poll(), q.poll(), q.poll(), q.poll()], [8, 9, 10, undefined]); assert.equal(q.dropped(), 7);' },
+            { name: 'capacity 1 returns each evicted item', code: "const q = mod.createDroppingQueue(1); assert.equal(q.offer('a'), undefined); assert.equal(q.offer('b'), 'a'); assert.equal(q.offer('c'), 'b'); assert.equal(q.dropped(), 2); assert.equal(q.size(), 1); assert.equal(q.poll(), 'c'); assert.equal(q.offer('d'), undefined, 'not full after a poll'); assert.equal(q.dropped(), 2);" },
           ],
-          hints: ['Check fullness before pushing. If full, shift first.'],
+          hints: ["The opposite policy to a bounded queue: a full queue drops its oldest item to make room for the new one.", 'Check fullness before pushing. If full, shift first.'],
           why: 'For telemetry, stale readings are worth less than fresh ones, so overflow sacrifices the oldest. Counting drops matters operationally: a dropped() that keeps climbing tells you the consumer is undersized, even though nothing ever errors.',
           skills: ['complexity'],
         },
@@ -477,6 +483,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'one flush per window', code: SCHED + "assert.equal(typeof mod.createCoalescer, 'function', 'export createCoalescer'); const s = makeScheduler(); const out = []; const c = mod.createCoalescer((items) => out.push(s.now() + ':' + items.join(',')), 100, s); c.add('a'); s.advance(40); c.add('b'); s.advance(59); c.add('c'); s.advance(1); c.add('d'); s.advance(100); assert.deepStrictEqual(out, ['100:a,b,c', '200:d']);" },
             { name: 'later adds do not extend the window', code: SCHED + 'const s = makeScheduler(); const out = []; const c = mod.createCoalescer((items) => out.push(s.now()), 50, s); for (let i = 0; i < 10; i++) { c.add(i); s.advance(10); } assert.deepStrictEqual(out, [50, 100]);' },
+            { name: 'an add made during flush opens a new window', code: SCHED + "const s = makeScheduler(); const batches = []; let c; c = mod.createCoalescer((items) => { batches.push(s.now() + ':' + items.join(',')); if (items[0] === 'a') c.add('late'); }, 50, s); c.add('a'); c.add('b'); s.advance(50); assert.deepStrictEqual(batches, ['50:a,b']); s.advance(50); assert.deepStrictEqual(batches, ['50:a,b', '100:late']);" },
           ],
           hints: ['A null batch means no window is open.', 'Detach the batch before calling flush, so adds made during flush go into a new window.'],
           why: 'The window is anchored at the first item, not the latest one. That bounds the extra latency any item suffers to windowMs, unlike a debounce, which could delay forever. Ten adds become two requests. Detaching the batch before flushing keeps re-entrant adds from mutating the array being sent.',
@@ -494,6 +501,7 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'flushes at maxBatch', code: SCHED + "assert.equal(typeof mod.createBatcher, 'function', 'export createBatcher'); const s = makeScheduler(); const out = []; const b = mod.createBatcher((items) => out.push(s.now() + ':' + items.join('')), { windowMs: 100, maxBatch: 3 }, s); b.add('a'); b.add('b'); b.add('c'); b.add('d'); assert.deepStrictEqual(out, ['0:abc']); s.advance(100); assert.deepStrictEqual(out, ['0:abc', '100:d']); assert.equal(s.pending(), 0);" },
             { name: 'full batch cancels its timer', code: SCHED + 'const s = makeScheduler(); const out = []; const b = mod.createBatcher((items) => out.push(items.length), { windowMs: 100, maxBatch: 2 }, s); b.add(1); s.advance(50); b.add(2); b.add(3); s.advance(60); assert.deepStrictEqual(out, [2], "the old timer must not flush the new batch early"); s.advance(40); assert.deepStrictEqual(out, [2, 1]);' },
+            { name: 'maxBatch 1 flushes each item and leaves no timer', code: SCHED + "const s = makeScheduler(); const out = []; const b = mod.createBatcher((items) => out.push(items), { windowMs: 100, maxBatch: 1 }, s); b.add('x'); b.add('y'); assert.deepStrictEqual(out, [['x'], ['y']]); assert.equal(s.pending(), 0, 'size-triggered flushes cancel their timers'); s.advance(500); assert.equal(out.length, 2);" },
           ],
           hints: ['Keep the timer id so a size-triggered flush can clear it.', 'Use one `send` helper for both triggers.'],
           why: 'Size and time bounds together give predictable batches. Under heavy load you flush full batches immediately, and under light load no item waits longer than the window. Cancelling the timer on a size flush is essential. Otherwise the stale timer fires partway through the next window and splits it unpredictably.',
@@ -539,8 +547,9 @@ Bounded **concurrency** is the same idea for async work: run at most N tasks at 
           tests: [
             { name: 'merges per id', code: "assert.equal(typeof mod.coalesceUpdates, 'function', 'export coalesceUpdates'); const out = mod.coalesceUpdates([{ id: 1, name: 'A' }, { id: 2, qty: 1 }, { id: 1, price: 5 }, { id: 2, qty: 3 }, { id: 1, name: 'A2' }]); assert.deepStrictEqual(out, [{ id: 1, name: 'A2', price: 5 }, { id: 2, qty: 3 }]);" },
             { name: 'does not mutate inputs', code: 'const a = { id: 1, x: 1 }; const b = { id: 1, y: 2 }; mod.coalesceUpdates([a, b]); assert.deepStrictEqual(a, { id: 1, x: 1 });' },
+            { name: 'first-seen id order survives a later update', code: "const out = mod.coalesceUpdates([{ id: 2, a: 1 }, { id: 1, b: 1 }, { id: 2, a: 3, c: 4 }]); assert.deepStrictEqual(out, [{ id: 2, a: 3, c: 4 }, { id: 1, b: 1 }]); assert.deepStrictEqual(mod.coalesceUpdates([]), []);" },
           ],
-          hints: ['A Map from id to the merged patch so far. Spread the old patch, then the new one.'],
+          hints: ["Merge updates per id, keeping the order in which each id first appeared.", 'A Map from id to the merged patch so far. Spread the old patch, then the new one.'],
           why: 'Coalescing by key turns a write-heavy queue into the minimum number of writes. Because Map keeps first-seen order and spreads create fresh objects, the result is deterministic and the queued patches stay untouched, which matters if a write fails and you need to retry the originals.',
           skills: ['data-transformation', 'immutability'],
         },

@@ -51,7 +51,7 @@ A slow check counts as a failure. A failing **critical** dependency (the main da
     prompt: 'A service\'s **liveness** probe pings the database. The database has a 2-minute failover. What happens to the service?',
     options: [
       'Every instance fails liveness and is restarted, possibly repeatedly, making recovery slower',
-      'Instances are removed from the load balancer and added back when the database returns',
+      'Instances are removed from the load balancer and added back automatically when the database returns',
       'Nothing; liveness probes ignore dependency errors',
       'Only one instance restarts at a time, so the impact is small',
     ],
@@ -96,7 +96,7 @@ A slow check counts as a failure. A failing **critical** dependency (the main da
       { text: 'The service depends on Postgres (orders are stored there), Redis (a cache of product data that can be rebuilt), and a recommendations API (shown under the cart). Each check has a 300 ms timeout.',
         question: 'Which dependencies should be critical for readiness?', options: ['Only Postgres', 'Postgres and Redis', 'All three'], answer: 0 },
       { text: 'Without Postgres no order can be placed, so it is critical. Without Redis, reads are slower but correct. Without recommendations, one widget is empty. Those two are non-critical.',
-        question: 'Redis answers in 800 ms. What does the endpoint return?', options: ['200 with status degraded', '503 with status fail', '200 with status pass'], answer: 0 },
+        question: 'Redis answers in 800 ms. What does the endpoint return?', options: ['200 with status degraded', '503 with status fail and no body', '200 with status pass'], answer: 0 },
       { text: 'A check slower than its timeout counts as failing, with reason `timeout`. Redis is non-critical, so the response is 200 `degraded`, and the instance keeps receiving traffic. Monitoring can still alert on `degraded`.',
         question: 'Postgres fails and Redis is fine. What happens to this instance?', options: ['503: the load balancer stops sending it traffic', 'It gets restarted', '200 degraded'], answer: 0 },
       { text: 'A critical failure returns 503, so the load balancer removes the instance from rotation. It is not restarted, because readiness is not liveness. When Postgres recovers, consecutive successful probes bring it back.' },
@@ -190,6 +190,7 @@ A slow check counts as a failure. A failing **critical** dependency (the main da
         assert.equal(h.record(false), 'unhealthy');
         const list = h.transitions(); list.push('junk');
         assert.deepStrictEqual(h.transitions(), ['healthy', 'unhealthy']);`),
+      t("starting unhealthy, and transitions() returns a copy", "const t = mod.createHealthTracker({ unhealthyAfter: 2, healthyAfter: 2, initial: 'unhealthy' }); assert.equal(t.state(), 'unhealthy'); assert.equal(t.record(true), 'unhealthy'); assert.equal(t.record(false), 'unhealthy'); assert.equal(t.record(true), 'unhealthy'); assert.equal(t.record(true), 'healthy'); const tr = t.transitions(); tr.push('x'); assert.deepStrictEqual(t.transitions(), ['healthy']);"),
     ],
     hints: ['One streak counter is enough: it counts results that disagree with the current state.', 'Reset the streak whenever a result agrees with the current state, and after a flip.'],
     explanation: 'Hysteresis (different thresholds in each direction, consecutive results only) is what keeps a borderline instance from flapping in and out of rotation every few seconds. Requiring more successes to recover than failures to eject is a common, deliberately cautious choice.',
@@ -423,6 +424,7 @@ A slow check counts as a failure. A failing **critical** dependency (the main da
         assert.deepStrictEqual(out.timeline, [['y'], ['y'], ['x', 'y']]);
         assert.deepStrictEqual(out.served, { x: 1, y: 6 });
         assert.equal(out.dropped, 0);`),
+      t("no healthy instance drops requests; an unprobed instance keeps its state", "const r = mod.simulateLoadBalancer({ instances: ['a', 'b'], unhealthyAfter: 1, healthyAfter: 1 }, [{ probes: { a: false, b: false }, requests: 2 }, { probes: { a: true }, requests: 3 }]); assert.deepStrictEqual(r, { served: { a: 3, b: 0 }, dropped: 2, timeline: [[], ['a']] });"),
     ],
     hints: ['Keep `{ healthy, streak }` per instance and apply all probes before routing any requests.', 'For round-robin, scan forward from the current position for the next healthy instance, then move the position just past it.'],
     explanation: 'This combines hysteresis with routing: an instance is only ejected after consecutive failures, traffic shifts to the survivors, and it returns gradually. The final ticks show why health checks are not a substitute for capacity: when every instance fails, requests are dropped no matter how smart the balancer is.',
@@ -463,7 +465,7 @@ A slow check counts as a failure. A failing **critical** dependency (the main da
         return windows;
       }
     `,
-    hints: ['Reuse the tracker logic; open a window on a flip to unhealthy and close it on a flip back.'],
+    hints: ['Reuse the tracker logic; open a window on a flip to unhealthy and close it on a flip back.', "Push `{ from: at, to: null }` when the instance flips to unhealthy and set `to` on the last window when it flips back. A window still open at the end keeps `to: null`."],
     explanation: 'Outage windows from the balancer\'s point of view are what users actually felt for that instance. Comparing them with the raw probe failures shows how much the thresholds delay both ejection and recovery.',
     skills: ['reliability', 'observability'],
   }),
@@ -546,7 +548,7 @@ The surge budget allows one extra instance, so one new instance starts. Once it 
       { text: '120 requests is below the 200 minimum. With so few, 2 errors could easily be noise. Ten minutes later the canary has 600 requests, 6 errors (1.0%), p95 250 ms.',
         question: 'Does the error rate breach the policy?', options: ['No: 1.0% is only 0.5 points above 0.5%', 'Yes: it doubled', 'Cannot tell without p99'], answer: 0 },
       { text: 'The rule is about absolute increase: 1.0% - 0.5% = 0.5 points, under the 1-point limit. Doubling sounds alarming, but on tiny rates relative changes swing wildly.',
-        question: 'What about latency?', options: ['Breach: 250 ms is above 240 ms (1.2 × 200)', 'Fine: 250 ms is under 300 ms', 'Latency is not part of the policy'], answer: 0 },
+        question: 'What about latency?', options: ['Breach: 250 ms is above 240 ms (1.2 × 200)', 'Fine: 250 ms is under 300 ms', 'Latency is not part of the rollback policy'], answer: 0 },
       { text: '1.2 × 200 ms = 240 ms, and 250 ms exceeds it. Verdict: **roll back** and investigate the latency regression. The canary did its job: only 5% of users saw slower responses, for a few minutes.' },
     ],
     hints: ['Check the sample size before anything else.'],
@@ -664,6 +666,7 @@ The surge budget allows one extra instance, so one new instance starts. Once it 
         bg.deploy('v4');
         assert.throws(() => bg.rollback(), 'deploying over the old color removes the rollback target');
         assert.equal(bg.status().idleVersion, 'v4');`),
+      t("guards, a failed smoke test, and a single rollback", "const bg = mod.createBlueGreen({ version: 'v1' }); assert.throws(() => bg.smokeTest(true)); assert.throws(() => bg.rollback()); bg.deploy('v2'); assert.throws(() => bg.switchTraffic()); bg.smokeTest(false); assert.equal(bg.status().stage, 'failed'); assert.throws(() => bg.switchTraffic()); bg.deploy('v3'); bg.smokeTest(true); bg.switchTraffic(); assert.deepStrictEqual(bg.status(), { live: 'green', liveVersion: 'v3', idle: 'blue', idleVersion: 'v1', stage: 'live' }); bg.rollback(); assert.deepStrictEqual(bg.status(), { live: 'blue', liveVersion: 'v1', idle: 'green', idleVersion: 'v3', stage: 'rolled-back' }); assert.throws(() => bg.rollback());"),
     ],
     hints: ['Derive the idle color from the live one instead of storing both.', 'Track whether a rollback target exists with a boolean that `switchTraffic` sets and `deploy` and `rollback` clear.'],
     explanation: 'The state machine encodes the safety rules: no switch without a passing smoke test, and rollback only while the previous version still sits on the idle color. Deploying the next version overwrites that color, which is why teams keep it untouched until they trust the new release.',
@@ -851,7 +854,7 @@ The surge budget allows one extra instance, so one new instance starts. Once it 
         return picks;
       }
     `,
-    hints: ['Update every score first, then pick the maximum with `>` so ties keep the earlier backend.'],
+    hints: ['Update every score first, then pick the maximum with `>` so ties keep the earlier backend.', "After picking, subtract the total of all weights from the winner's score only. With weights `{ a: 5, b: 1 }` the picks spread out (`a a a b a a`), instead of five `a` in a row."],
     explanation: 'This is the algorithm nginx uses for weighted upstreams. Over each cycle every backend gets exactly its share, and the picks are spread out, so a 10% canary sees a steady trickle instead of a burst of ten requests in a row.',
     skills: ['deployment', 'scalability'],
   }),

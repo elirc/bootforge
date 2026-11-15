@@ -41,7 +41,7 @@ When an assertion fails it throws an AssertionError carrying \`name\`, \`message
       options: [
         'It passes — the two objects have the same contents',
         'It throws an AssertionError — two separately created objects are compared by reference, not by contents',
-        'It throws a TypeError — objects cannot be passed to assert.equal',
+        'It throws a TypeError — objects cannot be passed to assert.equal; use assert.deepEqual or JSON.stringify for objects instead',
         'It passes only if both objects are frozen',
       ],
       answer: 1,
@@ -221,7 +221,7 @@ When an assertion fails it throws an AssertionError carrying \`name\`, \`message
         { args: [[{ name: 'adds', pass: true }]], expect: [] },
         { args: [[]], expect: [] },
       ],
-      hints: ['filter then map — or one reduce, but two small steps read better.'],
+      hints: ['filter then map — or one reduce, but two small steps read better.', "`results.filter((r) => !r.pass).map((r) => r.name)` keeps the original order and returns `[]` when everything passed."],
       explanation:
         'Scanning a wall of runner output for the failures is the first act of reading test results, and this function is exactly that scan. filter keeps the failing entries and map projects their names; preserving order matters because earlier failures often cause later ones.',
     }),
@@ -372,7 +372,7 @@ Teams also build small assertion helpers so intent reads in one line. A good hel
       options: [
         'Arrow functions run faster',
         'The second form calls parse immediately — the error is thrown before assert.throws can observe it',
-        'assert.throws only accepts arrow functions, never named ones',
+        'assert.throws only accepts arrow functions, never named ones, because it needs a lexical this binding',
         'There is no difference; both work',
       ],
       answer: 1,
@@ -466,7 +466,7 @@ Teams also build small assertion helpers so intent reads in one line. A good hel
         { name: 'returns false when nothing throws', code: 'assert.equal(mod.throwsAny(() => 42), false);' },
         { name: 'detects built-in failures', code: "assert.equal(mod.throwsAny(() => JSON.parse('{nope')), true);" },
       ],
-      hints: ['try/catch around fn(); the catch branch means it threw.'],
+      hints: ['try/catch around fn(); the catch branch means it threw.', "Return `false` after `fn()` inside the `try` and `true` from the `catch`. A function that throws a non-Error value such as a string still counts as throwing."],
       explanation:
         'This is the skeleton inside assert.throws: run the function under try/catch and report which branch executed. Returning false after a normal call (instead of forgetting that path) is the half that catches functions which SHOULD throw but do not — the bug assert.throws exists to find.',
     }),
@@ -497,7 +497,7 @@ Teams also build small assertion helpers so intent reads in one line. A good hel
           code: "const v = mod.captureError(() => { throw 'raw string'; }); assert.equal(v, 'raw string');",
         },
       ],
-      hints: ['Same try/catch shape as throwsAny, but return the caught value instead of true.'],
+      hints: ['Same try/catch shape as throwsAny, but return the caught value instead of true.', "`try { fn(); return null; } catch (error) { return error; }` returns exactly what was thrown, without wrapping it."],
       explanation:
         'Capturing the error as a value lets a test inspect its class, message, and extra properties with ordinary assertions instead of one opaque matcher. Note that JavaScript lets you throw ANY value — returning whatever was caught, not just Error instances, keeps the helper honest about that.',
     }),
@@ -603,7 +603,7 @@ Teams also build small assertion helpers so intent reads in one line. A good hel
         { args: [[{ name: 'a', pass: true }, { name: 'b', pass: true }]], expect: '2 passed, 0 failed' },
         { args: [[]], expect: '0 passed, 0 failed' },
       ],
-      hints: ['Count the passes; the failures are the rest.'],
+      hints: ['Count the passes; the failures are the rest.', "`const passed = results.filter((r) => r.pass).length;` then build `passed + ' passed, ' + (results.length - passed) + ' failed'`. An empty array gives `'0 passed, 0 failed'`."],
       explanation:
         'Deriving failed from the total minus passed guarantees the two numbers always add up, which one independent count per outcome would not. The empty-run case falls out naturally as "0 passed, 0 failed" — a summary line should never crash on the runs that found nothing to do.',
     }),

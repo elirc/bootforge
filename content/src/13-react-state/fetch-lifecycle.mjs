@@ -1,4 +1,13 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { fetchExtras } from './w16-key-ideas.mjs';
+
+// Extra hidden cases shared by the fetchReducer drills (wave 17 d2+ floor): the same reducer must handle them all.
+const FETCH_EXTRA = [
+  { args: [{ status: 'idle' }, { type: 'request' }], expect: { status: 'loading' }, label: 'request starts loading' },
+  { args: [{ status: 'loading' }, { type: 'failure', error: 'E' }], expect: { status: 'error', error: 'E' }, label: 'failure stores the error' },
+  { args: [{ status: 'error', error: 'x' }, { type: 'success', data: [2] }], expect: { status: 'success', data: [2] }, label: 'success replaces an error' },
+  { args: [{ status: 'success', data: [1] }, { type: 'reset' }], expect: { status: 'idle' }, label: 'reset drops data' },
+];
 
 export default lesson(
   'fetch-lifecycle',
@@ -60,27 +69,27 @@ async function load(q) {
         'Why is `{ status: "loading" } | { status: "success", data }` better than `{ isLoading: boolean, data: any, error: any }`?',
       options: [
         'It uses less memory',
-        'Impossible combinations, like loading AND error, cannot be expressed',
-        'It avoids re-renders, since React compares one status string instead of three separate fields',
-        'Booleans are slower to compare',
+        'Impossible combinations, like loading plus error, cannot be written',
+        'It avoids re-renders',
+        'Booleans are slower to compare than strings when React diffs the state',
       ],
       answer: 1,
       explanation:
-        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states (no loading AND error, no data AND error), so every consumer is a total switch over `status`. The shape does not change how often React re-renders.',
+        'With independent booleans the type allows 8 states but only ~4 are meaningful; sooner or later the UI hits `isLoading && error` and renders a spinner over an error banner. The discriminated union has exactly the 4 legal states, so every consumer is a total switch over `status`.',
     }),
     quiz({
       slug: 'quiz-race-fix',
       prompt:
         'Search results sometimes show matches for the PREVIOUS query when responses arrive out of order. What is the standard fix?',
       options: [
-        'Debounce the input by 300ms so a new request never starts before the previous response returns',
-        'Tag each request with an increasing id and ignore any response whose id is not the latest',
+        'Debounce the input so requests never overlap',
+        'Tag requests with an increasing id; ignore all but the latest',
         'Disable the input while a request is in flight',
-        'Sort the responses by timestamp before rendering',
+        'Sort the responses by timestamp before rendering them, newest response first',
       ],
       answer: 1,
       explanation:
-        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it, because a response can take longer than any debounce delay; disabling the input trades correctness for terrible UX.',
+        'Out-of-order arrival is a race; the cure is to drop stale responses, which the request-id (or an AbortController / effect-cleanup "ignore" flag) does precisely. Debouncing reduces overlap but cannot eliminate it; disabling the input trades correctness for terrible UX.',
     }),
     outputEx({
       slug: 'output-fetch-trace',
@@ -167,7 +176,7 @@ async function load(q) {
             This drill checks: ${p.note}.
           `,
           fn: 'fetchReducer',
-          cases: [{ args: [p.from, p.act], expect: p.to }],
+          cases: [{ args: [p.from, p.act], expect: p.to }, ...FETCH_EXTRA.filter((c) => c.args[1].type !== p.act.type).slice(0, 2)],
           difficulty: i < 2 ? 1 : 2,
           starter: code`
             export function fetchReducer(state, action) {
@@ -222,7 +231,7 @@ async function load(q) {
           }
         }
       `,
-      hints: ['Switch on state.status; each branch may safely use the fields that exist in that branch.'],
+      hints: ['Switch on state.status; each branch may safely use the fields that exist in that branch.', "success: state.data.length + ' results'; error: 'Error: ' + state.error; idle and loading return fixed strings."],
       explanation:
         'The payoff of the union: inside the success branch, `data` is guaranteed to exist; inside error, `error` is. There is no defensive `data?.length ?? 0` anywhere because the type of the state already told you which fields are real.',
     }),
@@ -346,7 +355,7 @@ async function load(q) {
           `,
         },
       ],
-      hints: ['One closure counter. begin bumps and returns it; isCurrent compares.'],
+      hints: ['One closure counter. begin bumps and returns it; isCurrent compares.', "let latest = 0; return { begin: () => ++latest, isCurrent: (id) => id === latest };"],
       explanation:
         'A monotonically increasing counter is the cheapest possible race guard: the check `id === latest` is true for exactly one in-flight request — the newest. In a component the same idea appears as an incrementing ref, or as the boolean `ignore` flag flipped by effect cleanup.',
     }),
@@ -492,6 +501,7 @@ async function load(q) {
           ],
           sol: 'export function nextRetryDelay(attempt) {\n  return Math.min(250 * 2 ** (attempt - 1), 4000);\n}',
           hint: 'Exponent is attempt - 1; cap with Math.min.',
+          hint2: "return Math.min(250 * 2 ** (attempt - 1), 4000);",
           why: 'Backoff doubles the wait per failure so a struggling server is not hammered, and the cap keeps the worst case tolerable. Pure arithmetic — which is why it belongs in a tested function rather than inline in an effect.',
           d: 2,
         },
@@ -506,7 +516,7 @@ async function load(q) {
           difficulty: p.d,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -567,13 +577,13 @@ async function load(q) {
         'With the strict union (loading has no data), typing in a live-search box makes results vanish and a spinner flash on every keystroke. Which state-model change fixes the UX?',
       options: [
         'Dispatch success twice',
-        'Let the loading state carry the previous data and show it dimmed during the request',
-        'Block typing while loading, so the input cannot change while a request is still in flight',
-        'Cache responses in localStorage',
+        'Keep the previous data in the loading state and show it dimmed',
+        'Block typing while loading',
+        'Cache every response in localStorage, so a repeated query never needs a spinner',
       ],
       answer: 1,
       explanation:
-        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards. Blocking typing does not change the state model; it only makes the search box unusable while a request runs.',
+        'The flash is the state model’s fault, not CSS’s: strict loading has nothing to show. Keeping previous data during loading (previous exercise) lets the UI show stale-but-useful results with a subtle indicator — the standard pattern in search, pagination, and dashboards.',
     }),
     codeEx({
       slug: 'with-timeout',
@@ -647,7 +657,7 @@ async function load(q) {
           return resource + '?' + keys.map((k) => k + '=' + params[k]).join('&');
         }
       `,
-      hints: ['Sort the keys BEFORE joining — key order in object literals must not matter.'],
+      hints: ['Sort the keys BEFORE joining — key order in object literals must not matter.', "resource + '?' + Object.keys(params).sort().map((k) => k + '=' + params[k]).join('&')"],
       explanation:
         'Two components asking for the same data should share one request, and that requires an identity for "the same data". Sorting the keys makes the identity canonical: `{a,b}` and `{b,a}` produce one key. This string is exactly what SWR/react-query use as the cache key.',
     }),
@@ -656,8 +666,8 @@ async function load(q) {
       prompt:
         'Inside `useEffect(() => { let ignore = false; fetchUser(id).then(u => { if (!ignore) setUser(u); }); return () => { ignore = true; }; }, [id])` — what does the `ignore` flag accomplish?',
       options: [
-        'It cancels the old id’s network request when the cleanup runs, the way `controller.abort()` does',
-        'It prevents a response from an OUTDATED id (or an unmounted component) from writing state',
+        'It cancels the network request, so the server never sends a reply at all',
+        'It stops a response for an outdated id from writing state',
         'It debounces rapid id changes',
         'It retries failed requests',
       ],
@@ -665,5 +675,6 @@ async function load(q) {
       explanation:
         'When `id` changes, React runs the cleanup — setting the OLD closure’s `ignore` to true — before the new effect starts. The old fetch still completes over the network, but its `.then` sees `ignore === true` and drops the write. It is the request-id guard expressed through effect cleanup; add AbortController to also cancel the transfer.',
     }),
+    ...fetchExtras,
   ]
 );

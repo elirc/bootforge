@@ -79,9 +79,9 @@ The function checks success first, then the short list of transient statuses, an
       { text: 'Provider A answers a 402 with `{"error":{"code":"card_declined","message":"Your card was declined."}}`.',
         question: 'What should `code` be?', options: ['`"card_declined"`', '`402`', '`"error"`'], answer: 0 },
       { text: 'A nests the details under `error`, so you read `error.code` and `error.message`. Provider B answers a 422 with `{"errors":[{"detail":"email is invalid"},{"detail":"name is required"}]}`.',
-        question: 'What is a sensible `message`?', options: ['`"email is invalid; name is required"`', '`"email is invalid"` only', '`"HTTP 422"`'], answer: 0 },
+        question: 'What is a sensible `message`?', options: ['`"email is invalid; name is required"`', '`"email is invalid"` only, with no code or status', '`"HTTP 422"`'], answer: 0 },
       { text: 'Joining every `detail` keeps all the problems visible. Provider C sits behind a gateway that sometimes returns a 502 with the body `<html>Bad Gateway</html>`.',
-        question: 'What happens if you call `JSON.parse` on it without a try/catch?', options: ['It throws a SyntaxError and hides the real 502', 'It returns `null`', 'It returns the string'], answer: 0 },
+        question: 'What happens if you call `JSON.parse` on it without a try/catch?', options: ['It throws a SyntaxError and hides the real 502', 'It returns `null`', 'It returns the raw response string to the caller'], answer: 0 },
       { text: 'Parse inside try/catch. When the body is not JSON, use a trimmed slice of the text as the message, and fall back to `"HTTP 502"` when there is no body at all. Every caller now sees the same shape, whichever provider and whatever failure.' },
     ],
     hints: ['The goal is one shape, whatever the provider sends.'],
@@ -214,6 +214,7 @@ The function checks success first, then the short list of transient statuses, an
         assert.deepStrictEqual([a.status, a.code, a.message, a.retryable], [402, 'card_declined', 'Declined', false]);
         const b = mod.ProviderError.fromResponse({ status: 502, headers: {}, body: '<html>' });
         assert.deepStrictEqual([b.status, b.code, b.message, b.retryable], [502, null, 'HTTP 502', true]);`),
+      { name: "retryable boundaries and bodies without an error object", code: "assert.equal(typeof mod.ProviderError, 'function', 'export a class named ProviderError');\nconst E = mod.ProviderError;\nassert.equal(new E(429, 'rate', 'm').retryable, true);\nassert.equal(new E(499, null, 'm').retryable, false);\nassert.equal(new E(500, null, 'm').retryable, true);\nassert.equal(new E(404, null, 'm').retryable, false);\nconst e1 = E.fromResponse({ status: 502, headers: {}, body: '<html>bad gateway</html>' });\nassert.ok(e1 instanceof E && e1 instanceof Error);\nassert.equal(e1.code, null);\nassert.equal(e1.message, 'HTTP 502');\nassert.equal(e1.status, 502);\nassert.equal(e1.name, 'ProviderError');\nconst e2 = E.fromResponse({ status: 400, headers: {}, body: JSON.stringify({ message: 'top-level only' }) });\nassert.equal(e2.code, null);\nassert.equal(e2.message, 'HTTP 400');" },
     ],
     hints: ['A getter is declared with `get retryable() { ... }` and read without parentheses.', '`static` methods are called on the class: `ProviderError.fromResponse(res)`.'],
     explanation: 'A dedicated error class lets callers write `if (err.retryable)` instead of repeating status lists everywhere. The static factory keeps body parsing in one place, and a getter keeps `retryable` consistent with `status`.',
@@ -397,7 +398,7 @@ The function checks success first, then the short list of transient statuses, an
         return Object.entries(headers).some(([name, value]) => name.toLowerCase() === 'idempotency-key' && String(value).trim() !== '');
       }
     `,
-    hints: ['Normalize the method and each header name before comparing.'],
+    hints: ['Normalize the method and each header name before comparing.', "Uppercase the method and check it against the safe list; then look through `Object.entries(headers)` for a name whose lowercase is `idempotency-key` and whose value is non-empty after `trim()`."],
     explanation: 'Idempotent methods are safe by HTTP definition. A POST becomes safe only when the provider can recognize repeats, which is what the idempotency key provides. A blank key is as good as none.',
     skills: ['idempotency', 'http-semantics'],
   }),
@@ -460,7 +461,7 @@ async function retry(fn, { attempts, delays, sleep }) {
     options: [
       'The request can hang for a very long time, holding resources, because fetch has no default timeout',
       'fetch rejects after 30 seconds',
-      'fetch retries automatically three times',
+      'fetch retries automatically three times and then rejects, so the request can never hang for very long',
       'Node kills the process',
     ],
     answer: 0,
@@ -510,7 +511,7 @@ async function retry(fn, { attempts, delays, sleep }) {
         return out;
       }
     `,
-    hints: ['One attempt means zero retries.'],
+    hints: ['One attempt means zero retries.', "Loop `i` from 0 to `attempts - 2`: compute `cap = Math.min(maxMs, baseMs * 2 ** i)` and push `Math.floor(randoms[i] * cap)`."],
     explanation: 'Jitter spreads retries out so thousands of clients that failed at the same moment do not all retry at the same moment. Injecting the random numbers keeps the function pure and testable.',
     skills: ['reliability'],
   }),
@@ -756,7 +757,7 @@ async function retry(fn, { attempts, delays, sleep }) {
         assert.deepStrictEqual(clock.sleeps, [100]);
         assert.equal(calls, 2);`),
     ],
-    hints: ['Compare the time you would wake up against the deadline before sleeping.'],
+    hints: ['Compare the time you would wake up against the deadline before sleeping.', "Keep an attempt counter `i`; the delay is `delays[Math.min(i, delays.length - 1)]`. If `clock.now() + delay >= start + deadlineMs`, rethrow; otherwise sleep and loop."],
     explanation: 'Attempt counts are a poor proxy for time: slow failures eat the budget faster than quick ones. A deadline matches what your own caller cares about, and checking before sleeping means you fail fast instead of sleeping just to give up.',
     skills: ['reliability'],
   }),
@@ -914,8 +915,9 @@ async function retry(fn, { attempts, delays, sleep }) {
         assert.equal(b.tryRetry(), true, '20% of 15 is 3');
         assert.equal(b.tryRetry(), false);
         assert.deepStrictEqual(b.stats(), { requests: 15, retries: 3 });`),
+      { name: "the allowance rounds down and refused retries are not counted", code: "assert.equal(typeof mod.createRetryBudget, 'function', 'export a function named createRetryBudget');\nconst b = mod.createRetryBudget({ ratio: 0.25, minRetries: 1 });\nfor (let i = 0; i < 7; i++) b.recordRequest();\nassert.equal(b.tryRetry(), true);\nassert.equal(b.tryRetry(), false, 'floor(7 * 0.25) is 1');\nassert.deepStrictEqual(b.stats(), { requests: 7, retries: 1 });\nb.recordRequest();\nassert.equal(b.tryRetry(), true, 'floor(8 * 0.25) is 2');\nassert.equal(b.tryRetry(), false);\nassert.deepStrictEqual(b.stats(), { requests: 8, retries: 2 });\nconst d = mod.createRetryBudget({});\nassert.deepStrictEqual([d.tryRetry(), d.tryRetry(), d.tryRetry(), d.tryRetry()], [true, true, true, false], 'defaults: minRetries 3');" },
     ],
-    hints: ['Only `tryRetry` changes the retry counter, and only when it says yes.'],
+    hints: ['Only `tryRetry` changes the retry counter, and only when it says yes.', "The allowance is `Math.max(minRetries, Math.floor(requests * ratio))`; compare `retries` with it before you increment."],
     explanation: 'Per-request retry limits still multiply load during an outage, because every request uses all of its retries. A shared budget limits retries across all requests, so when most calls are failing your client backs off as a whole instead of piling on.',
     skills: ['reliability', 'closures'],
   }),

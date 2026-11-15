@@ -9,6 +9,7 @@ import practiceLab from './62-design-mock-loops/practice-lab.mjs';
 export default {
   id: 'design-mock-loops',
   order: 62,
+  strict: true,
   track: 'architecture',
   title: 'Full Mock Loops: SaaS Platform Cases',
   description:

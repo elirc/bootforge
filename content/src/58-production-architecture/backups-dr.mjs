@@ -157,7 +157,7 @@ Line by line: nightly snapshots alone lose up to a day. With WAL shipped every 5
       { text: 'First, stop the bleeding: disable the script and note the exact time of the bad statement from the logs, 14:32:07.',
         question: 'What is the restore target?', options: ['Just before 14:32:07', 'The 02:00 full backup', '14:35, the next WAL ship'], answer: 0 },
       { text: 'Target: 14:32:06. Everything after it would replay the DELETE.',
-        question: 'What does the restore chain contain?', options: ['The 02:00 full backup plus every WAL segment from 02:00 to 14:32:06', 'Only the 02:00 full backup', 'Only the WAL segments from today'], answer: 0 },
+        question: 'What does the restore chain contain?', options: ['The 02:00 full backup plus every WAL segment from 02:00 to 14:32:06', 'Only the 02:00 full backup', 'Only the WAL segments from today, replayed onto an empty database'], answer: 0 },
       { text: 'Chain: the 02:00 full, then WAL replay to 14:32:06. A missing segment anywhere in between means you cannot reach the target.',
         question: 'Where should you restore it?', options: ['Into a new side instance, then copy the orders back', 'Over the live primary', 'Onto the replica'], answer: 0 },
       { text: 'Restoring into a side instance keeps the orders written by other code since 14:32 on the primary. Copy the deleted rows back, reconcile, then write the postmortem: how long detection took, how long the restore took (your real RTO), and a guard (a safe-update setting or a review step) so it cannot recur.' },
@@ -572,7 +572,7 @@ Drills (game days) turn guesses into measurements: run the runbook, time it, and
     prompt: 'Interviewer: "We\'re a B2B SaaS. Contracts promise RPO 5 minutes and RTO 1 hour. We can spend about $1,500 a month on DR. What do you propose?" Options on the board: backup-restore ($300, RTO 480, RPO 1440), backup-pitr ($400, 240, 5), pilot-light ($1,200, 60, 1), warm-standby ($3,000, 15, 1), active-active ($9,000, 1, 0). Predict each step.',
     steps: [
       { text: 'Filter by the objectives first: RTO ≤ 60 and RPO ≤ 5.',
-        question: 'Which options meet both?', options: ['Pilot light, warm standby and active-active', 'Only active-active', 'Backup-pitr and pilot light'], answer: 0 },
+        question: 'Which options meet both?', options: ['Pilot light, warm standby and active-active', 'Only active-active', 'Backup-pitr and pilot light for every service'], answer: 0 },
       { text: 'Backup-pitr meets the RPO (WAL every 5 minutes) but restoring takes about 4 hours, so it misses the RTO. Three options remain.',
         question: 'With a $1,500 budget, which do you pick?', options: ['Pilot light', 'Warm standby', 'Active-active'], answer: 0 },
       { text: 'Pilot light: the database replicates continuously to the second region, the compute is defined as code but scaled to zero. RTO 60 is exactly the objective, so there is no slack.',
@@ -634,7 +634,7 @@ Drills (game days) turn guesses into measurements: run the runbook, time it, and
         return best ? best.name : null;
       }
     `,
-    hints: ['Skip options that miss either objective.'],
+    hints: ['Skip options that miss either objective.', "Keep options with `o.rtoMin <= req.rtoMin && o.rpoMin <= req.rpoMin`, sort the rest by cost and then name, and return the first name, or `null` when nothing is left."],
     explanation: 'An RTO of 10 minutes rules out pilot light and even warm standby (15 minutes), so the answer jumps to active-active at three times the cost. Requirements, not technology preferences, pick the tier; that is why you ask for the numbers before proposing.',
     skills: ['disaster-recovery'],
   }),
@@ -656,7 +656,7 @@ Drills (game days) turn guesses into measurements: run the runbook, time it, and
         return { detect: runbook.detectMin, page, steps, dns: dnsTtlMin, total: runbook.detectMin + page + steps + dnsTtlMin };
       }
     `,
-    hints: ['Paging happens at most once.'],
+    hints: ['Paging happens at most once.', "`page` is `pageMin` when `steps.some((s) => s.manual)` and 0 otherwise; `steps` is the sum of every step's minutes; `dns` is the TTL; `total` adds detect, page, steps and dns."],
     explanation: 'The first runbook takes 15 minutes of actual work but 90 minutes in total, because of paging and a one-hour DNS TTL. Automating the manual steps removes the page, and lowering the TTL ahead of time removes most of the rest. The breakdown tells you which lever matters.',
     skills: ['disaster-recovery', 'reliability'],
   }),

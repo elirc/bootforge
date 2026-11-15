@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { drill } from './_kit.mjs';
+import { searchExtras, intervalsExtras } from './w16-key-ideas.mjs';
 
 const C = 'interview-coding/search-intervals';
 
@@ -50,7 +51,7 @@ For \`[3, 6, 7, 11]\` and h = 8: speed 4 takes 1 + 2 + 2 + 3 = 8 hours (works), 
   quiz({
     slug: 'quiz-monotonic',
     prompt: 'Binary search on the answer needs `feasible(x)` to have which property?',
-    options: ['Once it is true for some x, it stays true for every larger x', 'It must run in O(1) time', 'The input array must be sorted', 'It must return the answer directly'],
+    options: ['Once it is true for some x, it stays true for every larger x', 'It must run in O(1) time', 'The input array must be sorted', 'It must return the answer directly, without a second comparison'],
     answer: 0,
     hints: ['Picture the results across all x: what pattern lets you halve the range?'],
     explanation: 'A monotonic predicate gives a pattern like `no no yes yes yes`, and binary search finds the boundary. The input array does not need to be sorted; you are searching the range of answers, not the array.',
@@ -77,7 +78,7 @@ For \`[3, 6, 7, 11]\` and h = 8: speed 4 takes 1 + 2 + 2 + 3 = 8 hours (works), 
     prompt: 'Problem: packages with given weights must ship **in order**. Each day the ship carries a prefix of the remaining packages up to its capacity. Find the smallest capacity that ships everything in `days` days.',
     steps: [
       { text: '**Clarify.** "Order is fixed, and a package cannot be split. So the capacity must be at least the heaviest package." **Brute force:** "Try every capacity from the heaviest package upward and simulate."',
-        question: 'What is the largest capacity you would ever need to try?', options: ['The sum of all weights (ship everything in one day)', 'The heaviest package times days', 'The number of packages'], answer: 0 },
+        question: 'What is the largest capacity you would ever need to try?', options: ['The sum of all weights (ship everything in one day)', 'The heaviest package times the number of days allowed', 'The number of packages'], answer: 0 },
       { text: 'So the answer lies in `[max(weights), sum(weights)]`. Simulating one capacity is a greedy O(n) pass: fill each day until the next package would overflow.',
         question: 'If capacity c ships in time, what about capacity c + 1?', options: ['It also ships in time', 'It might fail', 'It always needs more days'], answer: 0 },
       { text: 'More capacity never needs more days, so `feasible(c)` is monotonic: binary search the range for the first capacity that works.',
@@ -337,6 +338,7 @@ For \`[3, 6, 7, 11]\` and h = 8: speed 4 takes 1 + 2 + 2 + 3 = 8 hours (works), 
     hints: ['The ship must at least hold the heaviest package.'],
     explanation: 'The smallest possible answer is the heaviest single package, the largest is the total weight. With `hi = mid` on success, the loop runs while `lo < hi` and ends with both on the first feasible capacity.',
   }),
+  ...searchExtras,
   drill({
     slug: 'kth-smallest-matrix', title: 'Challenge: kth smallest in a sorted matrix', difficulty: 3,
     prompt: 'Export `kthSmallest(matrix, k)`. `matrix` is n × n, and every row and every column is ascending. Return the k-th smallest value (1-based, counting duplicates). Do it without flattening and sorting: binary search on the **value**.',
@@ -417,7 +419,7 @@ Trace \`[[1, 3], [8, 10], [2, 6]]\`: sorted is \`[1, 3], [2, 6], [8, 10]\`. \`[2
   quiz({
     slug: 'quiz-sort-key',
     prompt: 'You want to remove the **fewest** intervals so the rest do not overlap. Which sort makes the greedy choice correct?',
-    options: ['Sort by end time and keep each interval that starts after the last kept one ends', 'Sort by start time and keep the longest intervals', 'Sort by length and keep the shortest', 'No sort; compare every pair'],
+    options: ['Sort by end time and keep each interval that starts after the last kept one ends', 'Sort by start time and keep the longest interval from each group of overlapping ones', 'Sort by length and keep the shortest', 'No sort; compare every pair'],
     answer: 0,
     hints: ['Which interval leaves the most room for the ones after it?'],
     explanation: 'Keeping the interval that ends earliest leaves the most room for the rest, so sorting by end and greedily keeping non-overlapping intervals maximizes the number kept. Removals are the total minus the kept count.',
@@ -438,7 +440,7 @@ Trace \`[[1, 3], [8, 10], [2, 6]]\`: sorted is \`[1, 3], [2, 6], [8, 10]\`. \`[2
       { text: '**Optimize.** Walk once. Phase 1: copy intervals that end **before** the new one starts.',
         question: 'What happens in phase 2?', options: ['Absorb every interval that overlaps the new one, widening it', 'Copy the rest unchanged', 'Sort the remainder'], answer: 0 },
       { text: 'Phase 2: while an interval starts at or before the new one ends, widen the new one to `[min(starts), max(ends)]`. Then push it.',
-        question: 'What is left for phase 3?', options: ['Copy every remaining interval as is', 'Merge them pairwise', 'Drop them'], answer: 0 },
+        question: 'What is left for phase 3?', options: ['Copy every remaining interval as is', 'Merge them pairwise with each other first', 'Drop them'], answer: 0 },
       { text: '**Test.** `[[1, 2], [3, 5], [6, 7], [8, 10], [12, 16]]` plus `[4, 8]`: phase 1 copies `[1, 2]`; phase 2 absorbs `[3, 5]`, `[6, 7]`, `[8, 10]` into `[3, 10]`; phase 3 copies `[12, 16]`.\n\n```js\nfunction insert(intervals, [s, e]) {\n  const out = [];\n  let i = 0;\n  while (i < intervals.length && intervals[i][1] < s) out.push(intervals[i++]);\n  while (i < intervals.length && intervals[i][0] <= e) {\n    s = Math.min(s, intervals[i][0]);\n    e = Math.max(e, intervals[i][1]);\n    i++;\n  }\n  out.push([s, e]);\n  while (i < intervals.length) out.push(intervals[i++]);\n  return out;\n}\n```\n\n**Complexity:** O(n).' },
     ],
     hints: ['Before, overlapping, after.'],
@@ -498,7 +500,7 @@ Trace \`[[1, 3], [8, 10], [2, 6]]\`: sorted is \`[1, 3], [2, 6], [8, 10]\`. \`[2
       [[[[3, 5]], [1, 2]], [[1, 2], [3, 5]]],
       [[[[1, 5]], [0, 0]], [[0, 0], [1, 5]]],
     ],
-    hints: ['Three phases: intervals entirely before, intervals that overlap, intervals entirely after.'],
+    hints: ['Three phases: intervals entirely before, intervals that overlap, intervals entirely after.', "Copy intervals whose end is below the new start; then, while an interval starts at or before the new end, widen the new interval with `Math.min` / `Math.max`; push it; copy the rest. Touching (end === start) counts as overlap."],
     why: 'The input is already sorted and disjoint, so you never need to sort. Intervals ending before the new start are copied, overlapping ones are absorbed into a widened interval, and the rest are copied. Each interval is touched once.',
     skills: ['problem-solving'],
   }),
@@ -653,6 +655,7 @@ Trace \`[[1, 3], [8, 10], [2, 6]]\`: sorted is \`[1, 3], [2, 6], [8, 10]\`. \`[2
     hints: ['Think about what the final answer is: a list, a count, or a maximum.'],
     explanation: 'Merging and inserting rely on start order. Maximizing kept intervals relies on end order. Peak concurrency is a sweep over events, and intersecting two sorted lists is a two-pointer walk.',
   }),
+  ...intervalsExtras,
   drill({
     slug: 'min-meeting-rooms', title: 'Challenge: minimum meeting rooms', difficulty: 3,
     prompt: 'Export `minMeetingRooms(meetings)`. Each meeting is `[start, end]`; a room freed at time t can host a meeting starting at t. Return the minimum number of rooms so every meeting gets one.',

@@ -1,4 +1,5 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { cleanupExtras } from './w16-key-ideas.mjs';
 
 export default lesson(
   'cleanup-and-lifecycle',
@@ -41,9 +42,9 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       slug: 'quiz-when-cleanup-runs',
       prompt: 'When does an effect’s cleanup function run?',
       options: [
-        'Only when the component unmounts',
-        'Before every re-run of that effect AND at unmount',
-        'After every render, whether or not the effect’s deps changed',
+        'Only when the component unmounts, never between renders',
+        'Before each re-run of that effect, and at unmount',
+        'After every render',
         'Only in StrictMode',
       ],
       answer: 1,
@@ -55,14 +56,14 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt:
         'An effect with `[roomId]` deps runs for room "a", then `roomId` becomes "b". The cleanup that runs before the new setup — which `roomId` does it see?',
       options: [
-        '"b": cleanup runs after the new render, so it reads the current props',
-        '"a", the value in the previous setup’s closure',
-        'undefined — cleanup has no access to deps',
+        '"b" — cleanup always sees current props',
+        '"a": the cleanup closed over the previous render\'s value',
+        'undefined — a cleanup function has no access to the effect\'s dependencies',
         'Both, as arguments',
       ],
       answer: 1,
       explanation:
-        'The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values, even though it runs after the new render. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.',
+        'The cleanup function is the return value of the PREVIOUS setup call, so its closure holds the previous render’s values. That is exactly what you want: it must unsubscribe the OLD room. This pairing — each setup owns its matching teardown — is why closures, not lifecycle methods, are the right tool.',
     }),
     quiz({
       slug: 'quiz-return-call-bug',
@@ -70,13 +71,13 @@ We simulate all of this with a **fake event bus** that records calls, and with p
         'Spot the bug:\n```js\nuseEffect(() => {\n  const unsub = bus.subscribe(room, cb);\n  return unsub();\n}, [room]);\n```',
       options: [
         'Nothing — this is correct',
-        '`unsub()` is CALLED immediately: the subscription ends and no cleanup is returned',
-        '`subscribe` cannot be called inside useEffect',
-        'The deps array should be empty, since a subscription must be created only once per mount',
+        '`unsub()` is called at once, so the subscription ends immediately',
+        '`subscribe` cannot be called inside useEffect, only inside event handlers',
+        'The deps array should be empty',
       ],
       answer: 1,
       explanation:
-        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it. `[room]` is the right deps array: a new room needs a new subscription.',
+        '`return unsub()` invokes the unsubscriber during setup and returns its result (undefined) as the "cleanup". The component is subscribed for roughly zero milliseconds. Correct: `return unsub;` — hand React the FUNCTION, do not call it.',
     }),
     outputEx({
       slug: 'output-lifecycle-trace',
@@ -266,6 +267,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             assert.equal(unsubCalls, 1);
           `,
         },
+        { name: 'two setups give two independent cleanups', code: `const live = new Set(); const bus = { subscribe(fn) { live.add(fn); return () => live.delete(fn); } }; const a = () => {}; const b = () => {}; const ca = mod.connectEffect(bus, a); const cb = mod.connectEffect(bus, b); assert.equal(live.size, 2); ca(); assert.deepStrictEqual([...live], [b]); cb(); assert.equal(live.size, 0);` },
       ],
       hints: ['Two lines: const unsub = bus.subscribe(onMessage); return unsub;', 'Return the FUNCTION — do not invoke it.'],
       explanation:
@@ -309,8 +311,10 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             assert.deepStrictEqual(cleared, [7], 'cleanup must clear the id setInterval returned');
           `,
         },
+        { name: 'the cleanup clears the id this call got, not another', code: `let next = 40; const cleared = []; const clock = { setInterval: () => ++next, clearInterval: (id) => cleared.push(id) }; const stopA = mod.startTicker(clock, () => {}); const stopB = mod.startTicker(clock, () => {}); stopB(); stopA(); assert.deepStrictEqual(cleared, [42, 41]);` },
+        { name: 'setup does not clear anything and passes onTick through', code: `const calls = []; const onTick = () => 'tick'; const clock = { setInterval: (fn, ms) => { calls.push(['set', fn, ms]); return 7; }, clearInterval: (id) => calls.push(['clear', id]) }; const stop = mod.startTicker(clock, onTick); assert.equal(typeof stop, 'function'); assert.equal(calls.length, 1); assert.equal(calls[0][0], 'set'); assert.equal(calls[0][2], 1000); assert.equal(calls[0][1](), 'tick');` },
       ],
-      hints: ['Capture the id setInterval returns; the cleanup closes over it.'],
+      hints: ['Capture the id setInterval returns; the cleanup closes over it.', "const id = clock.setInterval(onTick, 1000); return () => clock.clearInterval(id);"],
       explanation:
         'Timers follow the identical pattern as subscriptions: the setup captures a handle (the interval id), the cleanup releases that handle. Injecting a fake clock — instead of the global — is what makes this testable, the same trick test frameworks use for fake timers.',
     }),
@@ -368,6 +372,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             mod.watchRooms(bus, []);
           `,
         },
+        { name: 'a single room is subscribed once and cleaned up at the end', code: `const log = []; const bus = { subscribe(room) { log.push('sub ' + room); return () => log.push('unsub ' + room); } }; mod.watchRooms(bus, ['solo']); assert.deepStrictEqual(log, ['sub solo', 'unsub solo']);` },
       ],
       hints: [
         'Keep the previous cleanup in a variable; call it before each new subscribe.',
@@ -437,8 +442,9 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             cleanup();
           `,
         },
+        { name: 'setup subscribes but does not unsubscribe', code: `let subs = 0, unsubs = 0; const bus = { subscribe() { subs++; return () => { unsubs++; }; } }; const stop = mod.subscribeAll(bus, [() => {}, () => {}, () => {}]); assert.equal(subs, 3); assert.equal(unsubs, 0); stop(); assert.equal(unsubs, 3);` },
       ],
-      hints: ['map handlers to their unsubscribers, return a function that loops over them.'],
+      hints: ['map handlers to their unsubscribers, return a function that loops over them.', "const unsubs = handlers.map((fn) => bus.subscribe(fn)); return () => unsubs.forEach((u) => u());"],
       explanation:
         'Cleanups compose: collect each setup’s teardown, return one function that runs them all. The same composition shows up as `return () => { unsubA(); unsubB(); clearInterval(id); }` in effects that synchronize several things from one dep — and in every test-framework afterEach stack.',
     }),
@@ -488,6 +494,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             assert.deepStrictEqual(cleared, [10, 11]);
           `,
         },
+        { name: 'quick changes: each cleanup cancels the previous timer, only the last fires', code: `const timers = new Map(); let id = 0; const clock = { setTimeout(cb, ms) { timers.set(++id, cb); return id; }, clearTimeout(i) { timers.delete(i); } }; const fired = []; const fn = (v) => fired.push(v); let cleanup = mod.debounceEffect(clock, fn, 'a'); cleanup(); cleanup = mod.debounceEffect(clock, fn, 'ab'); cleanup(); mod.debounceEffect(clock, fn, 'abc'); for (const cb of timers.values()) cb(); assert.deepStrictEqual(fired, ['abc']);` },
       ],
       hints: ['Identical shape to startTicker: capture the id, cleanup clears it.', 'Bake value into the scheduled closure: () => fn(value).'],
       explanation:
@@ -498,8 +505,8 @@ We simulate all of this with a **fake event bus** that records calls, and with p
       prompt: 'Which of these does a fetch-in-effect cleanup typically do?',
       options: [
         'Retry the request with backoff',
-        'Flip an `ignore` flag or call `controller.abort()` so a late response cannot write state',
-        'Reset the component’s state to idle so the next render starts the request over from scratch',
+        'Set an `ignore` flag or abort, so a late response cannot write state',
+        'Clear the component’s state back to idle',
         'Nothing — fetches clean up themselves',
       ],
       answer: 1,
@@ -533,7 +540,7 @@ We simulate all of this with a **fake event bus** that records calls, and with p
             .sort();
         }
       `,
-      hints: ['Count +1 per setup and -1 per cleanup into an object, then keep positive balances.'],
+      hints: ['Count +1 per setup and -1 per cleanup into an object, then keep positive balances.', "Split each event on ':' into kind and name; setup adds 1 to the name's balance, cleanup subtracts 1. Keep the names with a balance above 0, sorted."],
       explanation:
         'This is leak detection as accounting: every setup is a debit that the matching cleanup must credit back. A positive balance after unmount is exactly what StrictMode’s double-mount makes visible — and what this function reports from a log.',
     }),
@@ -543,14 +550,15 @@ We simulate all of this with a **fake event bus** that records calls, and with p
         'Why is `useEffect(async () => { const d = await load(); setData(d); }, [])` wrong?',
       options: [
         'Effects cannot contain await at all',
-        'An async function returns a Promise, but React expects the return value to be a cleanup function',
-        'The await pauses rendering until load() resolves, so the whole component blocks while data loads',
+        'It returns a Promise, and React expects a cleanup function or nothing',
+        'It runs before render instead of after',
         'setData cannot be called asynchronously',
       ],
       answer: 1,
       explanation:
-        'The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup. Effects run after render, so the await never blocks rendering.',
+        'The effect’s return value is reserved for the cleanup. An async function ALWAYS returns a Promise, so React gets a Promise where it expects a function (or undefined) — the cleanup is silently lost and React warns. Correct form: declare an inner async function (or .then chain) and call it; return a real cleanup.',
     }),
+    ...cleanupExtras,
     codeEx({
       slug: 'effect-manager-challenge',
       title: 'Challenge: build the effect manager',

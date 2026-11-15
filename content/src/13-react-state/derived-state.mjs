@@ -1,4 +1,5 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { derivedExtras } from './w16-key-ideas.mjs';
 
 export default lesson(
   'derived-state',
@@ -42,7 +43,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
         'A component stores `items` in state AND stores `itemCount` in state, updating both in every handler. What is the idiomatic fix?',
       options: [
         'Move `itemCount` into a useEffect that calls `setItemCount(items.length)`',
-        'Delete the `itemCount` state; compute `items.length` during render',
+        'Delete the state; compute `items.length` during render',
         'Combine both into one useReducer',
         'Memoize `itemCount` with useMemo',
       ],
@@ -55,8 +56,8 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       prompt:
         'A child does `const [user, setUser] = useState(props.user)` so it can display the user. The parent later passes a different `props.user`. What does the child show?',
       options: [
-        'The new user: state initialized from a prop follows that prop',
-        'The OLD user from the first render',
+        'The new user — state follows props',
+        'The OLD user — the initializer only ran on the first render',
         'Nothing — it crashes',
         'The new user, but one render late',
       ],
@@ -108,9 +109,11 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           cases: [
             { args: [[{ id: 'a', priceCents: 500, qty: 2 }, { id: 'b', priceCents: 100, qty: 1 }]], expect: 1100 },
             { args: [[]], expect: 0 },
+            { args: [[]], expect: 0, label: "edge: empty cart" },
           ],
           sol: 'export function selectCartTotal(lines) {\n  return lines.reduce((sum, l) => sum + l.priceCents * l.qty, 0);\n}',
           hint: 'reduce: sum += priceCents * qty.',
+          hint2: "return lines.reduce((sum, l) => sum + l.priceCents * l.qty, 0); the 0 start value covers an empty cart.",
           why: 'Storing the total in state alongside the lines is the classic drift bug (change a qty, forget the total). As a selector the total is always right, and the same function serves the cart badge, the checkout page, and the tests.',
           d: 2,
         },
@@ -138,9 +141,11 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               expect: ['a', 'c'],
             },
             { args: [[{ title: 'x', dueDay: 5 }], 5], expect: [] },
+            { args: [[{ title: 'a', dueDay: 5 }, { title: 'b', dueDay: 4 }], 5], expect: ["b"], label: "due today is not overdue" },
           ],
           sol: 'export function selectOverdue(tasks, today) {\n  return tasks.filter((t) => t.dueDay < today).map((t) => t.title);\n}',
           hint: 'filter, then map to the title.',
+          hint2: "tasks.filter((t) => t.dueDay < today).map((t) => t.title); strictly before, so due today is not overdue.",
           why: 'filter→map chains ARE the selector language. Note the strict `<`: a task due today is not overdue. Parameterized selectors (state + an argument like `today`) are still pure — same inputs, same output.',
           d: 2,
         },
@@ -154,6 +159,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               expect: { open: 2, closed: 1 },
             },
             { args: [[]], expect: {} },
+            { args: [[]], expect: {}, label: "edge: no tickets" },
           ],
           sol: code`
             export function selectByStatus(tickets) {
@@ -164,6 +170,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               return counts;
             }
           `,
+          nudge: "Start from an empty object; each ticket adds one to its status's count.",
           hint: 'Loop and count into an object: counts[status] = (counts[status] ?? 0) + 1.',
           why: 'Dashboards are selectors all the way down: the tickets array is the state; every widget (counts, percentages, worst-offender lists) derives from it on render. `?? 0` seeds each first occurrence.',
           d: 2,
@@ -179,7 +186,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           difficulty: p.d,
           starter: `export function ${p.fn}(/* state */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -228,6 +235,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
             }
           `,
           hint: 'Guard empty first (0/0 is NaN), then round done/total * 100.',
+          hint2: "return todos.length === 0 ? 0 : Math.round((todos.filter((t) => t.done).length / todos.length) * 100);",
           why: 'Progress bars are pure derivations. The empty-list guard matters because `0 / 0` is NaN — and a NaN silently poisons every calculation downstream instead of throwing.',
           d: 2,
         },
@@ -254,6 +262,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               expect: { food: 15, rent: 800 },
             },
             { args: [[]], expect: {} },
+            { args: [[{ category: 'fun', amount: 0 }, { category: 'fun', amount: 7 }]], expect: {"fun":7}, label: "a zero amount still creates the category" },
           ],
           sol: code`
             export function selectTotalsByCategory(expenses) {
@@ -264,6 +273,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               return totals;
             }
           `,
+          nudge: "Start from an empty object and add each expense's amount under its category.",
           hint: 'Accumulate into an object: totals[cat] = (totals[cat] ?? 0) + amount.',
           why: 'Group-and-aggregate is the chart-feeding selector: the pie chart, the per-category list, and the "top category" headline all derive from this one function over the raw expense rows.',
           d: 2,
@@ -279,6 +289,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           ],
           sol: 'export function selectCanSubmit(errors) {\n  return Object.values(errors).every((e) => e === null);\n}',
           hint: 'Object.values + every.',
+          hint2: "return Object.values(errors).every((v) => v === null);",
           why: 'The submit button’s disabled state is derived from the errors object — never a separate `canSubmit` boolean kept in sync by hand. `every` on an empty array is true, which gives the right answer for a form with no validated fields yet.',
           d: 2,
         },
@@ -293,6 +304,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           ],
           sol: "export function selectBreadcrumb(path) {\n  return path.split('/').filter((s) => s !== '');\n}",
           hint: "split('/') produces empty strings around slashes — filter them out.",
+          hint2: "return path.split('/').filter(Boolean);",
           why: 'The breadcrumb trail derives from the route — UI state you never store. split-then-filter handles leading, trailing, and doubled slashes in one pass, all edge cases the naive split leaves as empty crumbs.',
           d: 2,
         },
@@ -319,6 +331,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               return best ? best.name : null;
             }
           `,
+          nudge: "Ignore products with stock 0; among the rest pick the lowest price, or return null when none are in stock.",
           hint: 'One pass: track the best candidate; strict < keeps the first on ties.',
           why: 'Filter-then-min in one loop. The strict `<` is what makes ties stable (first stays best), and returning null — not undefined, not throwing — gives the UI an explicit "sold out" case to render.',
           d: 2,
@@ -343,6 +356,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
               return bestDay;
             }
           `,
+          nudge: "Walk the entries in key order and remember the best day so far; only a strictly larger count replaces it.",
           hint: 'Object.entries + a running best; strict > keeps the first on ties.',
           why: 'Headline stats ("busiest day: Tuesday") are object-shaped derivations. Object.entries turns the map into iterable pairs; the tie rule falls out of using strict > rather than >=.',
           d: 2,
@@ -356,6 +370,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           cases: [
             { args: [{ todos: 'source', doneCount: 'derived', filter: 'source', visible: 'derived' }], expect: ['doneCount', 'visible'] },
             { args: [{ a: 'source' }], expect: [] },
+            { args: [{ a: 'source', b: 'source' }], expect: [], label: "nothing derived" },
           ],
           sol: code`
             export function auditState(fields) {
@@ -365,6 +380,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
             }
           `,
           hint: 'Object.entries, filter on the value, map to the key.',
+          hint2: "return Object.entries(fields).filter(([, kind]) => kind === 'derived').map(([name]) => name);",
           why: 'A toy, but the audit it encodes is real: walk your useState calls and ask of each, "could I compute this from the others?" Every yes is a field to delete. Destructuring in the callbacks (`[, kind]`, `[name]`) picks the tuple halves cleanly.',
           d: 2,
         },
@@ -379,7 +395,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
           difficulty: p.d,
           starter: `export function ${p.fn}(/* state */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -455,7 +471,7 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
       options: [
         'Runs heavyCalc in a background thread',
         'Caches the result and recomputes only when `data` changes',
-        'Prevents the component from re-rendering when `data` changes',
+        'Prevents the component from re-rendering at all when `data` changes later',
         'Runs heavyCalc after the render is committed',
       ],
       answer: 1,
@@ -554,14 +570,15 @@ Recompute-every-render is the default. When a derivation is genuinely heavy, mem
         'Inside a component: `const view = useMemo(() => filter(items, opts), [items, opts]);` where `opts = { min: 5 }` is created fresh in the same component body each render. How often does `filter` run?',
       options: [
         'Only when items change',
-        'On every render',
+        'Every render: the fresh `opts` object fails the comparison',
         'Once, on mount',
-        'Never — useMemo is lazy',
+        'Never — useMemo is lazy and only runs when its value is read for the first time',
       ],
       answer: 1,
       explanation:
         'Deps compare by Object.is. A new `{ min: 5 }` object every render is never the same reference, so the memo misses every time. Fixes: hoist the constant out of the component, memoize `opts` itself, or depend on the primitive `opts.min`.',
     }),
+    ...derivedExtras,
     codeEx({
       slug: 'derived-challenge',
       title: 'Challenge: the search page, fully derived',

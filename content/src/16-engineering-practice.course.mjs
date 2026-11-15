@@ -523,7 +523,7 @@ ${moreProjects.scenarios}
 ]);
 
 export default {
-  id: 'engineering-practice', order: 16, title: 'Engineering Practice: Build, Review & Operate',
+  id: 'engineering-practice', order: 16, strict: true, title: 'Engineering Practice: Build, Review & Operate',
   description: 'Debug real defects, author regression tests, run atomic migrations, review changes, investigate incidents, and complete four evidence-based projects, with several distinct scenarios per workflow.',
   modules: [module_('practice', 'Engineering Workflows', [debugging, testing, migrations, reviewLesson, incidents, projects, systemsView]), practiceLab],
 };

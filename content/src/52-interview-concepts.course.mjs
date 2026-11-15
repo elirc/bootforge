@@ -9,6 +9,7 @@ import practiceLab from './52-interview-concepts/practice-lab.mjs';
 export default {
   id: 'interview-concepts',
   order: 52,
+  strict: true,
   track: 'interview',
   title: 'Web Concepts Interview Drill',
   description:

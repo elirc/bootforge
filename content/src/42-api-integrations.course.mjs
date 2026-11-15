@@ -8,6 +8,7 @@ import practiceLab from './42-api-integrations/practice-lab.mjs';
 export default {
   id: 'api-integrations',
   order: 42,
+  strict: true,
   track: 'backend',
   title: 'Third-Party API Integration',
   description:

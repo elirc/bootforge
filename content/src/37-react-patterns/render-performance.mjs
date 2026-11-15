@@ -66,7 +66,7 @@ Primitives (strings, numbers, booleans) compare by value. State setters and \`di
       'All of them, because `onDelete` is a new function for every row on every render',
       'None, because `item` did not change',
       'Only the first row',
-      'Only rows whose item changed',
+      'Only rows whose item changed, because memo compares the item and skips function props',
     ],
     answer: 0,
     hints: ['How does memo compare the `onDelete` prop?'],
@@ -437,7 +437,7 @@ When a list re-renders, React matches old and new children by \`key\`. A child w
     prompt: '`Panel` is wrapped in `memo`. Its parent renders `el(Panel, { title: "Stats" }, [el(Chart, { data })])` on every render. When the parent re-renders with the same `data`, does `Panel` skip?',
     options: [
       'No, the `children` array is a new array of new elements every render, so the props are not shallow-equal',
-      'Yes, because `title` is the same string',
+      'Yes: `title` is the same string, and memo compares `children` by the markup they render, which has not changed',
       'Yes, memo ignores children',
       'Only if `Chart` is also memoized',
     ],

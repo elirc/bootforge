@@ -54,22 +54,22 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       slug: 'quiz-why-extract',
       prompt: 'Why extract `makeCounterLogic` out of `useCounter` instead of writing the logic inline in the hook?',
       options: [
-        'React forbids plain helper functions inside a hook body, so logic must live outside',
-        'The logic becomes a pure function you can test with plain asserts',
+        'Hooks cannot contain arithmetic',
+        'The pure function is easy to test and reuse; the hook just wires state',
         'It avoids re-renders',
-        'Hooks re-run their whole body each render, so inline logic would reset the count',
+        'TypeScript requires separate files for logic and for hooks, or the build fails',
       ],
       answer: 1,
       explanation:
-        'The pure function is also reusable outside React. Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.',
+        'Everything interesting (transitions, clamps, invariants) lives in a function you can call a hundred times in a unit test with zero rendering. The hook that remains is trivial glue: hold the logic object in state, replace it on each action. This is also exactly how reducer-based hooks are structured.',
     }),
     quiz({
       slug: 'quiz-tuple-return',
       prompt: 'useState returns `[number, (n: number) => void]` — a TUPLE type. What does the tuple type give you over `Array<number | Function>`?',
       options: [
         'Nothing, they are identical',
-        'Each position has its own type: a number, then a setter',
-        'A tuple is frozen at runtime, so the setter cannot be reassigned',
+        'Each position has its own type: index 0 the value, index 1 the setter',
+        'Tuples are mutable, arrays are not, so only a tuple can be destructured safely',
         'Tuples allocate less memory',
       ],
       answer: 1,
@@ -208,6 +208,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return { page: clamped, totalPages, canPrev: clamped > 1, canNext: clamped < totalPages, start, end };
             }
           `,
+          nudge: "An empty list still has one page, so totalPages is at least 1, and the requested page is clamped into [1, totalPages].",
           hint: 'Compute totalPages first (min 1!), clamp the page, then derive the window and flags.',
           why: 'Every pagination fact flows from three inputs through four lines of arithmetic — which is why it belongs in ONE function. The max(1, …) on totalPages is the empty-list edge case that crashes naive implementations, and the clamp absorbs stale page numbers after a filter change.',
           d: 2,
@@ -230,6 +231,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return items.slice(start, start + pageSize);
             }
           `,
+          nudge: "Reuse the clamping rule from getPageInfo so the slice and the page label always agree.",
           hint: 'Clamp the page exactly like getPageInfo, then slice(start, start + pageSize).',
           why: 'slice gracefully truncates past the end, so the short last page needs no special case. The duplication with getPageInfo is intentional in the drill — in a codebase, paginate would CALL getPageInfo so the two can never disagree.',
           d: 2,
@@ -254,6 +256,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return 'Showing ' + (start + 1) + '-' + end + ' of ' + totalItems;
             }
           `,
+          nudge: "Zero items has its own label; otherwise the first item shown is start + 1 and the last is min(start + pageSize, totalItems).",
           hint: 'Zero-items guard first; then the same window math; display is start+1 because humans count from 1.',
           why: 'The `start + 1` is the classic zero-based-to-one-based display shift — slice indexes start at 0, humans start at 1. Deriving the label from the same math as the slice guarantees the text never contradicts the rows on screen.',
           d: 2,
@@ -269,7 +272,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -330,8 +333,9 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
             assert.equal(t.setOn().setOff().on, false);
           `,
         },
+        { name: 'chained calls build new states and leave earlier ones alone', code: "const a = mod.makeToggleLogic(false); const b = a.toggle().toggle().setOn(); assert.equal(b.on, true); assert.equal(a.on, false); assert.equal(b.setOff().toggle().on, true); assert.notStrictEqual(a.toggle(), a.toggle());" },
       ],
-      hints: ['Mirror makeCounterLogic with a boolean.'],
+      hints: ['Mirror makeCounterLogic with a boolean.', "return { on, toggle: () => makeToggleLogic(!on), setOn: () => makeToggleLogic(true), setOff: () => makeToggleLogic(false) };"],
       explanation:
         'The simplest self-returning logic object — and already useful: `useToggle` hooks across codebases are this plus `useState`. `setOn`/`setOff` existing alongside `toggle` matters for correctness under double-fire: "open the modal" should be idempotent, not a toggle.',
     }),
@@ -432,14 +436,14 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       slug: 'quiz-logic-in-state',
       prompt: 'A hook stores a logic object: `const [counter, setCounter] = useState(() => makeCounterLogic(0))`. How does an action run?',
       options: [
-        '`counter.increment()` — the object updates itself',
-        '`setCounter(counter.increment())`',
+        '`counter.increment()` — the object updates itself and React notices the change',
+        '`setCounter(counter.increment())`: the next object replaces the state',
         '`setCounter(counter)` after calling increment',
         'Logic objects cannot live in state',
       ],
       answer: 1,
       explanation:
-        'Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition returns the NEXT object, and that RETURN VALUE must go through the setter to replace the state. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)',
+        'Calling `counter.increment()` alone computes a new object and throws it away — nothing re-renders. The transition’s RETURN VALUE must go through the setter. (And the functional form `setCounter(c => c.increment())` is the batch-safe version — the same rules as any state.)',
     }),
     ...variants(
       [
@@ -470,6 +474,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return out;
             }
           `,
+          nudge: "The window has width numbers (or fewer when there are fewer pages) and should be centred on page when possible.",
           hint: 'Compute the ideal start, clamp its upper bound first, then its lower bound, then emit count numbers.',
           why: 'Clamp ORDER matters: upper bound first, then lower, so that near the end the window slides left but never below 1. Every pager with a sliding window (Google-style) runs exactly this arithmetic.',
           d: 2,
@@ -490,6 +495,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return ((current + delta) % length + length) % length;
             }
           `,
+          nudge: "JavaScript's % keeps the sign of the left side, so -1 % 5 is -1, not 4.",
           hint: 'The double-mod idiom: ((x % n) + n) % n.',
           why: "JavaScript's % is a remainder, not a modulo: `-1 % 3` is `-1`, which would index backwards off the array. The ((x % n) + n) % n idiom produces the mathematician's always-positive answer — memorize it; every carousel, roving tab index, and keyboard menu needs it.",
           d: 2,
@@ -545,7 +551,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -645,10 +651,9 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       hints: [
         'Build the object into a `self` constant so removeAt can return it for the no-op case.',
         'filter by index removes one position immutably.',
-        'In `clear`, write `makeListLogic<T>([])`: from a bare `[]` the compiler infers `T = never`, and a `ListLogic<never>` is not a `ListLogic<T>`.',
       ],
       explanation:
-        'The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero. `clear` passes the type argument explicitly (`makeListLogic<T>([])`): an empty array literal gives the compiler nothing to infer from, so it would pick `never`, and `add: (item: never) => ...` does not fit the declared `add: (item: T) => ...`.',
+        'The `self` constant enables the bail-out convention inside a factory: invalid transitions return the same object so a `setLogic` with it changes nothing and React skips the render. `count` and `isEmpty` baked in at construction are derivations priced at zero.',
     }),
     ...variants(
       [
@@ -674,6 +679,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               };
             }
           `,
+          nudge: "Clamp step into the valid index range of stepNames before reading the name or computing the flags.",
           hint: 'Clamp, then derive the four facts from the clamped step.',
           why: 'Back button disabled? isFirst. "Finish" instead of "Next"? isLast. Progress bar width? percent. One derivation object feeds all three widgets, so they can never disagree about where the user is.',
           d: 2,
@@ -701,6 +707,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
               return { first, last };
             }
           `,
+          nudge: "Row i covers pixels i * rowHeight to (i + 1) * rowHeight - 1; find the rows under the first and last visible pixel.",
           hint: 'floor for the first row; the last PIXEL of the viewport (scrollTop + height - 1) determines the last row.',
           why: 'This arithmetic is the heart of every virtualized list (react-window and friends): render only rows [first, last] out of 100k. The -1 in the last-pixel computation avoids rendering a row that starts exactly one pixel below the fold.',
           d: 2,
@@ -735,7 +742,7 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -744,8 +751,8 @@ Everything in \`PageInfo\` derives from three numbers (totalItems, pageSize, req
       prompt: 'Logic objects (methods returning next objects) vs reducers (one function + actions) — when does the reducer style win?',
       options: [
         'Reducers are always better',
-        'When you need actions as data, for logging, replay, undo, or devtools',
-        'When transitions are async, since a reducer case can await and a method cannot',
+        'When you need an action log: replay, devtools, undo, tests as data',
+        'When the state is a single number, since objects cannot hold logic in TypeScript',
         'Logic objects cannot be immutable',
       ],
       answer: 1,

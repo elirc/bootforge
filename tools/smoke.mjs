@@ -28,10 +28,13 @@ if (portBusy) {
 // Expected exercise count straight from the built content (same dir the server
 // reads), so a stale or partially-loaded server can never pass.
 const buildDir = path.resolve(process.env.BOOTFORGE_CONTENT ?? 'content/build');
+// Retired exercises (content/retired.json) are loaded but taken out of circulation, so the server does not count them.
+const retiredFile = path.resolve(buildDir, "..", "retired.json");
+const retiredIds = new Set(fs.existsSync(retiredFile) ? JSON.parse(fs.readFileSync(retiredFile, "utf8")).map((entry) => (typeof entry === "string" ? entry : entry.id)) : []);
 let expectedExercises = 0;
 for (const f of fs.readdirSync(buildDir).filter((f) => f.endsWith('.json'))) {
   const course = JSON.parse(fs.readFileSync(path.join(buildDir, f), 'utf8'));
-  for (const m of course.modules) for (const l of m.lessons) expectedExercises += l.exercises.length;
+  for (const m of course.modules) for (const l of m.lessons) expectedExercises += l.exercises.filter((ex) => !retiredIds.has(ex.id)).length;
 }
 
 // Run the server IN the spawned node process itself (`node --import tsx`), not via
@@ -300,6 +303,72 @@ try {
   const practice = await (await fetch(`${BASE}/api/practice?mode=unsolved&count=5`)).json();
   check('practice set returns stripped exercises', practice.items.length === 5 &&
     practice.items.every((i) => !('solution' in i.exercise) && !('answerIndex' in i.exercise) && !('expected' in i.exercise) && !('tests' in i.exercise)));
+
+  // ---- Wave C: Today, daily queue, onboarding, path choice, search, progress views, exports ----
+  const postJson = (url, body) => fetch(`${BASE}${url}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const today = await (await fetch(`${BASE}/api/today`)).json();
+  check('today returns the queue, grouped reviews and the next lesson', typeof today.queue?.progress === 'number' && Array.isArray(today.reviews) &&
+    today.reviews.every((group) => Array.isArray(group.covers) && group.covers.length > 0) && 'next' in today && typeof today.onboarding === 'object');
+  check('reviews are counted once per task', new Set(today.reviews.map((group) => group.exerciseId)).size === today.reviews.length && today.queue.reviewsDue === today.reviews.length);
+  const goalRes = await (await postJson('/api/daily-goal', { newCount: 5 })).json();
+  check('daily goal is a new-exercise count on top of the review queue', goalRes.dailyNew === 5 && goalRes.queue?.newTarget === 5);
+  check('daily goal rejects other counts', (await postJson('/api/daily-goal', { newCount: 7 })).status === 400);
+  const onboarding = await (await postJson('/api/onboarding', { pathId: 'job-ready', experience: 'some', minutesPerDay: 30 })).json();
+  check('onboarding stores the plan and offers placement courses', onboarding.pathId === 'job-ready' && Array.isArray(onboarding.placement) && onboarding.placement.length > 0);
+  const chosen = await (await fetch(`${BASE}/api/path`)).json();
+  check('chosen path is stored on the server', chosen.chosenPathId === 'job-ready' && typeof chosen.paths[0].lessonsTotal === 'number');
+  const defaults = await (await fetch(`${BASE}/api/practice/defaults`)).json();
+  check('practice defaults to due reviews or a scoped course, never the whole catalog', defaults.mode === 'daily' || Boolean(defaults.courseId || defaults.courseIds?.length));
+  const firstCourse = courses[0];
+  const checkSet = await (await fetch(`${BASE}/api/practice?mode=check&courseId=${firstCourse.id}`)).json();
+  const perLesson = new Map();
+  for (const item of checkSet.items) perLesson.set(item.lessonTitle, (perLesson.get(item.lessonTitle) ?? 0) + 1);
+  check('skill check asks up to two probes per lesson', checkSet.items.length > 0 && [...perLesson.values()].every((n) => n <= 2) && [...perLesson.values()].some((n) => n === 2));
+  const search = await (await fetch(`${BASE}/api/search?q=${encodeURIComponent(firstCourse.title)}`)).json();
+  check('search returns the course first', search[0]?.kind === 'course' && search[0]?.title === firstCourse.title, JSON.stringify(search.slice(0, 2)));
+  const sitemap = await (await fetch(`${BASE}/api/search?q=map`)).json();
+  check('search matches on word boundaries', sitemap.length > 0 && sitemap.every((r) => !/sitemap/i.test(r.title) || /\bmap/i.test(`${r.title} ${r.excerpt}`)));
+  const detail = await (await fetch(`${BASE}/api/courses/${firstCourse.id}`)).json();
+  const firstLesson = detail.modules.find((mod) => !mod.lab).lessons[0];
+  check('course detail reports lesson completion and the lab as extras', typeof firstLesson.complete === 'boolean' && detail.modules.some((mod) => mod.lab === true) && typeof detail.lessonsTotal === 'number');
+  const lessonC = await (await fetch(`${BASE}/api/lessons/${firstCourse.id}/${detail.modules[0].id}/${firstLesson.id}`)).json();
+  check('lesson payload carries completion, Quick recall and pre-test probes', typeof lessonC.complete === 'boolean' && Array.isArray(lessonC.lesson.recall) && Array.isArray(lessonC.lesson.pretest) &&
+    lessonC.lesson.recall.every((ex) => (ex.id.includes('/practice-lab/') || typeof ex.recallOf?.id === 'string') && !('blanks' in ex) && !('bugLines' in ex)));
+  const map = await (await fetch(`${BASE}/api/mastery-map?course=${firstCourse.id}`)).json();
+  check('mastery map lists modules × lessons with a state per cell', map.modules?.length > 0 && map.modules.every((mod) => mod.lessons.every((cell) => typeof cell.state === 'string')));
+  const week = await (await fetch(`${BASE}/api/week`)).json();
+  check('weekly review covers seven days', week.days?.length === 7 && typeof week.totals?.reviewsCleared === 'number');
+  const anki = await fetch(`${BASE}/api/export/anki?course=${firstCourse.id}`);
+  const ankiText = await anki.text();
+  check('Anki export is tab-separated text with a header', anki.status === 200 && ankiText.startsWith('#separator:tab') && ankiText.split('\n').slice(3).filter(Boolean).every((line) => line.split('\t').length === 3));
+  check('session log accepts a timed session', (await postJson('/api/practice/sessions', { mode: 'unsolved', timed: true, limitSeconds: 300, items: [{ exerciseId: pub?.id ?? quizEx?.id, ms: 4200, outcome: 'passed' }] })).status === 201);
+  check('restore refuses an unknown backup', (await postJson('/api/backups/restore', { name: 'nope.db' })).status === 400);
+
+  // Wave 17: dismissals live on the server; a skipped pre-test stays skipped.
+  const lessonKey = `${firstCourse.id}/${detail.modules[0].id}/${firstLesson.id}`;
+  const dismissed = await (await postJson('/api/dismissals', { pretest: [lessonKey, 'no/such/lesson'], placement: [firstCourse.id] })).json();
+  check('dismissals are stored and unknown keys dropped', dismissed.pretest.includes(lessonKey) && !dismissed.pretest.includes('no/such/lesson') && dismissed.placement.includes(firstCourse.id));
+  const lessonD = await (await fetch(`${BASE}/api/lessons/${lessonKey}`)).json();
+  check('a dismissed pre-test is not served again', lessonD.pretestDismissed === true && lessonD.lesson.pretest.length === 0);
+  check('dismissals reject a bad body', (await postJson('/api/dismissals', { pretest: 'x' })).status === 400);
+  const todayD = await (await fetch(`${BASE}/api/today`)).json();
+  check('Today reports placement dismissals from the server', Array.isArray(todayD.placementDone) && todayD.placementDone.includes(firstCourse.id));
+
+  // Wave 17: project workspace.
+  const projects = await (await fetch(`${BASE}/api/workspaces`)).json();
+  check('project workspaces are listed', Array.isArray(projects) && projects.some((p) => p.id === 'task-api') && projects.every((p) => p.accepted === 0));
+  const project = await (await fetch(`${BASE}/api/workspaces/task-api`)).json();
+  check('workspace view carries files and visible tests, never hidden ones', Object.keys(project.files ?? {}).length > 0 && project.milestones?.[0]?.hiddenCount > 0 && !JSON.stringify(project).includes('hidden.test'));
+  const putBad = await fetch(`${BASE}/api/workspaces/task-api/files`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ files: { 'test/x.test.js': '' } }) });
+  check('workspace refuses files under test/', putBad.status === 400);
+  const locked = await postJson('/api/workspaces/task-api/run', { milestoneId: project.milestones[1].id, files: project.files });
+  check('workspace milestones run in order', locked.status === 400);
+  const starterRun = await (await postJson('/api/workspaces/task-api/run', { milestoneId: project.milestones[0].id, files: project.files })).json();
+  check('the starter fails milestone 1 and hidden failures carry no message', starterRun.pass === false && starterRun.results.some((r) => r.hidden) && starterRun.results.filter((r) => r.hidden).every((r) => r.message === undefined), JSON.stringify(starterRun.results?.slice(0, 2)));
+  const zipRes = await fetch(`${BASE}/api/workspaces/task-api/export`);
+  const zipBytes = Buffer.from(await zipRes.arrayBuffer());
+  check('workspace export is a zip', zipRes.status === 200 && zipBytes.readUInt32LE(0) === 0x04034b50 && /zip/.test(zipRes.headers.get('content-type') ?? ''));
+  check('unknown workspace → 404', (await fetch(`${BASE}/api/workspaces/nope`)).status === 404);
 
   console.log(failures === 0 ? '\nSMOKE PASS' : `\nSMOKE FAIL (${failures})`);
 } catch (err) {

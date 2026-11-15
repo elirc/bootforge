@@ -188,7 +188,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
       { text: '**Estimates.** 500,000 / 4 = 125,000 writes per second, about 12.5 MB/s at 100 bytes each. Requests are 400x smaller. So the write path for locations is the scaling problem, and matching is the correctness problem.',
         question: 'Where should current driver locations live?', options: ['In memory, in a grid-cell index sharded by region', 'In a relational table with an index on (lat, lng)', 'In object storage'], answer: 0 },
       { text: '**Data and high-level design.** Location service: drivers send updates to a regional in-memory index keyed by cell (a city fits on one shard, big cities split by cell ranges). A log stream copies updates to analytics. Matching service: reads candidates from the index, ranks them, and claims one.',
-        question: 'Two dispatchers pick driver d42 for two riders at the same instant. What prevents a double assignment?', options: ['An atomic compare-and-set on the driver\'s status; the loser moves to its next candidate', 'Hoping it is rare', 'A nightly reconciliation job'], answer: 0 },
+        question: 'Two dispatchers pick driver d42 for two riders at the same instant. What prevents a double assignment?', options: ['An atomic compare-and-set on the driver\'s status; the loser moves to its next candidate', 'Hoping it is rare', 'A nightly reconciliation job that finds double-assigned drivers and cancels one of the rides'], answer: 0 },
       { text: '**Deep dive.** The claim is `if status == available then status = reserved(rideId)`, done atomically in the index or a small store. The driver then has 15 s to accept; on decline or timeout, the reservation is released and matching continues. **Wrap-up**: hot spots (stadium exits) mean a cell with thousands of requests, handled by finer cells and batching; if the index shard dies, drivers re-send within 4 s, so it rebuilds itself quickly.' },
     ],
     hints: ['Find the dominant load, then the correctness rule.'],
@@ -227,7 +227,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
         return out;
       }
     `,
-    hints: ['Split on `:` and convert both parts to numbers before adding.'],
+    hints: ['Split on `:` and convert both parts to numbers before adding.', "Loop the row offset from -1 to 1 in the outer loop and the column offset in the inner loop, pushing `(row + dr) + ':' + (col + dc)`."],
     explanation: 'The neighbor ring is computed, not stored, which is what makes grid indexes cheap. Note the parentheses around `c + dc`: without them, string concatenation would glue the digits together.',
   }),
   fnEx({
@@ -330,6 +330,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
     cases: [
       [{ lat: 0, lng: 0 }, [{ id: 'a', lat: 0.002, lng: 0, rating: 4.9 }, { id: 'b', lat: 0.001, lng: 0.001, rating: 4.5 }, { id: 'c', lat: 0, lng: 0.002, rating: 4.95 }, { id: 'd', lat: 0.01, lng: 0, rating: 5 }], 3],
       [{ lat: 1, lng: 1 }, [{ id: 'z', lat: 1, lng: 1, rating: 4 }, { id: 'y', lat: 1, lng: 1, rating: 4 }], 5],
+      [{"lat":1,"lng":1},[{"id":"b","lat":2,"lng":1,"rating":4.5},{"id":"a","lat":0,"lng":1,"rating":4.5},{"id":"c","lat":1,"lng":2,"rating":4.9},{"id":"d","lat":1,"lng":1,"rating":3}],10],
     ].map((args) => ({ args, expect: rankRef(...args) })),
     starter: S('rankCandidates(rider, drivers, k)'),
     solution: code`
@@ -341,7 +342,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
           .map((x) => x.id);
       }
     `,
-    hints: ['Copy the array before sorting; `sort` mutates.'],
+    hints: ['Copy the array before sorting; `sort` mutates.', "Sort the copy by squared distance `(d.lat - rider.lat) ** 2 + (d.lng - rider.lng) ** 2`, then `b.rating - a.rating`, then id; then take `slice(0, k)` and map to ids."],
     explanation: 'Squared distance ranks the same as distance without a square root, and over a few hundred meters the flat approximation is fine. A ranked list (not a single pick) is what lets the dispatcher fall back to the next driver when a claim fails.',
   }),
   fnEx({
@@ -370,6 +371,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
     cases: [
       [[{ rideId: 'r1', driverId: 'd42' }, { rideId: 'r2', driverId: 'd42' }, { rideId: 'r2', driverId: 'd7' }, { rideId: 'r1', driverId: 'd9' }]],
       [[{ rideId: 'r1', driverId: 'd1' }, { rideId: 'r2', driverId: 'd2' }]],
+      [[{"rideId":"r1","driverId":"d1"},{"rideId":"r1","driverId":"d2"},{"rideId":"r2","driverId":"d1"},{"rideId":"r2","driverId":"d2"},{"rideId":"r3","driverId":"d3"}]],
     ].map((args) => ({ args, expect: claimsRef(...args) })),
     starter: S('resolveClaims(claims)'),
     solution: code`
@@ -383,7 +385,7 @@ cellOf(37.7749, -122.4194, 0.01);  // '3777:-12242'
         });
       }
     `,
-    hints: ['Track claimed drivers and claimed rides separately.'],
+    hints: ['Track claimed drivers and claimed rides separately.', "A claim is ok only when neither Set already has its id. Add the ride and the driver to their Sets only when the claim succeeds."],
     explanation: 'Each successful claim flips two flags atomically: the driver is reserved and the ride is assigned. The second dispatcher\'s claim on `d42` fails, so it retries with its next candidate `d7`. In production the same check runs as a single conditional write per driver.',
     skills: ['consistency'],
   }),
@@ -536,11 +538,11 @@ Both buyers saw 1, so both succeed. The fix is one atomic step: \`UPDATE invento
     prompt: '2M fans, 50k seats, sales open at 10:00. Walk through the answer and predict each move.',
     steps: [
       { text: '**Estimates.** At 10:00, 2M fans refresh every 5 s: 400k requests per second. The booking database can handle maybe 5k transactions per second.',
-        question: 'What is the first design move?', options: ['Put a waiting room in front that admits users at a fixed rate', 'Shard the booking database 80 ways', 'Ask users to come back later'], answer: 0 },
+        question: 'What is the first design move?', options: ['Put a waiting room in front that admits users at a fixed rate', 'Shard the booking database 80 ways so each shard sees a small share', 'Ask users to come back later'], answer: 0 },
       { text: 'The waiting room is static pages from the CDN plus a lightweight queue service. Joining returns a position; the page polls cheaply. The queue admits **2,000 users per second**, comfortably under booking capacity.',
         question: 'How long until the last of 2M fans is admitted at 2,000 per second?', options: ['About 17 minutes', 'About 17 seconds', 'About 3 hours'], answer: 0 },
       { text: '2,000,000 / 2,000 = 1,000 seconds, about **16 min 40 s**. But 50k seats at, say, a 60% purchase rate are gone after roughly 83k admissions, about 42 seconds. So the waiting room must also broadcast "sold out" quickly to everyone still queued.',
-        question: 'Admitted users hold seats for 5 minutes. A buyer\'s card is declined. What happens to their seat?', options: ['The hold expires and the seat returns to the pool for the next admitted users', 'The seat stays held until support releases it', 'The seat is sold anyway'], answer: 0 },
+        question: 'Admitted users hold seats for 5 minutes. A buyer\'s card is declined. What happens to their seat?', options: ['The hold expires and the seat returns to the pool for the next admitted users', 'The seat stays held until a support agent reviews the order and releases it by hand', 'The seat is sold anyway'], answer: 0 },
       { text: 'Holds are rows with an expiry. A sweeper (or a lazy check on read) returns expired seats to the pool, and the waiting room can briefly reopen. **Correctness**: every hold is an atomic conditional update, so 50k seats produce at most 50k holds. **Fairness and bots**: admission tokens are HMAC-signed with user id and expiry, and each account can hold at most 4 seats.' },
     ],
     hints: ['Absorb, admit at a fixed rate, take seats atomically, expire holds.'],
@@ -615,6 +617,7 @@ Both buyers saw 1, so both succeed. The fix is one atomic step: \`UPDATE invento
         assert.deepStrictEqual(room.tick(), ['b']);
         assert.deepStrictEqual(room.tick(), ['c']);
         assert.deepStrictEqual(room.tick(), []);`),
+      { name: "statuses, batches of two, and joining after admission", code: "assert.equal(typeof mod.createWaitingRoom, 'function', 'export a function named createWaitingRoom');\nconst room = mod.createWaitingRoom(2);\nassert.equal(room.status('x'), 'unknown');\nassert.equal(room.join('a'), 1);\nassert.equal(room.join('b'), 2);\nassert.equal(room.join('c'), 3);\nassert.equal(room.status('c'), 'waiting');\nassert.deepStrictEqual(room.tick(), ['a', 'b']);\nassert.equal(room.status('a'), 'admitted');\nassert.equal(room.join('b'), 0, 'joining after admission returns 0');\nassert.equal(room.join('c'), 1);\nassert.equal(room.join('d'), 2);\nassert.deepStrictEqual(room.tick(), ['c', 'd']);\nassert.deepStrictEqual(room.tick(), []);\nassert.equal(room.status('d'), 'admitted');" },
     ],
     hints: ['An array is the line; a Set remembers who was admitted.', '`splice(0, n)` removes and returns the first n entries.'],
     explanation: 'Idempotent join is the important detail: fans will refresh, and a refresh must not push them to the back or give them a second spot. The admit rate is the one knob that protects the booking system, so it is set from the booking capacity you estimated.',
@@ -645,7 +648,7 @@ Both buyers saw 1, so both succeed. The fix is one atomic step: \`UPDATE invento
         return { sold, finalStock: stock };
       }
     `,
-    hints: ['Each buyer acts on the value it read, not on the current stock.'],
+    hints: ['Each buyer acts on the value it read, not on the current stock.', "Keep a map from buyer to the stock they read. On a write, if `read[buyer] > 0`, set `stock = read[buyer] - 1` and count a sale, even if another buyer already sold."],
     explanation: 'With interleaved reads, 3 seats produce 4 sales and the stock still reads 1 at the end: the counter lies and the venue is oversold. Serial order (second case) is fine, which is why this bug hides in testing and appears at 10:00 on sale day.',
     skills: ['consistency', 'sql-transactions'],
   }),
@@ -673,7 +676,7 @@ Both buyers saw 1, so both succeed. The fix is one atomic step: \`UPDATE invento
         return { sold, rejected, remaining: stock };
       }
     `,
-    hints: ['The check and the subtraction belong to the same step.'],
+    hints: ['The check and the subtraction belong to the same step.', "For each request in order: if `qty <= stock`, subtract and push the buyer to `sold`; otherwise push them to `rejected`."],
     explanation: 'When the check and the update are one indivisible operation (one SQL statement with `WHERE stock >= ?`, or a single-threaded counter), there is no window for another buyer to sneak in. Note that b is rejected for 2 seats while c still gets 1: partial availability is a product decision worth mentioning.',
     skills: ['consistency', 'sql-transactions'],
   }),
@@ -983,9 +986,9 @@ Without normalization, one page looks like many, and the crawler wastes its budg
       { text: '**Cardinality first.** Series = 50,000 hosts x 200 metrics = 10M. Points per second = 10M / 10 = **1M points per second**.',
         question: 'At 16 bytes per point, how much raw data per day?', options: ['About 1.4 TB', 'About 14 GB', 'About 140 TB'], answer: 0 },
       { text: '1M points/s x 86,400 s x 16 bytes = **1.38 TB per day** of raw points. A year of raw data would be about 500 TB.',
-        question: 'How do you avoid storing a year of raw 10-second data?', options: ['Roll up into 1-minute and 1-hour buckets and expire raw data after a few days', 'Compress it with gzip', 'Sample one host in ten'], answer: 0 },
+        question: 'How do you avoid storing a year of raw 10-second data?', options: ['Roll up into 1-minute and 1-hour buckets and expire raw data after a few days', 'Compress it with gzip', 'Sample one host in ten and multiply its numbers by ten to estimate the whole fleet'], answer: 0 },
       { text: 'Rollups keep count, sum, min, max (and a histogram) per bucket. 1-hour rollups are 360x fewer points than raw, so a year of them is about 1.4 TB. Raw data lives 3 days for debugging.',
-        question: 'A dashboard needs p99 latency across all hosts. How is it computed?', options: ['Merge the per-host histograms for the window, then read the 99th percentile', 'Average each host\'s p99', 'Take the maximum host p99'], answer: 0 },
+        question: 'A dashboard needs p99 latency across all hosts. How is it computed?', options: ['Merge the per-host histograms for the window, then read the 99th percentile', 'Average each host\'s p99', 'Take the maximum host p99, since the slowest host is what the worst users actually see'], answer: 0 },
       { text: 'Histograms (counts per latency bucket) can be added, so merging is exact up to bucket width, while averaging percentiles is mathematically wrong. **Wrap-up**: ingest via a partitioned log keyed by series id (hash) to spread load; alerting reads the 1-minute rollup stream; the biggest risk is a cardinality explosion from a bad label, so ingestion enforces a per-metric series limit.' },
     ],
     hints: ['Cardinality, volume, retention tiers, then percentiles.'],
@@ -1107,6 +1110,7 @@ Without normalization, one page looks like many, and the crawler wastes its budg
     cases: [
       [[{ url: 'https://a.com/p', body: '<h1>Hello</h1>  World' }, { url: 'https://mirror.com/p', body: '<H1>hello</h1>\n world ' }, { url: 'https://a.com/q', body: 'Other' }, { url: 'https://b.com/p', body: '<h1>Hello</h1> World' }]],
       [[{ url: 'x', body: 'a' }]],
+      [[{"url":"u1","body":"Hello   World"},{"url":"u2","body":"  hello\n\tworld "},{"url":"u3","body":"Hello World!"},{"url":"u4","body":"HELLO WORLD"}]],
     ].map((args) => ({ args, expect: dedupeRef(...args) })),
     starter: S('dedupePages(pages)'),
     solution: code`
@@ -1122,7 +1126,7 @@ Without normalization, one page looks like many, and the crawler wastes its budg
         return { unique, duplicates };
       }
     `,
-    hints: ['`/\\s+/g` matches runs of whitespace, including newlines.'],
+    hints: ['`/\\s+/g` matches runs of whitespace, including newlines.', "Fingerprint with `body.toLowerCase().replace(/\\s+/g, ' ').trim()` and keep a Map from fingerprint to the first URL that had it."],
     explanation: 'Mirrors and session-id variants produce the same content under different URLs. Real crawlers store a hash of the fingerprint (and use similarity hashes for near-duplicates), but the idea is the same: decide "seen" by content as well as by URL.',
     skills: ['data-transformation'],
   }),
@@ -1152,7 +1156,7 @@ Without normalization, one page looks like many, and the crawler wastes its budg
         return [...buckets.values()].sort((a, b) => a.t - b.t);
       }
     `,
-    hints: ['Group by bucket start in a Map, then sort the values.'],
+    hints: ['Group by bucket start in a Map, then sort the values.', "For each point update the bucket's `count`, `sum`, `min` and `max` (create it on first sight), then sort the Map's values by `t`."],
     explanation: 'Count, sum, min, and max are all **mergeable**: two 1-minute buckets combine into a 2-minute bucket exactly, and the average is just sum over count. That property is what makes multi-level rollups cheap.',
     skills: ['observability', 'data-transformation'],
   }),
@@ -1372,7 +1376,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
       { text: '2M x 25% = **500k** push candidates. Each chunk job applies preferences: muted the creator? quiet hours in the user\'s local time? Users in quiet hours get the item in their in-app inbox only.',
         question: 'The post event arrives twice because of an upstream retry. How do you avoid double pushes?', options: ['Dedupe on (userId, eventId) before sending', 'Ask the upstream service not to retry', 'Send twice; users will not mind'], answer: 0 },
       { text: 'A dedupe key `(userId, "post:" + postId)` is recorded with a TTL; the second delivery finds it and is dropped. A per-user cap (say 20 pushes an hour) stops runaway loops from any producer.',
-        question: 'How are 500k pushes sent to the push provider efficiently?', options: ['Grouped into batches per provider and sent from per-channel queues at a controlled rate', 'One HTTP request per push from the fan-out worker', 'All at once in a single request'], answer: 0 },
+        question: 'How are 500k pushes sent to the push provider efficiently?', options: ['Grouped into batches per provider and sent from per-channel queues at a controlled rate', 'One HTTP request per push from the fan-out worker, opened fresh for every follower in the list', 'All at once in a single request'], answer: 0 },
       { text: 'Per-channel queues feed sender workers that batch (for example 500 tokens per request) and respect provider rate limits, retrying with backoff. **Priority**: a security alert goes to a high-priority queue that skips the line. **Wrap-up**: invalid device tokens returned by the provider are deleted; metrics track delivery latency per channel and the share of notifications dropped by caps.' },
     ],
     hints: ['Fan out in chunks, filter, dedupe, cap, batch.'],
@@ -1393,7 +1397,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         return hour >= start || hour < end;
       }
     `,
-    hints: ['Handle the wrapping case separately: it needs `||`.'],
+    hints: ['Handle the wrapping case separately: it needs `||`.', "Without wrapping the test is `start <= hour && hour < end`; when `start > end` it is `hour >= start || hour < end`; when they are equal, return `false`."],
     explanation: 'A wrapping window is the union of two ranges (from start to midnight, and from midnight to end), which is why it needs `||`. The exclusive end means a 22-to-7 window lets notifications through again at 07:00.',
   }),
   fnEx({
@@ -1418,6 +1422,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         { id: 'u1', channels: ['push', 'email'], muted: [], quietStart: 22, quietEnd: 7, localHour: 23 },
         { id: 'u4', channels: ['push'], muted: ['comment'], quietStart: 22, quietEnd: 7, localHour: 2 },
       ]],
+      [{"type":"mention","urgent":true},[{"id":"a","channels":["push"],"muted":["mention"],"quietStart":0,"quietEnd":0,"localHour":3},{"id":"b","channels":["push","email"],"muted":[],"quietStart":22,"quietEnd":7,"localHour":23},{"id":"c","channels":["email"],"muted":["comment"],"quietStart":9,"quietEnd":17,"localHour":10},{"id":"d","channels":["push"],"muted":[],"quietStart":9,"quietEnd":9,"localHour":9}]],
     ].map((args) => ({ args, expect: fanoutPlanRef(...args) })),
     starter: S('fanoutPlan(event, users)'),
     solution: code`
@@ -1484,6 +1489,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         assert.equal(n.send('u1', 'a', 30), 'duplicate', 'dedupe is checked first');
         assert.equal(n.send('u1', 'c', 3600000), 'sent', 'the first send left the window');
         assert.equal(n.send('u1', 'd', 3600005), 'rate-limited', 'b and c are still inside the window');`),
+      { name: "per-user limits, the exact window edge, and unrecorded attempts", code: "assert.equal(typeof mod.createNotifier, 'function', 'export a function named createNotifier');\nconst n = mod.createNotifier({ perUserPerHour: 1 });\nassert.equal(n.send('a', 'k', 0), 'sent');\nassert.equal(n.send('b', 'k', 1), 'sent', 'limits and dedupe are per user');\nassert.equal(n.send('a', 'k', 3599999), 'duplicate');\nassert.equal(n.send('a', 'k', 3600000), 'sent', 'a send exactly one hour old is outside the window');\nassert.equal(n.send('a', 'z', 3600001), 'rate-limited');\nassert.equal(n.send('a', 'z', 7200000), 'sent', 'rate-limited attempts are not recorded');" },
     ],
     hints: ['Drop entries older than an hour before checking anything.', 'Check the dedupe key before the cap.'],
     explanation: 'Dedupe makes delivery idempotent against upstream retries, and the cap is a circuit breaker against buggy producers that would otherwise spam a user. A sliding one-hour window is easy to reason about; at scale, the same logic lives in a fast key-value store with TTLs.',
@@ -1518,7 +1524,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         });
       }
     `,
-    hints: ['A Map keeps insertion order, so groups come out in first-appearance order.'],
+    hints: ['A Map keeps insertion order, so groups come out in first-appearance order.', "Key each group by verb and target, keep its distinct actors in an array, and pick the wording from the actor count: 1, 2, or more."],
     explanation: 'Collapsing turns a burst of 50 likes into one notification, which is better for users and 50x cheaper to deliver. In the pipeline it sits just before sending, over a short buffering window per user.',
     skills: ['data-transformation'],
   }),
@@ -1587,6 +1593,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         assert.deepStrictEqual(p.online('d', 1), ['amy']);
         assert.deepStrictEqual(p.online('nope', 1), []);
         p.leave('nope', 'x');`),
+      { name: "TTL edge, refreshed heartbeats, separate documents", code: "assert.equal(typeof mod.createPresence, 'function', 'export a function named createPresence');\nconst p = mod.createPresence(100);\np.heartbeat('d1', 'bob', 0);\np.heartbeat('d1', 'al', 50);\np.heartbeat('d2', 'bob', 60);\nassert.deepStrictEqual(p.online('d1', 99), ['al', 'bob']);\nassert.deepStrictEqual(p.online('d1', 100), ['al'], 'now - last must be below ttlMs');\np.heartbeat('d1', 'bob', 120);\nassert.deepStrictEqual(p.online('d1', 149), ['al', 'bob']);\nassert.deepStrictEqual(p.online('d2', 159), ['bob'], 'documents are separate');\np.leave('d1', 'al');\nassert.deepStrictEqual(p.online('d1', 150), ['bob']);" },
     ],
     hints: ['One map per document from user to last-seen time.', 'Expire lazily inside `online`.'],
     explanation: 'The TTL is the source of truth, so a crashed tab disappears within one TTL without any cleanup message. Heartbeats every few seconds with a TTL of two or three intervals tolerate one lost heartbeat without flicker, a trade-off between freshness and stability worth stating.',
@@ -1600,6 +1607,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
     cases: [
       [[{ user: 'a', t: 0, x: 1, y: 1 }, { user: 'a', t: 30, x: 2, y: 1 }, { user: 'b', t: 40, x: 9, y: 9 }, { user: 'a', t: 100, x: 3, y: 1 }, { user: 'a', t: 150, x: 4, y: 1 }, { user: 'b', t: 160, x: 8, y: 9 }, { user: 'a', t: 210, x: 5, y: 1 }], 100],
       [[{ user: 'a', t: 0, x: 0, y: 0 }, { user: 'a', t: 10, x: 1, y: 0 }], 0],
+      [[{"user":"a","t":0,"x":0,"y":0},{"user":"a","t":40,"x":1,"y":1},{"user":"a","t":80,"x":2,"y":2},{"user":"b","t":85,"x":5,"y":5},{"user":"a","t":100,"x":3,"y":3},{"user":"a","t":130,"x":4,"y":4}],50],
     ].map((args) => ({ args, expect: throttleRef(...args) })),
     starter: S('throttleCursor(events, intervalMs)'),
     solution: code`
@@ -1612,7 +1620,7 @@ The wrapping case needs \`||\`: 23:00 is after the start, 06:00 is before the en
         });
       }
     `,
-    hints: ['Track the last kept time per user, not the last seen time.'],
+    hints: ['Track the last kept time per user, not the last seen time.', "Keep a Map from user to the `t` of their last kept event. Keep an event when the user is missing or `t - last >= intervalMs`, and only then update the Map."],
     explanation: 'Throttling to 10 updates per second (100 ms) cuts broadcast load several times while still looking smooth, especially when clients interpolate between positions. Real implementations also send a trailing update so the final cursor position is never lost; that refinement is a good follow-up point.',
     skills: ['rate-limiting'],
   }),

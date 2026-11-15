@@ -53,7 +53,7 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
     prompt: 'An API outage makes 10,000 jobs fail at the same moment. They all retry after exactly 1 s, then 2 s, then 4 s. What goes wrong?',
     options: [
       'The retries arrive in synchronized waves that can knock the recovering API over again',
-      'Nothing; exponential backoff alone spreads the load',
+      'Nothing; exponential backoff alone already spreads the retries evenly across the window',
       'The jobs retry in random order',
       'The queue runs out of job ids',
     ],
@@ -125,7 +125,7 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
         return Math.floor(rand * exp);
       }
     `,
-    hints: ['Cap first, then scale by `rand`.'],
+    hints: ['Cap first, then scale by `rand`.', "Once `base * 2 ** (attempts - 1)` passes `cap`, the range stops growing; `Math.floor` keeps the result a whole number of ms below the cap."],
     explanation: 'Taking `rand` as an argument keeps the function pure, so tests can check exact values. In production the caller passes `Math.random()`. Capping before scaling keeps every delay inside `[0, cap)`.',
     skills: ['reliability'],
   }),
@@ -147,7 +147,7 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
         return Math.min(cap, Math.floor(base + rand * (prevDelay * 3 - base)));
       }
     `,
-    hints: ['The random range runs from `base` up to three times the previous delay.'],
+    hints: ['The random range runs from `base` up to three times the previous delay.', "Apply `Math.floor` inside and `Math.min(cap, ...)` outside, so a large previous delay can never return more than `cap`."],
     explanation: 'Decorrelated jitter never drops below `base` and grows roughly threefold on average, while each job wanders on its own path. It keeps delays spread out even when jobs started in lockstep.',
     skills: ['reliability'],
   }),
@@ -161,7 +161,7 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
       { text: '1 + 2 + 4 + 8 + 16 + 32 = 63 s. Adding the 60 s wait after failure 7 would reach 123 s, past the 2-minute deadline.',
         question: 'What should maxAttempts be so the last try happens before 120 s?', options: ['7 (the 7th try starts at about 63 s)', '10', '3'], answer: 0 },
       { text: 'With maxAttempts 7, the final try starts at about 63 s plus run time. As a second guard, also pass a `maxElapsedMs` of 120 s so a slow provider cannot push the last try past the deadline.',
-        question: 'The provider replies 429 with `Retry-After: 90`. At 63 s elapsed, what should the policy do?', options: ['Give up: 63 + 90 s exceeds the deadline', 'Wait 90 s and retry', 'Retry immediately'], answer: 0 },
+        question: 'The provider replies 429 with `Retry-After: 90`. At 63 s elapsed, what should the policy do?', options: ['Give up: 63 + 90 s exceeds the deadline', 'Wait 90 s and retry, since the deadline is soft', 'Retry immediately'], answer: 0 },
       { text: 'A retry that would land after the deadline is pointless, so the policy stops with reason "deadline" and the job goes to the dead-letter queue. Bound retries by **attempts and time**, not attempts alone.' },
     ],
     hints: ['Sum the waits before the attempt you care about.'],
@@ -361,6 +361,7 @@ A validation error or a 404 will fail the same way forever. Mark such errors **p
         clock.advance(400);
         assert.deepStrictEqual(b.stats(), { requests: 2, retries: 1 }, 'events at t=0 are now outside the window');
         assert.equal(b.tryRetry(), false, '50% of 2 is 1, already used');`),
+      t('an event exactly windowMs old is outside; the ratio rounds down', `${CLOCK} ${has('createRetryBudget')} const clock = makeClock(0); const b = mod.createRetryBudget({ ratio: 0.5, minPerWindow: 1, windowMs: 100, clock }); assert.equal(b.tryRetry(), true, 'the floor allows one with no traffic'); assert.equal(b.tryRetry(), false); clock.advance(100); assert.equal(b.tryRetry(), true, 'the retry at t=0 left the window at t=100'); assert.deepStrictEqual(b.stats(), { requests: 0, retries: 1 }); const c = mod.createRetryBudget({ ratio: 0.5, minPerWindow: 0, windowMs: 100, clock }); c.recordRequest(); c.recordRequest(); c.recordRequest(); assert.equal(c.tryRetry(), true); assert.equal(c.tryRetry(), false, 'floor(0.5 * 3) is 1');`),
     ],
     hints: ['Keep two arrays of timestamps and filter out old ones before deciding.', 'Inside the window means `time > now - windowMs`.'],
     explanation: 'A budget turns retries from a multiplier into a bounded overhead: during a full outage, retries add at most 10% extra load instead of doubling or tripling it. The floor keeps retries working at low traffic, where a percentage would round down to zero.',
@@ -443,7 +444,7 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
     prompt: 'A job fails on every try because its payload references a product id that never existed. The queue retries without limit. What happens?',
     options: [
       'It loops forever, wasting worker time and hiding the real problem',
-      'It eventually succeeds once the product is created',
+      'It eventually succeeds on its own once the missing product is created',
       'The queue detects it and deletes it automatically',
       'It runs once and stops',
     ],
@@ -531,7 +532,7 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
         return { ...failed, status: 'scheduled', runAt: now + Math.min(cap, base * 2 ** (job.attempts - 1)) };
       }
     `,
-    hints: ['Build the shared `failed` object once, then branch.'],
+    hints: ['Build the shared `failed` object once, then branch.', "Spread the job into a new object so the input is never mutated, and use the job's current `attempts` in the backoff exponent."],
     explanation: 'Recording why a job died (permanent vs exhausted) tells the person reading the DLQ what to do next: exhausted jobs can usually be redriven after an outage, while permanent ones need a fix first.',
     skills: ['background-jobs', 'reliability'],
   }),
@@ -541,11 +542,11 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
     prompt: 'Monday morning the DLQ holds 3,200 `send-receipt` jobs. Work through the triage.',
     steps: [
       { text: 'Group entries by name and error signature. Two buckets: 3,150 x "SMTP 421 try again later" (reason exhausted) and 50 x "template receipt_v3 missing" (reason permanent).',
-        question: 'What does the large "exhausted" bucket most likely mean?', options: ['A provider outage outlasted the retry window', 'A bug in every job', 'Malformed payloads'], answer: 0 },
+        question: 'What does the large "exhausted" bucket most likely mean?', options: ['A provider outage outlasted the retry window', 'A bug that reached every job in the same deploy', 'Malformed payloads'], answer: 0 },
       { text: 'The provider status page confirms an outage from 02:00 to 05:30. The retry window was about 15 minutes, so every job enqueued in that period ran out of attempts.',
-        question: 'Is it safe to redrive the 3,150 jobs now?', options: ['Yes, if the handler is idempotent and the provider has recovered', 'No, they must be deleted', 'Only one at a time by hand'], answer: 0 },
+        question: 'Is it safe to redrive the 3,150 jobs now?', options: ['Yes, if the handler is idempotent and the provider has recovered', 'No, they must be deleted', 'Only one at a time, by hand, after reading each stored error message'], answer: 0 },
       { text: 'Redrive them with a fresh attempt count, in batches so the provider is not hit with 3,150 sends at once. The 50 permanent failures are different: a deploy removed `receipt_v3`.',
-        question: 'What should happen to the 50 template failures first?', options: ['Fix or restore the template, then redrive them', 'Redrive them immediately', 'Increase maxAttempts'], answer: 0 },
+        question: 'What should happen to the 50 template failures first?', options: ['Fix or restore the template, then redrive them', 'Redrive them immediately', 'Increase maxAttempts so they get more chances to pass'], answer: 0 },
       { text: 'Restore the template, redrive the 50, and add an alert on DLQ growth so the next outage is noticed at 02:05 instead of Monday morning.' },
     ],
     hints: ['Grouping turns thousands of entries into a few decisions.'],
@@ -590,6 +591,7 @@ A DLQ with 4,000 entries is unreadable one by one. Group entries by job name and
         assert.equal(dlq.purge(1000, 1000), 0);
         assert.deepStrictEqual(dlq.redrive(() => false, 0), []);
         assert.equal(dlq.size(), 1);`),
+      t('redrive gives the predicate copies and keeps the order of the rest', `${has('createDeadLetterQueue')} const dlq = mod.createDeadLetterQueue(); dlq.add({ id: 'a', name: 'x', attempts: 2 }, 'exhausted', 1); dlq.add({ id: 'b', name: 'y', attempts: 5, lastError: 'boom' }, 'permanent', 2); dlq.add({ id: 'c', name: 'x', attempts: 2 }, 'exhausted', 3); assert.deepStrictEqual(dlq.redrive((e) => { e.job.name = 'mutated'; return false; }, 0), []); assert.deepStrictEqual(dlq.list().map((e) => e.job.name), ['x', 'y', 'x']); assert.deepStrictEqual(dlq.redrive((e) => e.job.id === 'b', 5), [{ id: 'b', name: 'y', attempts: 0, status: 'queued', runAt: 5 }]); assert.deepStrictEqual(dlq.list().map((e) => e.job.id), ['a', 'c']); assert.equal(dlq.purge(100, 100), 0, '99 ms old is kept'); assert.equal(dlq.size(), 2);`),
     ],
     hints: ['Store `{ job: { ...job }, reason, deadAt }` entries.', 'Use rest destructuring to drop `lastError`: `const { lastError, ...rest } = job`.'],
     explanation: 'Redrive must reset `attempts`, or a job that died with 5 of 5 attempts would get no retries at all after the fix. Purging keeps the DLQ from becoming a permanent junk drawer once entries are too old to matter.',
@@ -875,7 +877,7 @@ function processOnce(db, jobId, work) {
     options: [
       'Running more than once for the same job, even after a previous run succeeded',
       'Never running at all',
-      'Running exactly once, so no special care is needed',
+      'Running exactly once per job, so handlers need no special care about duplicates',
       'Running only after a manual approval',
     ],
     answer: 0,
@@ -919,11 +921,11 @@ function processOnce(db, jobId, work) {
     prompt: 'A `charge-order` job calls a payment API and then marks the order paid. Make it safe to run twice. Predict each step.',
     steps: [
       { text: 'Version 1: `await payments.charge(order.total); await db.markPaid(order.id);`. The worker crashes after the charge succeeds but before `markPaid`. The job is redelivered.',
-        question: 'What happens on the redelivery?', options: ['The customer is charged a second time', 'Nothing; the API remembers', 'The job is skipped'], answer: 0 },
+        question: 'What happens on the redelivery?', options: ['The customer is charged a second time', 'Nothing; the payment API remembers the first call', 'The job is skipped'], answer: 0 },
       { text: 'The API has no idea the second call is a repeat. Fix: pass an idempotency key, `payments.charge(order.total, { idempotencyKey: job.id })`. The provider returns the original charge for a repeated key.',
-        question: 'Two workers run the job at the same moment (a lease expired). Is the charge still safe?', options: ['Yes, the provider deduplicates by key', 'No, both charges go through', 'Only if the workers share memory'], answer: 0 },
+        question: 'Two workers run the job at the same moment (a lease expired). Is the charge still safe?', options: ['Yes, the provider deduplicates by key', 'No, both charges go through', 'Only if both workers share the same process memory'], answer: 0 },
       { text: 'The provider sees the same key twice and charges once. Now `markPaid` runs twice, but `UPDATE orders SET status = \'paid\'` writes an absolute value, so the second run changes nothing.',
-        question: 'What if `markPaid` instead did `paid_count = paid_count + 1`?', options: ['The counter would double on a redelivery', 'Still safe', 'It would throw'], answer: 0 },
+        question: 'What if `markPaid` instead did `paid_count = paid_count + 1`?', options: ['The counter would double on a redelivery', 'Still safe', 'It would throw a duplicate key error on redelivery'], answer: 0 },
       { text: 'Increments are not idempotent. Either write absolute values, or record the job id in a processed table with a unique key in the same transaction. Each step of the handler is now safe to repeat, so the whole handler is.' },
     ],
     hints: ['Check each step separately: is it safe to run twice?'],
@@ -1062,6 +1064,7 @@ function processOnce(db, jobId, work) {
         assert.equal(mod.processOnce(db, 'job-3', (d) => d.prepare('INSERT INTO ledger (account, amount) VALUES (?, ?)').run('ada', 10)), 'processed');
         assert.equal(db.prepare('SELECT SUM(amount) AS s FROM ledger').get().s, 10);
         db.exec('BEGIN'); db.exec('COMMIT');`),
+      t('a duplicate never calls work and leaves no open transaction', `${SQLITE} ${has('processOnce')} const db = new DatabaseSync(':memory:'); db.exec('CREATE TABLE processed_jobs (job_id TEXT PRIMARY KEY); CREATE TABLE ledger (id INTEGER PRIMARY KEY, amount INTEGER NOT NULL);'); let calls = 0; const work = (d) => { calls++; d.prepare('INSERT INTO ledger (amount) VALUES (?)').run(7); }; assert.equal(mod.processOnce(db, 'a', work), 'processed'); assert.equal(mod.processOnce(db, 'a', work), 'duplicate'); assert.equal(calls, 1); db.exec('BEGIN'); db.exec('COMMIT'); assert.equal(mod.processOnce(db, 'b', work), 'processed'); assert.equal(calls, 2); assert.deepStrictEqual(db.prepare('SELECT job_id FROM processed_jobs ORDER BY job_id').all().map((r) => r.job_id), ['a', 'b']);`),
     ],
     hints: ['`db.prepare(sql).run(...)` returns an object with `changes`.', 'Every exit path must end the transaction: COMMIT on success, ROLLBACK on duplicate or error.'],
     explanation: 'The unique primary key makes the duplicate check atomic: two workers inserting the same job id cannot both succeed. Committing the marker together with the work means the database never says "done" for work that did not happen, so failed runs stay retryable.',
@@ -1253,7 +1256,7 @@ function processOnce(db, jobId, work) {
         };
       }
     `,
-    hints: ['Build a `Set` of charged keys and a `Set` of known job ids.'],
+    hints: ['Build a `Set` of charged keys and a `Set` of known job ids.', "Completed jobs appear in neither `markCompleted` nor `retry`, but their keys still count as known, so a charge for a completed job is not an orphan."],
     explanation: 'Using the job id as the provider idempotency key is what makes reconciliation possible: the provider\'s records can be joined back to your jobs. Pending-but-charged jobs are recorded, not recharged, and orphans need a human because no job explains them.',
     skills: ['idempotency', 'data-transformation'],
   }),

@@ -60,8 +60,8 @@ Everything in this lesson is simulated with plain counters and arrays so it runs
       prompt:
         'A Node server handles `/report` by running a synchronous loop that takes 2 seconds of CPU. While one `/report` request runs, what happens to a `/health` request on the same process?',
       options: [
-        'It runs in parallel on another thread automatically',
-        'It waits until the 2-second loop finishes, because the event loop cannot interrupt running JavaScript',
+        'It runs in parallel on another thread automatically, since Node has a worker pool',
+        'It waits until the 2-second loop ends; the event loop cannot interrupt it',
         'Node pauses the loop to answer it, then resumes',
         'It fails immediately with 503',
       ],
@@ -92,8 +92,8 @@ Everything in this lesson is simulated with plain counters and arrays so it runs
       options: [
         'Node slows the database down automatically',
         'Chunks that do not fit are silently dropped',
-        'The unsent data piles up in the process\'s memory (about 45 MB more every second) until the process runs out of memory',
-        'write() throws after the highWaterMark is reached',
+        'Unsent data piles up in memory, about 45 MB a second, until it runs out',
+        'write() throws an error once the highWaterMark is reached, which ends the export',
       ],
       answer: 2,
       skills: [SD, 'reliability'],
@@ -346,7 +346,7 @@ Everything in this lesson is simulated with plain counters and arrays so it runs
           return out;
         }
       `,
-      hints: ['Create the empty arrays with `Array.from({ length: workers }, () => [])`, not `fill([])`, which shares one array.'],
+      hints: ["Item i goes to worker i % workers; each worker needs its own array.", 'Create the empty arrays with `Array.from({ length: workers }, () => [])`, not `fill([])`, which shares one array.'],
       explanation:
         'Round robin is the default because it is simple and fair when requests cost about the same. Its weakness shows when they do not: one worker can collect all the slow jobs. The `fill([])` trap is the same reference-sharing bug from Arrays & Objects, where every slot would point to one array.',
     }),

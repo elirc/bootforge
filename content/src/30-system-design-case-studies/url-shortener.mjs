@@ -68,7 +68,7 @@ Line by line: zero is a special case because the loop would never run. Each pass
       prompt: 'A shortener serves about 100 redirects for every link created. Which path deserves most of the optimization effort?',
       options: [
         'The redirect path: lookups by code, served from cache where possible',
-        'The create path: generating codes as fast as possible',
+        'The create path: generating unique codes and inserting rows as fast as possible',
         'The analytics dashboard',
         'Neither; a 100:1 ratio means load is balanced',
       ],
@@ -93,7 +93,7 @@ Line by line: zero is a special case because the loop would never run. Each pass
       prompt: 'Product wants an accurate click count for every short link. Which redirect status should the service return?',
       options: [
         '302 Found, because browsers do not cache it, so every click reaches the service',
-        '301 Moved Permanently, because it is faster',
+        '301 Moved Permanently, because browsers cache it and every later click is faster',
         '200 OK with the long URL in the body',
         '404, then let the client retry',
       ],
@@ -324,6 +324,7 @@ Line by line: zero is a special case because the loop would never run. Each pass
       tests: [
         t('blocks are consecutive', "assert.equal(typeof mod.createAllocator, 'function', 'export createAllocator'); const a = mod.createAllocator(1000); assert.deepStrictEqual(a.lease(), { from: 1, to: 1001 }); assert.deepStrictEqual(a.lease(), { from: 1001, to: 2001 });"),
         t('two servers never share ids', "assert.equal(typeof mod.createIdSource, 'function', 'export createIdSource'); const alloc = mod.createAllocator(3); const a = mod.createIdSource(alloc); const b = mod.createIdSource(alloc); assert.equal(b.next(), 1, 'b asked first, so b gets the first block (lease lazily)'); assert.equal(a.next(), 4); assert.equal(a.next(), 5); assert.equal(a.next(), 6); assert.equal(a.next(), 7, 'a leases a fresh block'); assert.equal(b.next(), 2); assert.equal(b.next(), 3); assert.equal(b.next(), 10);"),
+        t("lazy leasing with tiny blocks", "const alloc = mod.createAllocator(1); const s = mod.createIdSource(alloc); assert.deepStrictEqual(alloc.lease(), { from: 1, to: 2 }, 'creating a source must not lease a block'); assert.deepStrictEqual([s.next(), s.next(), s.next()], [2, 3, 4]); assert.deepStrictEqual(alloc.lease(), { from: 5, to: 6 });"),
       ],
       hints: ['The allocator only needs one number: where the next block starts.', 'The source keeps its block and a cursor; lease when the cursor reaches block.to.'],
       skills: ['scalability', 'closures'],
@@ -427,7 +428,7 @@ The naive approach runs \`UPDATE links SET clicks = clicks + 1\` on every redire
         'Link popularity is skewed: a small set of hot links gets most of the clicks',
         'The cache compresses records 6,000 to 1',
         'Most redirects are for links that do not exist',
-        'The database is faster than the cache, so misses do not matter',
+        'The database is faster than the cache, so cache misses never cost anything extra',
       ],
       answer: 0,
       hints: ['Think about how clicks are distributed across links.'],
@@ -442,7 +443,7 @@ The naive approach runs \`UPDATE links SET clicks = clicks + 1\` on every redire
         'Every request contends for a lock on the same row, so redirects queue behind writes',
         'The clicks column overflows',
         'The cache hit ratio drops to zero',
-        'Nothing; databases handle single-row updates at any rate',
+        'Nothing; a database handles single-row updates at any rate, so redirects stay just as fast',
       ],
       answer: 0,
       hints: ['All 20,000 writes target one row.'],
@@ -638,6 +639,8 @@ The naive approach runs \`UPDATE links SET clicks = clicks + 1\` on every redire
       `,
       tests: [
         t('batches and resets', "assert.equal(typeof mod.createClickCounter, 'function', 'export createClickCounter'); const c = mod.createClickCounter(); for (const x of ['b', 'a', 'b', 'b', 'c']) c.record(x); assert.equal(c.pending(), 5); assert.deepStrictEqual(c.flush(), [['a', 1], ['b', 3], ['c', 1]]); assert.equal(c.pending(), 0); assert.deepStrictEqual(c.flush(), []); c.record('a'); assert.deepStrictEqual(c.flush(), [['a', 1]]);"),
+        t("pending counts every click across codes", "const c = mod.createClickCounter(); assert.equal(c.pending(), 0); assert.deepStrictEqual(c.flush(), []); for (const x of ['k9', 'a1', 'k10', 'a1']) c.record(x); assert.equal(c.pending(), 4); assert.deepStrictEqual(c.flush(), [['a1', 2], ['k10', 1], ['k9', 1]]); assert.equal(c.pending(), 0);"),
+        t("counters are independent", "const a = mod.createClickCounter(); const b = mod.createClickCounter(); a.record('x'); a.record('x'); assert.equal(b.pending(), 0, 'b has no clicks'); assert.deepStrictEqual(b.flush(), []); assert.deepStrictEqual(a.flush(), [['x', 2]]);"),
       ],
       hints: ['A Map from code to count.', 'Sort the entries, then replace the Map with a new empty one.'],
       skills: ['system-design', 'data-transformation'],

@@ -315,7 +315,7 @@ The previous window counts only for the part of it that still overlaps the slidi
     slug: 'fill-cursor-filter', title: 'Strictly after the cursor',
     prompt: 'Items are sorted ts descending, then id descending. Complete the filter that keeps items strictly after the cursor.',
     template: 'items.filter((p) => p.ts < cursor.ts || (p.ts ___ cursor.ts && p.id ___ cursor.id))',
-    blanks: [['==='], ['<']],
+    blanks: [['===', '=='], ['<']],
     hints: ['For equal timestamps, the id breaks the tie in the same descending direction.'],
     explanation: 'Older timestamps come after the cursor, and so do posts with the **same** timestamp and a smaller id. That tie-breaker makes the order total, so equal timestamps are never skipped or repeated.',
     skills: ['pagination'],

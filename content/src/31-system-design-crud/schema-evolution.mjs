@@ -40,7 +40,7 @@ With one server you could stop the app, migrate and start the new code. With sev
 
 The fix is to split one breaking change into several compatible ones:
 
-1. **Expand**: add the new thing (nullable column, new table, new index). Old code ignores it.
+1. **Expand**: add the new thing (nullable column, new table, new non-unique index). Old code ignores it.
 2. **Dual-write**: deploy code that writes both old and new columns (and still reads the old one).
 3. **Backfill**: copy existing rows into the new column in batches (next lesson).
 4. **Switch reads**: deploy code that reads the new column (falling back to the old one if needed).
@@ -49,10 +49,12 @@ The fix is to split one breaking change into several compatible ones:
 
 Each step is a separate deploy or migration, and between any two steps every running version of the code works with the schema. Rules of thumb for a single step while old code is live:
 
-- adding a nullable column, a table or an index is safe;
+- adding a nullable column or a table is safe;
 - adding a \`NOT NULL\` column is safe only with a default (old INSERTs omit it);
 - dropping or renaming a column is safe only when no live code reads or writes it;
-- tightening a column to \`NOT NULL\` is safe only when live code always writes it.
+- tightening a column to \`NOT NULL\` is safe only when live code always writes it;
+- a **non-unique index** is code-compatible (no query changes its result), but building it is not free. A plain \`CREATE INDEX\` in Postgres blocks writes to the table for the whole build, which on a large table is an outage. Use \`CREATE INDEX CONCURRENTLY\` (slower, cannot run inside a transaction, and leaves an invalid index to drop and retry if it fails). Other databases have their own online options;
+- a **unique index** is a constraint change, not just an index: the build fails if duplicates exist, and once it exists old code's INSERTs that create duplicates start failing. Clean the data and make sure live code cannot write duplicates first, then build it concurrently.
 
 ### Worked example: is this step safe?
 
@@ -64,13 +66,13 @@ function isStepSafe(step, live) {           // live = { reads: [...], writes: [.
     case 'dropColumn':  return !used(step.column);
     case 'renameColumn':return !used(step.from);
     case 'addNotNull':  return live.writes.includes(step.column);
-    case 'addIndex':    return true;
+    case 'addIndex':    return step.concurrently === true && !step.unique;
     default:            return false;      // unknown operations are not presumed safe
   }
 }
 \`\`\`
 
-Each case asks one question: "would the code that is running right now break?" A \`NOT NULL\` column without a default breaks old INSERTs; a drop or rename breaks any query that names the column; \`addNotNull\` breaks old INSERTs that never set the column. Unknown operations default to unsafe, the same deny-by-default instinct as authorization.
+Each case asks one question: "would the code that is running right now break, or stall?" A \`NOT NULL\` column without a default breaks old INSERTs; a drop or rename breaks any query that names the column; \`addNotNull\` breaks old INSERTs that never set the column. An index never changes what a query returns, but a non-concurrent build blocks writes and a unique index adds a rule old writes can break, so only a concurrent, non-unique build passes this check; a unique index needs its own plan (clean up, then build). Unknown operations default to unsafe, the same deny-by-default instinct as authorization.
 
 ### Common mistakes
 
@@ -84,10 +86,10 @@ Each case asks one question: "would the code that is running right now break?" A
       slug: 'quiz-rename-breaks',
       prompt: 'During a rolling deploy, a migration runs ALTER TABLE users RENAME COLUMN name TO full_name. Half the servers still run the old code. What happens?',
       options: [
-        'Old servers fail on every query that mentions `name` until they are replaced',
-        'Nothing: databases keep the old column name as an alias until the next restart',
+        'Old servers fail on every query that mentions name until they are replaced, so the deploy errors and a rollback breaks',
+        'Nothing; the database keeps the old column name as an alias, so old and new servers both keep working during the deploy',
         'The new servers fail instead',
-        'The rename waits in a queue until every server runs the new code, then applies itself',
+        'The rename waits until all servers are updated',
       ],
       answer: 0,
       hints: ['What does SELECT name FROM users return after the rename?'],
@@ -100,9 +102,9 @@ Each case asks one question: "would the code that is running right now break?" A
       prompt: 'What is the correct order to replace column name with full_name without downtime?',
       options: [
         'Add full_name, dual-write, backfill, read full_name, stop writing name, drop name',
-        'Drop name, add full_name, backfill from the last backup, deploy code that uses full_name',
-        'Add full_name, drop name, deploy code that reads full_name, backfill, stop dual-writing',
-        'Deploy code that reads full_name, then add the column, backfill it, and drop name later',
+        'Drop name, add full_name, backfill, deploy',
+        'Add full_name, drop name right away, deploy the code that uses full_name, then backfill',
+        'Deploy code that reads full_name, then add the column',
       ],
       answer: 0,
       hints: ['Every step must work with the code running before and after it.'],
@@ -129,9 +131,9 @@ Each case asks one question: "would the code that is running right now break?" A
       slug: 'quiz-drop-when',
       prompt: 'Release 41 stopped reading and writing the old column. When is it reasonable to drop it?',
       options: [
-        'After release 41 is rolled out everywhere and you no longer expect to roll back to release 40',
-        'In the same migration that ships with release 41, so the schema and the code change at the same moment',
-        'Before release 41, to force every server onto the new code path and surface any missed reader early',
+        'After release 41 is fully rolled out everywhere (workers and cron jobs too) and you will not roll back to release 40',
+        'In the same migration that ships with release 41, so the schema and the code that stops using the column change together',
+        'Before release 41, to force the new code path',
         'Never; old columns must be kept forever',
       ],
       answer: 0,
@@ -229,7 +231,7 @@ Each case asks one question: "would the code that is running right now break?" A
       prompt:
         'Export `isStepSafe(step, live)` where `live` is `{ reads: [...], writes: [...] }`, the columns used by the code currently running. Return `true` or `false`:\n' +
         PLAN_STEP_RULES +
-        "- `{ op: 'addIndex' }` and `{ op: 'createTable' }` are safe;\n- any other op is unsafe.",
+        "- `{ op: 'addIndex', column, concurrently, unique }`: safe only when `concurrently` is `true` and the index is not `unique`. A plain build blocks writes on a large Postgres table, and a unique index is a constraint change that old writes can violate;\n- `{ op: 'createTable' }` is safe;\n- any other op is unsafe.",
       fn: 'isStepSafe',
       cases: (() => {
         const live = { reads: ['id', 'name', 'email'], writes: ['name', 'email'] };
@@ -244,7 +246,10 @@ Each case asks one question: "would the code that is running right now break?" A
           { args: [{ op: 'renameColumn', from: 'nick', to: 'handle' }, live], expect: true },
           { args: [{ op: 'addNotNull', column: 'email' }, live], expect: true },
           { args: [{ op: 'addNotNull', column: 'id' }, live], expect: false },
-          { args: [{ op: 'addIndex', column: 'email' }, live], expect: true },
+          { args: [{ op: 'addIndex', column: 'email', concurrently: true }, live], expect: true },
+          { args: [{ op: 'addIndex', column: 'email' }, live], expect: false },
+          { args: [{ op: 'addIndex', column: 'email', concurrently: false }, live], expect: false },
+          { args: [{ op: 'addIndex', column: 'email', concurrently: true, unique: true }, live], expect: false },
           { args: [{ op: 'createTable', table: 'teams' }, live], expect: true },
           { args: [{ op: 'truncate' }, live], expect: false },
         ];
@@ -258,7 +263,7 @@ Each case asks one question: "would the code that is running right now break?" A
             case 'dropColumn': return !used(step.column);
             case 'renameColumn': return !used(step.from);
             case 'addNotNull': return live.writes.includes(step.column);
-            case 'addIndex':
+            case 'addIndex': return step.concurrently === true && !step.unique;
             case 'createTable': return true;
             default: return false;
           }
@@ -267,7 +272,7 @@ Each case asks one question: "would the code that is running right now break?" A
       hints: ['One switch on step.op.', 'A helper used(c) checks reads and writes.'],
       skills: ['schema-design', 'system-design'],
       explanation:
-        'These four rules catch most migration outages. Note addNotNull on id: the code reads id but never writes it (the database assigns it), so a naive "is it used?" check would be wrong; the question is whether old INSERTs provide a value.',
+        'These rules catch most migration outages. Note addNotNull on id: the code reads id but never writes it (the database assigns it), so a naive "is it used?" check would be wrong; the question is whether old INSERTs provide a value. The index cases are the other classic trap: an index changes no query result, so it looks harmless, but a plain CREATE INDEX on a big Postgres table blocks writes until the build finishes, and a unique index is a new constraint that fails on existing duplicates and rejects old code\'s duplicate INSERTs.',
     }),
     codeEx({
       slug: 'run-migrations',
@@ -323,6 +328,7 @@ Each case asks one question: "would the code that is running right now break?" A
           assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('teams', 'never')").get().n, 0);
           ms[1].up = 'CREATE TABLE teams(id INTEGER PRIMARY KEY)';
           assert.deepStrictEqual(mod.migrate(db, ms), [2, 3], 'retry after the fix');`),
+        t("ids are ordered as numbers", `${DB} const ms = [{ id: 10, up: 'ALTER TABLE t9 ADD COLUMN extra TEXT' }, { id: 9, up: 'CREATE TABLE t9(id INTEGER)' }, { id: 2, up: 'CREATE TABLE t2(id INTEGER)' }]; assert.deepStrictEqual(mod.migrate(db, ms), [2, 9, 10], 'numeric order, not string order'); assert.deepStrictEqual(mod.migrate(db, [{ id: 1, up: 'CREATE TABLE late(id INTEGER)' }]), [1], 'a missing lower id still runs'); assert.deepStrictEqual(mod.migrate(db, []), []);`),
       ],
       hints: ['Read the applied ids into a Set first.', 'Sort a copy of the migrations by id.', 'Wrap each migration and its ledger insert in BEGIN/COMMIT.'],
       skills: ['schema-design', 'sql-transactions'],
@@ -363,6 +369,7 @@ Each case asks one question: "would the code that is running right now break?" A
           assert.throws(() => mod.ensureColumn(db, 'users', 'x', 'TEXT NOT NULL'), /bad type/);
           assert.throws(() => mod.ensureColumn(db, 'ghosts', 'x', 'TEXT'), /no such table/);
           assert.equal(db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'users'").get().n, 1);`),
+        t("nullable INTEGER columns and strict identifier rules", `${withSchema("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT); INSERT INTO users VALUES (1, 'Ana')")} assert.equal(mod.ensureColumn(db, 'users', 'age', 'INTEGER'), true); assert.equal(db.prepare('SELECT age FROM users WHERE id = 1').get().age, null); db.exec('INSERT INTO users(id) VALUES (2)'); assert.throws(() => mod.ensureColumn(db, 'Users', 'x', 'TEXT'), /bad identifier/); assert.throws(() => mod.ensureColumn(db, 'users', '1x', 'TEXT'), /bad identifier/); assert.throws(() => mod.ensureColumn(db, 'users', 'x', 'text'), /bad type/);`),
       ],
       hints: ['pragma_table_info(?) is a table-valued function, so the table name can be bound.', 'DDL cannot bind identifiers: validate them with the regex before concatenating.'],
       skills: ['schema-design', 'injection-defense'],
@@ -413,6 +420,7 @@ Each case asks one question: "would the code that is running right now break?" A
           assert.throws(() => mod.saveUser(db, 'both', { id: 1, fullName: 'x' }), /unknown phase/);
           assert.throws(() => mod.readUser(db, 'later', 1), /unknown phase/);
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 0);`),
+        t("dual writes fill both columns; new reads never fall back", `${withSchema("CREATE TABLE users(id INTEGER PRIMARY KEY, name TEXT, full_name TEXT)")} mod.saveUser(db, 'dual', { id: 7, fullName: 'Cy' }); assert.deepStrictEqual(plain(db.prepare('SELECT name, full_name FROM users WHERE id = 7').get()), { name: 'Cy', full_name: 'Cy' }); mod.saveUser(db, 'old', { id: 8, fullName: 'Dee' }); assert.deepStrictEqual(mod.readUser(db, 'new', 8), { id: 8, fullName: null }, 'the new phase reads only full_name'); mod.saveUser(db, 'old', { id: 7, fullName: 'Cy Old' }); assert.deepStrictEqual(mod.readUser(db, 'dual', 7), { id: 7, fullName: 'Cy' }, 'dual prefers full_name');`),
       ],
       hints: ['ON CONFLICT(id) DO UPDATE SET only the columns this phase owns.', 'Dual read: r.full_name ?? r.name.'],
       skills: ['schema-design'],
@@ -654,7 +662,7 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
       slug: 'quiz-batch-size',
       prompt: 'A backfill over 40 million rows can run as one UPDATE or in batches of 1,000 rows, each in its own transaction. Why choose batches?',
       options: [
-        'Each short transaction holds locks briefly, progress survives failures, and the job can be paused',
+        'Each short transaction holds locks briefly, progress survives failures, and the job can be throttled or paused; one huge UPDATE locks for a long time and loses everything on failure',
         'Batches use less disk space in the final table',
         'A single UPDATE is not allowed on large tables',
         'Batches make the data more consistent',
@@ -669,9 +677,9 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
       slug: 'quiz-cursor-not-offset',
       prompt: 'Why does a backfill walk the table with WHERE id > :last ORDER BY id LIMIT 1000 instead of LIMIT 1000 OFFSET :n?',
       options: [
-        'OFFSET steps over n rows on every batch and shifts when rows change; the id cursor seeks through the index',
+        'OFFSET makes the database step over n rows every batch (slower and slower) and shifts when rows are inserted or deleted; the id cursor uses the index and never skips or repeats rows',
         'OFFSET is not supported in UPDATE statements',
-        'The id cursor returns rows in random order, which spreads the load of the backfill evenly across the whole table',
+        'The id cursor returns rows in random order, which spreads load',
         'There is no difference',
       ],
       answer: 0,
@@ -684,10 +692,10 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
       slug: 'quiz-sticky-bucket',
       prompt: 'A flag is at 10%. You raise it to 25%. With hash-based bucketing (enabled when bucket < percent), what happens to the users who already had the feature?',
       options: [
-        'They keep it; 15% more users are added',
-        'They are reshuffled randomly on every change',
-        'They lose it, and a new 25% of users gets it',
-        'Only users created after the change get it',
+        'They keep it: their buckets are below 10, which is also below 25; 15% more users are added',
+        'They are reshuffled randomly',
+        'They lose it and a new 25% gets it',
+        'Only users who sign up after the change get it, and the original 10% lose it on their next request',
       ],
       answer: 0,
       hints: ['The bucket depends only on the flag key and user id.'],
@@ -699,10 +707,10 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
       slug: 'quiz-shadow-read',
       prompt: 'You moved order totals into a new summary table. Before switching the API to read from it, what gives the strongest evidence that it is correct?',
       options: [
-        'Shadow reads: also compute from the new table for real requests and log mismatches',
+        'Shadow reads: keep serving the old computation, also compute from the new table, and log mismatches until they reach zero',
         'Checking that the new table has the same number of rows',
         'Reading the migration code carefully',
-        'Switching 100% of reads and watching for complaints',
+        'Switching 100% of reads to the new table at once and closely watching the support queue and error logs for any user complaints',
       ],
       answer: 0,
       hints: ['Compare on real traffic without affecting users.'],
@@ -822,6 +830,7 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
           assert.deepStrictEqual(mod.backfillBatch(db, 0, 4), { updated: 2, lastId: 5, done: false });
           assert.equal(db.prepare('SELECT email_norm FROM users WHERE id = 2').get().email_norm, 'kept');
           assert.deepStrictEqual(mod.backfillBatch(db, 0, 10), { updated: 3, lastId: 9, done: true }, 're-running from 0 only fixes what is missing');`),
+        t("a cursor inside a gap, and size 1", `${BF} assert.deepStrictEqual(mod.backfillBatch(db, 3, 1), { updated: 1, lastId: 5, done: false }); assert.deepStrictEqual(mod.backfillBatch(db, 4, 2), { updated: 1, lastId: 6, done: false }, 'id 5 is already done'); assert.deepStrictEqual(mod.backfillBatch(db, 100, 2), { updated: 0, lastId: 100, done: true }); assert.equal(db.prepare('SELECT email_norm FROM users WHERE id = 6').get().email_norm, 'eve@x.com');`),
       ],
       hints: ['Fetch the ids first: SELECT id ... WHERE id > ? ORDER BY id LIMIT ?', 'Update the id range (afterId, lastId] with AND email_norm IS NULL.'],
       skills: ['pagination', 'schema-design'],
@@ -875,6 +884,7 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
           assert.deepStrictEqual(mod.runBackfill(db, { size: 2 }), { batches: 2, done: true });
           assert.deepStrictEqual(plain(db.prepare('SELECT email_norm FROM users ORDER BY id').all().map((r) => r.email_norm)), ['a@x', 'b@x']);
           assert.deepStrictEqual(plain(db.prepare('SELECT cursor, done FROM backfill_state').get()), { cursor: 2, done: 1 });`),
+        t("one big batch, then a finished job stays finished", `${withSchema(BF_SQL + ' ' + STATE_SQL)} ${BF_SEED} assert.deepStrictEqual(mod.runBackfill(db, { size: 100 }), { batches: 1, done: true }); assert.deepStrictEqual(plain(db.prepare('SELECT cursor, done FROM backfill_state').get()), { cursor: 9, done: 1 }); db.exec("INSERT INTO users(id, email) VALUES (10, 'New@x.com')"); assert.deepStrictEqual(mod.runBackfill(db, { size: 100, onBatch: () => { throw new Error('must not run'); } }), { batches: 0, done: true });`),
       ],
       hints: ['INSERT OR IGNORE creates the state row only the first time.', 'Save the cursor inside the same transaction as the batch.', 'Call onBatch before COMMIT so a throw rolls the batch back.'],
       skills: ['sql-transactions', 'reliability'],
@@ -913,6 +923,7 @@ Line by line: start from the FNV offset basis; for each character, XOR its code 
         t('compares structure, not identity', `
           const r = mod.shadowCompare(['a', 'b'], (id) => ({ id, tags: ['x'] }), (id) => (id === 'a' ? { id, tags: ['x'] } : { id, tags: [] }));
           assert.deepStrictEqual(r, { checked: 2, mismatches: ['b'], errors: [] });`),
+        t("the trusted reader always runs; undefined differs from null", "let oldCalls = 0; const r = mod.shadowCompare([1, 2, 3], () => { oldCalls++; return 1; }, () => { throw new Error('down'); }); assert.deepStrictEqual(r, { checked: 3, mismatches: [], errors: [1, 2, 3] }); assert.equal(oldCalls, 3); assert.deepStrictEqual(mod.shadowCompare([5, 6], (id) => (id === 5 ? undefined : 'x'), (id) => (id === 5 ? null : 'x')), { checked: 2, mismatches: [5], errors: [] });"),
       ],
       hints: ['Wrap only newRead in try/catch.', 'JSON.stringify both results to compare by content.'],
       skills: ['observability'],

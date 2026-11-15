@@ -97,7 +97,7 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
   quiz({
     slug: 'quiz-flush',
     prompt: 'When does a Transform\'s `flush(callback)` run?',
-    options: ['Once, after the last chunk was transformed and before the readable side ends', 'After every chunk', 'Whenever the highWaterMark is reached', 'Only when the stream errors'],
+    options: ['Once, after the last chunk was transformed and before the readable side ends', 'After every chunk', 'Whenever the highWaterMark is reached, so the buffered output can be drained early', 'Only when the stream errors'],
     answer: 0,
     hints: ['It is the last chance to emit buffered data.'],
     explanation: '`flush` runs once when the writable side has ended and every chunk has gone through `transform`. It is where you emit anything you were holding back, such as a final partial line.',
@@ -136,7 +136,7 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
       { text: '`red` is pushed and `partial = "gr"`. Chunk 2: `"gr" + "een\\nblu"` is `"green\\nblu"`, which splits into `["green", "blu"]`.',
         question: 'After chunk 3 (`"e"`) is processed by transform, what has been pushed in total?', options: ['"red", "green"', '"red", "green", "blue"', '"red", "green", "e"'], answer: 0 },
       { text: 'Chunk 3: `"blu" + "e"` is `"blue"`, and splitting a string with no newline gives `["blue"]`. It is popped back into `partial`, so nothing new is pushed.',
-        question: 'What makes "blue" come out?', options: ['flush pushes the non-empty partial', 'The next transform call', 'Nothing; it is lost'], answer: 0 },
+        question: 'What makes "blue" come out?', options: ['flush pushes the non-empty partial', 'The next transform call, when more data arrives', 'Nothing; it is lost'], answer: 0 },
       { text: '`flush` runs after the last chunk and pushes `"blue"`. The output is `red`, `green`, `blue`. If the input had ended with `"\\n"`, `partial` would be `""` and flush would push nothing.' },
     ],
     hints: ['The last piece of every split is held back.'],
@@ -172,6 +172,11 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
         const b = Buffer.from('café olé');
         const parts = [b.subarray(0, 4), b.subarray(4, 9), b.subarray(9)];
         assert.equal(await text(Readable.from(parts).pipe(mod.createUpperCase())), 'CAFÉ OLÉ');`),
+      t('a 3-byte character split byte by byte; leftovers are flushed', R`${has('createUpperCase')}${PRE}
+        const euro = Buffer.from('€uro');
+        const parts = [...euro].map((b) => Buffer.from([b]));
+        assert.equal(await text(Readable.from(parts).pipe(mod.createUpperCase())), '€URO');
+        assert.equal(await text(Readable.from([Buffer.from('ok'), Buffer.from([0xe2, 0x82])]).pipe(mod.createUpperCase())), 'OK\ufffd', 'an incomplete character at the end comes out of flush');`),
     ],
     hints: ['`decoder.write(chunk)` returns only complete characters.', 'In `flush`, call `decoder.end()` for anything left over.'],
     explanation: 'The decoder keeps the first byte of `é` until the second byte arrives in the next chunk, so the character is decoded once, correctly. Calling `chunk.toString()` per chunk would produce two replacement characters that cannot be uppercased.',
@@ -543,6 +548,14 @@ Walk through it. \`decoder.write(chunk)\` turns bytes into text but **holds back
         const c = mod.createNeedleCounter(Buffer.from('\r\n--b0undary'));
         await collect(Readable.from([Buffer.from('a\r\n--b0un'), Buffer.from('dary\r\nhi\r'), Buffer.from('\n--b0undary--')]).pipe(c));
         assert.equal(c.count, 2);`),
+      t('matches do not overlap and count starts at 0', R`${has('createNeedleCounter')}${PRE}
+        const c = mod.createNeedleCounter(Buffer.from('XX'));
+        assert.equal(c.count, 0);
+        await collect(Readable.from([Buffer.from('X'), Buffer.from('X'), Buffer.from('X')]).pipe(c));
+        assert.equal(c.count, 1, 'XXX holds one non-overlapping XX');
+        const d = mod.createNeedleCounter(Buffer.from('XX'));
+        await collect(Readable.from([Buffer.from('aXXXXb')]).pipe(d));
+        assert.equal(d.count, 2);`),
     ],
     hints: ['Keep the tail of the previous data, at most `needle.length - 1` bytes, and search in `tail + chunk`.', 'Do not keep bytes that were already part of a counted match, or you will count them twice.'],
     explanation: 'The same carry-over rule as the replacer, on bytes: a split occurrence can only start in the last `needle.length - 1` bytes. Starting the kept tail after the last match prevents double counting. Multipart parsers use exactly this to find boundaries in a byte stream.',
@@ -658,11 +671,11 @@ The tricky part is the quote inside quotes: you cannot decide what it means unti
     prompt: 'A streaming CSV parser receives the row `"x""y",z` in two chunks: `"x"` and `"y",z`. Follow its state.',
     steps: [
       { text: 'Chunk 1 is the three characters `"`, `x`, `"`. The first quote is at the start of a field, so the parser enters quotes. `x` is added to the field. Then another quote arrives while inside quotes.',
-        question: 'What should the parser do with that quote?', options: ['Remember it as a possible closing quote and wait for the next character', 'Close the field immediately', 'Add a quote to the field'], answer: 0 },
+        question: 'What should the parser do with that quote?', options: ['Remember it as a possible closing quote and wait for the next character', 'Close the quoted field immediately and start reading the next field after it', 'Add a quote to the field'], answer: 0 },
       { text: 'It sets `pendingQuote = true`. The chunk ends here. Because the state lives in an object, nothing is lost. Chunk 2 starts with `"`.',
-        question: 'What does the next quote mean?', options: ['It was an escaped quote: add one `"` to the field and stay inside quotes', 'The field ended and a new quoted field starts', 'It is a syntax error'], answer: 0 },
+        question: 'What does the next quote mean?', options: ['It was an escaped quote: add one `"` to the field and stay inside quotes', 'The field ended, and a new quoted field starts right after it with no separator', 'It is a syntax error'], answer: 0 },
       { text: 'Two quotes in a row inside a quoted field is an escaped quote, so the field becomes `x"`. Then `y` is added, giving `x"y`. Then `"` arrives inside quotes: pending again.',
-        question: 'The next character is a comma. What happens?', options: ['The pending quote closed the field; the comma ends the field `x"y`', 'The comma is added to the field', 'The comma is ignored'], answer: 0 },
+        question: 'The next character is a comma. What happens?', options: ['The pending quote closed the field; the comma ends the field `x"y`', 'The comma is added to the field, because the quote is still pending', 'The comma is ignored'], answer: 0 },
       { text: 'A pending quote followed by anything other than a quote means the quoted field ended. The parser leaves quote mode and handles the comma normally: the row so far is `[\'x"y\']`. Then `z` starts the next field, and the end of input finishes the row as `[\'x"y\', "z"]`.' },
     ],
     hints: ['A quote inside quotes needs one character of lookahead.'],

@@ -46,9 +46,9 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-jsx-compiles',
       prompt: 'What does JSX like `<h1 className="big">Hi</h1>` actually become after compilation?',
       options: [
-        "A function call returning a plain object, roughly h('h1', { className: 'big' }, 'Hi')",
-        `An HTML string, '<h1 class="big">Hi</h1>', that React writes into the page with innerHTML`,
-        "A live DOM node, created right away with document.createElement('h1')",
+        "A function call that returns a plain object describing the h1",
+        'An HTML string that gets pasted into the page',
+        'A live DOM node created immediately',
         'Nothing — browsers execute JSX natively',
       ],
       answer: 0,
@@ -60,23 +60,23 @@ JSX rules worth knowing before you ever install React: an expression must return
       prompt:
         'Why can\'t a component return `<h1>Title</h1><p>Body</p>` (two top-level elements)?',
       options: [
-        'A component returns one value; wrap both in one parent or a fragment',
-        'Because browsers only allow one h1 per page',
-        'HTML forbids a p element directly after an h1, and React enforces HTML nesting rules',
+        'JSX compiles to one function call, so it needs one parent or a fragment',
+        'Because browsers only allow one h1 per page, so a second root would be dropped',
+        'Because p tags cannot follow h1 tags',
         'You can — JSX merges them automatically',
       ],
       answer: 0,
       explanation:
-        'JSX compiles to a function call, and a function returns one value; two roots would be two expressions, and `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.',
+        'A function returns one value; `return x y` is not JavaScript. Wrapping in a parent — `<div>…</div>` or the empty fragment `<>…</>` — makes it a single tree with two children, which is one value again.',
     }),
     quiz({
       slug: 'quiz-classname',
       prompt: 'In JSX you write `className="card"` instead of `class="card"`. Why?',
       options: [
-        '`class` is a reserved JavaScript keyword, so JSX uses the DOM property name className',
-        'React renames class to className so its styles do not collide with global CSS class rules',
+        '`class` is a reserved word in JavaScript, so JSX uses className',
+        'React renames it to avoid CSS conflicts',
         'class only works on divs',
-        'It is purely stylistic; both work identically',
+        'It is purely stylistic; both spellings work identically in every React version',
       ],
       answer: 0,
       explanation:
@@ -86,10 +86,10 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-curly-braces',
       prompt: 'In JSX, what is the difference between `<p>count</p>` and `<p>{count}</p>`?',
       options: [
-        "The first shows the text 'count'; the second shows the value of the variable count",
-        'No difference — JSX resolves names automatically',
+        "The first shows the text 'count'; the braces embed the variable's value",
+        'No difference — JSX resolves variable names automatically, with or without braces',
         'The second is invalid syntax',
-        'The first reads a prop named count; the braces in the second read a local variable instead',
+        'The first is faster but otherwise identical',
       ],
       answer: 0,
       explanation:
@@ -99,10 +99,10 @@ JSX rules worth knowing before you ever install React: an expression must return
       slug: 'quiz-self-closing',
       prompt: 'JSX requires `<img src={url} />` — with the slash. Why does plain HTML\'s `<img src="...">` not parse in JSX?',
       options: [
-        'JSX is stricter than HTML: every element must be explicitly closed',
+        'JSX is stricter than HTML: every element must be closed',
         'Images are special-cased for performance',
         'The slash tells React to cache the image',
-        'It does parse: the slash is optional in JSX, and Babel adds it for void elements like img',
+        'It does parse — the closing slash is optional in JSX, exactly as it is in HTML',
       ],
       answer: 0,
       explanation:
@@ -184,10 +184,12 @@ JSX rules worth knowing before you ever install React: an expression must return
           cases: [
             { args: ['New'], expect: el('span', { className: 'badge' }, ['New']) },
             { args: ['Beta'], expect: el('span', { className: 'badge' }, ['Beta']) },
+            { args: ["Grace"], expect: {"type":"span","props":{"className":"badge"},"children":["Grace"]}, label: 'another input' },
           ],
           sol: "export function makeBadge(label) {\n  return { type: 'span', props: { className: 'badge' }, children: [label] };\n}",
           d: 2,
           hint: "className (not class) is the prop name.",
+          hint2: "return { type: 'span', props: { className: 'badge' }, children: [text] };",
           why: "A fixed className plus dynamic content is the bread-and-butter styled element — `<span className=\"badge\">{label}</span>`. The prop is literally named className in the object, which is why JSX had to rename it.",
         },
         {
@@ -203,6 +205,7 @@ JSX rules worth knowing before you ever install React: an expression must return
               args: ['A', 'B'],
               expect: el('div', { className: 'card' }, [el('h2', {}, ['A']), el('p', {}, ['B'])]),
             },
+            { args: ["Barbara","Linus"], expect: {"type":"div","props":{"className":"card"},"children":[{"type":"h2","props":{},"children":["Barbara"]},{"type":"p","props":{},"children":["Linus"]}]}, label: 'another input' },
           ],
           sol: code`
             export function makeCard(title, body) {
@@ -218,6 +221,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           `,
           d: 2,
           hint: 'The children array holds two element objects, in order.',
+          hint2: "{ type: 'div', props: { className: 'card' }, children: [{ type: 'h2', props: {}, children: [title] }, { type: 'p', props: {}, children: [body] }] }",
           why: 'Nesting is just children containing more elements — the tree in "element tree". Sibling order in the array is render order on screen; the object nests exactly as deep as the JSX indents.',
         },
         {
@@ -233,6 +237,7 @@ JSX rules worth knowing before you ever install React: an expression must return
               args: ['pw', 'Password'],
               expect: el('div', {}, [el('label', { htmlFor: 'pw' }, ['Password']), el('input', { id: 'pw' }, [])]),
             },
+            { args: ["email","Email address2"], expect: {"type":"div","props":{},"children":[{"type":"label","props":{"htmlFor":"email"},"children":["Email address2"]},{"type":"input","props":{"id":"email"},"children":[]}]}, label: 'another input' },
           ],
           sol: code`
             export function makeLabeledInput(id, label) {
@@ -248,6 +253,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           `,
           d: 2,
           hint: 'htmlFor is the JSX spelling of the for attribute — same reason as className.',
+          hint2: "The label gets props { htmlFor: id } and the input gets props { id }; the input has no children.",
           why: '`for` is also a JavaScript keyword, so JSX renames it htmlFor — the second and last of the famous renames. The same id appearing in two props is what links label and input for accessibility.',
         },
         {
@@ -257,10 +263,12 @@ JSX rules worth knowing before you ever install React: an expression must return
           cases: [
             { args: ['Save', false], expect: el('button', { disabled: false }, ['Save']) },
             { args: ['Save', true], expect: el('button', { disabled: true }, ['Save']) },
+            { args: ["Ken",true], expect: {"type":"button","props":{"disabled":true},"children":["Ken"]}, label: 'another input' },
           ],
           sol: "export function makeButton(label, disabled) {\n  return { type: 'button', props: { disabled }, children: [label] };\n}",
           d: 2,
           hint: 'Booleans are ordinary prop values.',
+          hint2: "return { type: 'button', props: { disabled }, children: [label] };",
           why: 'Props carry any JavaScript value — booleans here, later functions (onClick) and objects. `<button disabled={disabled}>{label}</button>`: the brace syntax exists precisely so non-string values can flow into props.',
         },
         {
@@ -275,6 +283,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           sol: "export function classed(type, className, text) {\n  return { type, props: { className }, children: [text] };\n}",
           d: 2,
           hint: 'All three parts are parameters — nothing is hard-coded.',
+          hint2: "return { type, props: { className }, children: [text] };",
           why: 'Even the tag name is just data, so helpers can be generic over it. This is why React components can render dynamic tags: `{ type }` works the same whether type came from a literal or a variable.',
         },
         {
@@ -311,7 +320,9 @@ JSX rules worth knowing before you ever install React: an expression must return
   <a href="/">Home</a>
   <a href="/about">About</a>
 </nav>
-\`\`\``,
+\`\`\`
+
+Build the tree inside the function, so every call returns a new object.`,
           cases: [
             {
               args: [],
@@ -333,8 +344,13 @@ JSX rules worth knowing before you ever install React: an expression must return
               };
             }
           `,
+          extraTests: [
+            { name: 'returns a fresh tree on every call', code: "const a = mod.compiledNav(); const b = mod.compiledNav(); assert.notStrictEqual(a, b, 'build the tree inside the function'); a.children.push('extra'); assert.equal(mod.compiledNav().children.length, 2);" },
+            { name: 'two anchors, in order, with their hrefs', code: "const t = mod.compiledNav(); assert.deepStrictEqual(t.children.map((c) => [c.type, c.props.href, c.children[0]]), [['a', '/', 'Home'], ['a', '/about', 'About']]);" },
+          ],
           d: 2,
           hint: 'Translate tag by tag: attributes → props, nesting → children, text → string children.',
+          hint2: "Return a new object literal each call: nav with props { className: 'main' } and two a elements with href props.",
           why: 'Hand-compiling JSX is the fastest way to internalize it: nav wraps two anchors, each attribute lands in props, each text node is a string in children. When JSX errors confuse you later, mentally compiling to this form usually dissolves the confusion.',
         },
         {
@@ -363,6 +379,7 @@ JSX rules worth knowing before you ever install React: an expression must return
                 el('span', {}, ['Linus']),
               ]),
             },
+            { args: [{"name":"Grace","avatarUrl":"/ada.png2"}], expect: {"type":"div","props":{"className":"profile"},"children":[{"type":"img","props":{"src":"/ada.png2","alt":"Grace"},"children":[]},{"type":"span","props":{},"children":["Grace"]}]}, label: 'another input' },
           ],
           sol: code`
             export function compiledProfile(user) {
@@ -377,6 +394,7 @@ JSX rules worth knowing before you ever install React: an expression must return
             }
           `,
           d: 2,
+          nudge: "Write the JSX tree first in your head: which tag is the root, and which values sit in props versus children?",
           hint: 'The {braced} JSX values are just the object properties, placed into props or children.',
           why: 'Dynamic JSX compiles to the same shape with variables in the slots: `src={user.avatarUrl}` is nothing more than `props: { src: user.avatarUrl }`. Data flows into the tree at construction time — no binding magic.',
         },
@@ -399,6 +417,7 @@ JSX rules worth knowing before you ever install React: an expression must return
               args: ['Linus', 0],
               expect: el('p', {}, ['Linus', ' has ', el('strong', {}, [0]), ' points']),
             },
+            { args: ["Grace",125], expect: {"type":"p","props":{},"children":["Grace"," has ",{"type":"strong","props":{},"children":[125]}," points"]}, label: 'another input' },
           ],
           sol: code`
             export function compiledStatus(name, count) {
@@ -411,6 +430,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           `,
           d: 2,
           hint: 'Children interleave freely: string, string, element, string.',
+          hint2: "The children array mixes values and strings in reading order: [count, ' has ', strongElement, ' points'].",
           why: 'Mixed text-and-element children are everyday JSX, and the compiled form shows there is nothing special about them: strings and elements sit side by side in one array, in document order — including the leading/trailing spaces inside the literal text chunks.',
         },
         {
@@ -426,6 +446,7 @@ JSX rules worth knowing before you ever install React: an expression must return
           cases: [
             { args: [3], expect: el('p', { className: 'positive' }, [6]) },
             { args: [0], expect: el('p', { className: 'zero' }, [0]) },
+            { args: [7], expect: {"type":"p","props":{"className":"positive"},"children":[14]}, label: 'another input' },
           ],
           sol: code`
             export function compiledCounter(count) {
@@ -438,11 +459,12 @@ JSX rules worth knowing before you ever install React: an expression must return
           `,
           d: 2,
           hint: 'Both braced expressions evaluate BEFORE the element is built — props and children just hold the results.',
+          hint2: "Compute the class with a ternary and the child with the arithmetic, then put both results in the object.",
           why: 'Braces accept any expression, and the expression runs when the element is created: the ternary picks the class, the arithmetic computes the child. Numbers are legal children (React renders them as text) — only the tree cares that it is a value, not what kind.',
         },
       ],
-      (p) =>
-        fnEx({
+      (p) => {
+        const ex = fnEx({
           slug: p.slug,
           title: p.fn,
           prompt: `Export a function \`${p.fn}\` that ${p.desc}\n\n${ELEMENT_SPEC}`,
@@ -451,9 +473,13 @@ JSX rules worth knowing before you ever install React: an expression must return
           difficulty: p.d,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
-        })
+        });
+        // wave 17: a zero-argument drill has only one input, so it gets property tests instead of more cases
+        if (p.extraTests) ex.tests.push(...p.extraTests);
+        return ex;
+      }
     ),
     fnEx({
       slug: 'challenge-h-flat',

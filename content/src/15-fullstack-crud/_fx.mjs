@@ -3,7 +3,8 @@
 // BUILD TIME by running the reference SQL against the seed with node:sqlite,
 // then baked into the test code as literals. node:sqlite rows have a null
 // prototype, so tests always spread rows into plain objects before comparing.
-import { codeEx } from '../_lib.mjs';
+import { codeEx, sqlRowsCheck } from '../_lib.mjs';
+import { withVariants } from '../11-sql-data/_sql.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 function freshDb(seed) {
@@ -45,21 +46,22 @@ export function queryEx({
   explanation,
   xp,
 }) {
-  const tests = paramSets.map((params) => {
-    const expected = rowsOf(seed, sql, params);
+  const buildFor = (seedX, label) => paramSets.map((params) => {
+    const expected = rowsOf(seedX, sql, params);
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    const base = params.length ? `query with params [${argList}] returns the expected rows` : 'query returns the expected rows';
     return {
-      name: params.length
-        ? `query with params [${argList}] returns the expected rows`
-        : 'query returns the expected rows',
-      code:
-        SETUP(seed) +
-        `
-const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
-assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
-`,
+      key: JSON.stringify(expected),
+      test: {
+        name: label ? `${base} (dataset: ${label})` : base,
+        code:
+          SETUP(seedX) +
+          sqlRowsCheck({ freshDb: () => freshDb(seedX), sql, params, call: `db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }))` }),
+      },
     };
   });
+  const first = buildFor(seed, '');
+  const tests = withVariants(first.map((b) => b.test), first.map((b) => b.key), seed, difficulty, buildFor);
   return codeEx({
     slug,
     title,
@@ -91,28 +93,29 @@ export function mutationEx({
   explanation,
   xp,
 }) {
-  const tests = paramSets.map((params) => {
-    const db = freshDb(seed);
+  const buildFor = (seedX, label) => paramSets.map((params) => {
+    const db = freshDb(seedX);
     const info = db.prepare(sql).run(...params);
     const expected = db
       .prepare(verify)
       .all()
       .map((r) => ({ ...r }));
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
-    return {
-      name: params.length
-        ? `run with params [${argList}], then verify table state`
-        : 'run the statement, then verify table state',
+    const base = params.length ? `run with params [${argList}], then verify table state` : 'run the statement, then verify table state';
+    return { key: JSON.stringify(expected), test: {
+      name: label ? `${base} (dataset: ${label})` : base,
       code:
-        SETUP(seed) +
+        SETUP(seedX) +
         `
 const info = db.prepare(mod.query).run(${argList});
 assert.equal(info.changes, ${info.changes}, 'expected ${info.changes} row(s) to change');
 const rows = db.prepare(${JSON.stringify(verify)}).all().map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
-    };
+    } };
   });
+  const firstM = buildFor(seed, '');
+  const tests = withVariants(firstM.map((b) => b.test), firstM.map((b) => b.key), seed, difficulty, buildFor);
   return codeEx({
     slug,
     title,

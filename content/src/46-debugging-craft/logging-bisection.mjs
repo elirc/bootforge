@@ -45,7 +45,7 @@ The value was right after the discount and wrong after tax, so the bug is inside
       '`{"level":"error","msg":"payment declined","orderId":881,"code":"card_expired","reqId":"r-17"}`',
       '`ERROR: something failed!!!`',
       '`payment.js: here`',
-      '`{"level":"info","msg":"processing"}`',
+      '`{"level":"info","msg":"processing order","service":"payments","host":"web-3","pid":4121}`',
     ],
     answer: 0,
     hints: ['Which line can you search for, and which explains what happened?'],
@@ -82,7 +82,7 @@ The value was right after the discount and wrong after tax, so the bug is inside
       { text: 'Everything up to the discount is fine, so only `addTax` and `round` remain. Log after `addTax`.',
         question: 'It shows `117`. With a tax rate of 10%, what should it have been?', options: ['99', '117', '90'], answer: 0 },
       { text: '90 plus 10% is 99, so `addTax` is wrong. 117 is 90 times 1.3. Inside `addTax`, the rate comes from `RATES[region]`, and the log shows `region: "CA"` while the order says `"ca"`.',
-        question: 'What is the likely cause?', options: ['A case mismatch makes the lookup miss and fall back to a default 30% rate', 'Floating point rounding', 'The discount ran twice'], answer: 0 },
+        question: 'What is the likely cause?', options: ['A case mismatch makes the lookup miss and fall back to a default 30% rate', 'Floating point rounding', 'The discount ran twice, once in the cart and again at checkout, so 15% became 30%'], answer: 0 },
       { text: 'The lookup misses on `"CA"` and the code falls back to a 30% default. Normalize the region before the lookup and add a test for an uppercase region. Two log lines, placed between steps, found the function; one more field found the line.' },
     ],
     hints: ['Each log between steps cuts the pipeline in half.'],
@@ -306,7 +306,7 @@ The value was right after the discount and wrong after tax, so the bug is inside
         return mine.map((e) => '+' + (e.ts - start) + 'ms ' + e.msg);
       }
     `,
-    hints: ['Filter first, then sort a copy by `ts`. `Array.prototype.sort` is stable.'],
+    hints: ['Filter first, then sort a copy by `ts`. `Array.prototype.sort` is stable.', 'After sorting, the first entry\'s `ts` is the zero point: each line is `"+" + (e.ts - start) + "ms " + e.msg`.'],
     explanation: 'A request id stitches together lines from many machines into one story, and relative times show where the request spent its time. In the first case the 438 ms gap before "payment call" is the obvious place to look for a slow request.',
     skills: ['observability', 'data-transformation'],
     reviewOf: ref(M, 'logging-strategies', 'explain-failures'),
@@ -563,7 +563,7 @@ The answer always stays in \`[lo, hi]\`. When \`mid\` is bad, it could itself be
       { text: 'Testing the middle splits the 7 candidates into 3 below and 3 above. 2.4.0 passes, so 2.0.0 to 2.4.0 are all good.',
         question: 'Which range is left, and what do you test?', options: ['2.5.0 to 2.8.0; test 2.6.0', '2.1.0 to 2.4.0; test 2.2.0', '2.5.0 to 2.8.0; test 2.5.0'], answer: 0 },
       { text: 'The first bad version is now 2.5.0, 2.6.0, 2.7.0, or 2.8.0. Testing 2.6.0 fails, so the first bad version is 2.5.0 or 2.6.0.',
-        question: 'What is the last test?', options: ['Test 2.5.0: if it fails it is the first bad, otherwise 2.6.0 is', 'Test 2.7.0 to be sure', 'Test 2.4.0 again'], answer: 0 },
+        question: 'What is the last test?', options: ['Test 2.5.0: if it fails it is the first bad, otherwise 2.6.0 is', 'Test 2.7.0 again to be sure it really fails before you test anything else', 'Test 2.4.0 again'], answer: 0 },
       { text: '2.5.0 passes, so 2.6.0 is the first bad version. Three tests instead of seven. Now read only the 2.6.0 changelog, which mentions "parse() now returns UTC by default". That is a precise lead for the failing test.' },
     ],
     hints: ['Always test the middle of the versions that are still unknown.'],
@@ -720,8 +720,12 @@ The answer always stays in \`[lo, hi]\`. When \`mid\` is bad, it could itself be
         }`),
       t('the reported case', `${has('blameBuild')}
         assert.equal(mod.blameBuild(10, (i) => i >= 7), 7);`),
+      t('uses a logarithmic number of checks', `${has('blameBuild')}
+        let calls = 0;
+        assert.equal(mod.blameBuild(1000000, (i) => { calls++; return i >= 123457; }), 123457);
+        assert.ok(calls <= 21, 'expected about log2(n) checks, got ' + calls);`),
     ],
-    hints: ['When `mid` is bad, could `mid` itself be the first bad build?'],
+    hints: ['When `mid` is bad, could `mid` itself be the first bad build?', 'Keep the first bad build inside `[lo, hi]`: on a bad `mid` set `hi = mid`, not `mid - 1`; on a good one set `lo = mid + 1`.'],
     explanation: '`hi = mid - 1` throws away `mid` even though a bad `mid` might be the first bad build, so the search can end on the good build just before it. Keeping `hi = mid` preserves the invariant that the answer is inside `[lo, hi]`.',
     format: 'debugging',
     skills: ['debugging'],
@@ -758,6 +762,16 @@ The answer always stays in \`[lo, hi]\`. When \`mid\` is bad, it could itself be
           const rows = Array.from({ length: n }, (_, i) => i);
           assert.equal(mod.findBadRecord(rows, (s) => { assert.ok(s.length >= 1); return s.includes(bad); }), bad, 'n=' + n + ' bad=' + bad);
         }`),
+      t('call budget holds everywhere, and one record needs no test', `${has('findBadRecord')}
+        const rows = Object.freeze(Array.from({ length: 1000 }, (_, i) => i));
+        for (let bad = 0; bad < 1000; bad += 37) {
+          let calls = 0;
+          assert.equal(mod.findBadRecord(rows, (s) => { calls++; return s.includes(bad); }), bad, 'bad=' + bad);
+          assert.ok(calls <= 10, 'bad=' + bad + ': used ' + calls + ' calls, the budget is 10');
+        }
+        let single = 0;
+        assert.equal(mod.findBadRecord(['only'], () => { single++; return true; }), 0);
+        assert.equal(single, 0, 'a range of size 1 must not be tested');`),
     ],
     hints: ['Keep a half-open range `[lo, hi)` that contains the bad record.', 'Test `records.slice(lo, mid)`; if it does not fail, the record is in `[mid, hi)`.'],
     explanation: 'Because exactly one record is guilty, one test tells you which half it is in, so 10,000 rows need at most 14 imports. If more than one record could be involved, this simple halving breaks down and you need a reducer like `ddmin` from the first module.',

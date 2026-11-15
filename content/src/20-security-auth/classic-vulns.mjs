@@ -1,8 +1,9 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { createHash, createHmac } from 'node:crypto';
+import { createHmac, scryptSync } from 'node:crypto';
 import systemsLesson from './systems-view.mjs';
+import { timingSafeSpy, withTests } from '../_timing.mjs';
 
-const sha256hex = (s) => createHash('sha256').update(s).digest('hex');
+const scryptHex = (password, salt) => scryptSync(password, salt, 64).toString('hex');
 const hmacHex = (msg, key) => createHmac('sha256', key).update(msg).digest('hex');
 
 // ---------- Lesson: sql-injection ----------
@@ -63,10 +64,11 @@ Table \`comments\` — \`id INTEGER PRIMARY KEY, author TEXT NOT NULL, body TEXT
 | 2 | grace | Nice post |
 `.trim();
 
-const ACCOUNTS_SALT_A = 'salt-a';
-const ACCOUNTS_SALT_B = 'salt-b';
-const ADA_HASH = sha256hex(ACCOUNTS_SALT_A + ':' + 'hunter2');
-const OHARA_HASH = sha256hex(ACCOUNTS_SALT_B + ':' + 'tr0ub4dor');
+// Per-user random salts (fixed here so the seed reproduces) and scrypt keys, as auth code stores them.
+const ACCOUNTS_SALT_A = '3c9a7e1f0b5d2c8e6a4f9b1d7e3c0a52';
+const ACCOUNTS_SALT_B = 'b81f4e6a2d9c0e7b5a3f8d1c6e4b2a97';
+const ADA_HASH = scryptHex('hunter2', ACCOUNTS_SALT_A);
+const OHARA_HASH = scryptHex('tr0ub4dor', ACCOUNTS_SALT_B);
 const ACCOUNTS_SEED = `
 CREATE TABLE accounts (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE, salt TEXT NOT NULL, password_hash TEXT NOT NULL);
 INSERT INTO accounts (id, username, salt, password_hash) VALUES
@@ -122,9 +124,9 @@ The \`?\` is a **parameter placeholder**: the SQL text — structure, operators,
       prompt: "A login check runs `\"SELECT * FROM users WHERE name = '\" + name + \"'\"` and an attacker submits `x' OR '1'='1`. What is the ROOT cause being exploited?",
       options: [
         'The database lacks a password',
-        "String concatenation lets the attacker's quote end the literal, so the rest of the input runs as SQL",
-        'SQLite checks string literals less strictly than other databases do, which is why the stray quote was accepted',
-        'The attacker guessed a username that exists, and the query returns the row for any name it is able to match',
+        "Concatenation mixes query structure with user data, so a quote escapes the literal",
+        'SQLite is less secure than client-server databases, which check every query for attacks',
+        'The attacker guessed a valid username',
       ],
       answer: 1,
       skills: ['injection-defense'],
@@ -137,9 +139,9 @@ The \`?\` is a **parameter placeholder**: the SQL text — structure, operators,
       prompt: 'A teammate proposes fixing injection by replacing every `\'` in user input with `\'\'` before concatenating. Why are parameterized queries still the required fix?',
       options: [
         'Escaping is slower than parameterizing',
-        "Escaping must anticipate every quoting form and encoding; a bound parameter can never be executed as SQL",
-        'Doubling quotes corrupts the stored data, because the database keeps both quote characters in the saved value',
-        "Escaping only works for SELECT statements",
+        "Escaping must foresee every quoting form; a bound parameter can never run as SQL",
+        'Escaped quotes corrupt the stored data',
+        "Escaping only works for SELECT statements, so INSERT and UPDATE stay exposed to attack",
       ],
       answer: 1,
       skills: ['injection-defense', 'crud-validation'],
@@ -401,24 +403,25 @@ The \`?\` is a **parameter placeholder**: the SQL text — structure, operators,
       slug: 'login-lookup',
       title: 'Challenge: injection-proof login',
       difficulty: 3,
-      skills: ['injection-defense', 'hashing'],
-      prompt: `Export \`login(db, username, password)\` — the classic target, done right:\n\n- Look up the account with a PARAMETERIZED query: \`SELECT id, salt, password_hash FROM accounts WHERE username = ?\`. No row → \`null\`.\n- Compute \`sha256hex(salt + ':' + password)\` in JavaScript and compare it to the stored \`password_hash\`. Match → return the account \`id\`; mismatch → \`null\`.\n- The password must NEVER appear in any SQL string — it is hashed and compared in JS.\n\nTable \`accounts\` — \`id, username, salt, password_hash\` where \`password_hash = sha256hex(salt + ':' + password)\`. Seeded users: \`ada\` (salt \`salt-a\`, password \`hunter2\`) and \`o'hara\` (salt \`salt-b\`, password \`tr0ub4dor\`).${SQL_CONV}`,
+      skills: ['injection-defense', 'password-storage'],
+      prompt: `Export \`login(db, username, password)\` — the classic target, done right:\n\n- Look up the account with a PARAMETERIZED query: \`SELECT id, salt, password_hash FROM accounts WHERE username = ?\`. No row → \`null\`.\n- Recompute \`scryptSync(password, row.salt, 64)\` in JavaScript (the salt string from the row) and compare it with the stored key bytes \`Buffer.from(row.password_hash, 'hex')\` in constant time: lengths differ → no match, otherwise \`timingSafeEqual\`. Match → return the account \`id\`; mismatch → \`null\`.\n- The password must NEVER appear in any SQL string — it is hashed and compared in JS.\n\nTable \`accounts\` — \`id, username, salt, password_hash\` where \`salt\` is a random per-user hex string and \`password_hash = scryptSync(password, salt, 64).toString('hex')\`. Seeded users: \`ada\` (password \`hunter2\`) and \`o'hara\` (password \`tr0ub4dor\`).${SQL_CONV}`,
       starter: code`
-        import { createHash } from 'node:crypto';
+        import { scryptSync, timingSafeEqual } from 'node:crypto';
 
         export function login(db, username, password) {
           // 1. parameterized SELECT by username
-          // 2. hash the attempt with the row's salt, compare in JS
+          // 2. scrypt the attempt with the row's salt, compare the bytes in constant time
         }
       `,
       solution: code`
-        import { createHash } from 'node:crypto';
+        import { scryptSync, timingSafeEqual } from 'node:crypto';
 
         export function login(db, username, password) {
           const row = db.prepare('SELECT id, salt, password_hash FROM accounts WHERE username = ?').get(username);
           if (!row) return null;
-          const attempt = createHash('sha256').update(row.salt + ':' + password).digest('hex');
-          return attempt === row.password_hash ? row.id : null;
+          const expected = Buffer.from(row.password_hash, 'hex');
+          if (expected.length !== 64) return null;
+          return timingSafeEqual(scryptSync(password, row.salt, 64), expected) ? row.id : null;
         }
       `,
       tests: [
@@ -453,17 +456,33 @@ The \`?\` is a **parameter placeholder**: the SQL text — structure, operators,
             assert.equal(typeof mod.login, 'function', 'export a function named login');
             ${DB_SETUP(ACCOUNTS_SEED)}
             assert.equal(mod.login(db, "o'hara", 'tr0ub4dor'), 2);
-            assert.equal(mod.login(db, "o'hara", 'wrong'), null);
+          `,
+        },
+        {
+          name: 'compares the derived key with crypto.timingSafeEqual',
+          code: `
+            assert.equal(typeof mod.login, 'function', 'export a function named login');
+            ${DB_SETUP(ACCOUNTS_SEED)}
+            ${timingSafeSpy("mod.login(db, 'ada', 'hunter2')", '1', 'the key comparison')}
+          `,
+        },
+        {
+          name: 'edge: a damaged (too short) stored hash is a failed login, not an exception',
+          code: `
+            assert.equal(typeof mod.login, 'function', 'export a function named login');
+            ${DB_SETUP(ACCOUNTS_SEED)}
+            db.prepare("INSERT INTO accounts (id, username, salt, password_hash) VALUES (3, 'bob', '0a1b2c3d4e5f60718293a4b5c6d7e8f9', 'abcd')").run();
+            assert.equal(mod.login(db, 'bob', 'anything'), null, 'compare lengths before timingSafeEqual, which throws on Buffers of different lengths');
           `,
         },
       ],
       hints: [
-        'Two phases: a parameterized fetch by username only, then pure-JS hash comparison.',
+        'Two phases: a parameterized fetch by username only, then the scrypt recomputation and constant-time comparison in JavaScript.',
         "The historic bypass was `username = \"admin' --\"` turning the query into SELECT ... WHERE username = 'admin' -- ... — with a parameter it is a username nobody has.",
         'Reuse the verifyPassword logic from the hashing module, with the salt coming from the row.',
       ],
       explanation:
-        "The famous `' OR '1'='1` login bypass worked because the password comparison happened INSIDE concatenated SQL, where the attacker could rewrite it into a tautology. This design removes that surface twice over: the username is a bound parameter (so the comment trick dies), and the password never enters SQL at all — it is hashed and compared in JavaScript, exactly as the hashing module taught. One function, two modules' defenses, zero query surface for the attacker.",
+        "The famous `' OR '1'='1` login bypass worked because the password comparison happened INSIDE concatenated SQL, where the attacker could rewrite it into a tautology. This design removes that surface twice over: the username is a bound parameter (so the comment trick dies), and the password never enters SQL at all — it is derived with scrypt and compared in JavaScript with timingSafeEqual, exactly as the hashing module taught. scrypt keeps a stolen accounts table expensive to guess, and the constant-time comparison keeps response times from leaking how close a guess was.",
     }),
   ]
 );
@@ -484,17 +503,18 @@ Not every attack sends hostile bytes to be misinterpreted. **CSRF** (cross-site 
 ### Worked example: token verification
 
 \`\`\`js
-const expected = createHmac('sha256', key)
+const expected = Buffer.from(createHmac('sha256', key)
   .update('csrf:' + sessionId)      // 1. derive the session's token
-  .digest('hex');
-return typeof submitted === 'string'
-  && submitted.length > 0           // 2. absent is not equal
-  && submitted === expected;        // 3. compare
+  .digest('hex'));
+if (typeof submitted !== 'string' || submitted.length === 0) return false;  // 2. absent is not equal
+const given = Buffer.from(submitted);
+return given.length === expected.length
+  && timingSafeEqual(given, expected);  // 3. compare in constant time
 \`\`\`
 
-Line 1 derives the token from the session with a server-side key, so no storage is needed and no other session's token matches. Line 2 is easy to forget: an attacker who omits the field must not sail past a sloppy \`undefined === undefined\` comparison somewhere. The same *derive-and-compare* shape you used for cookies and tokens appears once more.
+Line 1 derives the token from the session with a server-side key, so no storage is needed and no other session's token matches. Line 2 is easy to forget: an attacker who omits the field must not sail past a sloppy \`undefined === undefined\` comparison somewhere. Line 3 uses \`crypto.timingSafeEqual\` instead of \`===\`, which stops at the first differing character and so leaks, through timing, how much of a guess was right; \`timingSafeEqual\` throws on unequal lengths, hence the length check first. The same *derive-and-compare* shape you used for cookies and tokens appears once more.
 
-Two cousins round out the module: **open redirects** (\`/login?next=https://evil.example\` — validate the target like any input) and **brute force**, where the defense is counting: rate limits and lockouts, built here as pure functions over injected timestamps.
+Two cousins round out the module: **open redirects** (\`/login?next=https://evil.example\` — validate the target like any input, and remember that the browser's URL parser has quirks: it treats \`\\\` like \`/\` and deletes tabs and newlines) and **brute force**, where the defense is counting: rate limits and lockouts, built here as pure functions over injected timestamps.
 
 ### Common mistakes
 
@@ -508,15 +528,15 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
       title: 'Why does CSRF work at all?',
       prompt: "A user is logged into bank.example in one tab and visits evil.example in another. evil.example auto-submits a hidden form to `bank.example/transfer` — and the bank processes it as the user. What made this possible?",
       options: [
-        'A script on evil.example read the bank\'s session cookie and sent it with the form',
-        "The browser attaches bank.example's cookies to any request sent to bank.example, whichever site started it",
+        'evil.example read the session cookie with JavaScript and replayed it to the bank',
+        "The browser attaches bank.example's cookies to requests from any site",
         'The bank used HTTP instead of HTTPS',
         'The user clicked "remember me"',
       ],
       answer: 1,
       skills: ['tokens', 'injection-defense'],
       explanation:
-        "No theft occurs, and that is what makes CSRF slippery. The cookie never leaves the browser; the attacker only causes the browser to USE it, so the forged request arrives authenticated. The same-origin policy stops evil.example from reading the response, but the transfer has already happened. The defense therefore cannot be 'protect the cookie': the server must demand proof that the request originated from its own pages (a CSRF token the foreign page cannot read) and mark cookies SameSite so browsers stop volunteering them cross-site.",
+        "No theft occurs — that is what makes CSRF slippery. The cookie never leaves the browser; the attacker merely causes the browser to USE it. The defense therefore cannot be 'protect the cookie': the server must demand proof that the request originated from its own pages — a CSRF token the foreign page cannot read — and mark cookies SameSite so browsers stop volunteering them cross-site.",
     }),
     quiz({
       slug: 'quiz-samesite',
@@ -525,8 +545,8 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
       options: [
         'Reading the cookie from JavaScript',
         'Sending the cookie over plain HTTP',
-        "Having the cookie attached to cross-site form POSTs, such as evil.example's auto-submitted form",
-        'Guessing the session id by brute force, because the browser limits how often a Lax cookie can be sent',
+        "Attaching the cookie to cross-site POSTs, such as evil.example's auto-submitted form",
+        'Guessing the session id by brute force, trying many ids against the login endpoint',
       ],
       answer: 2,
       skills: ['tokens'],
@@ -538,10 +558,10 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
       title: 'What rate limiting actually defends',
       prompt: 'A login endpoint has no rate limiting. Password hashing is perfect, injection is impossible. What attack remains cheap and effective?',
       options: [
-        'SQL injection through the username field, because unlimited attempts let an attacker try every payload',
-        'Password guessing at scale: brute force on one account, or replaying leaked email and password pairs',
+        'SQL injection through the username field, sent many times with different payloads',
+        'Brute-forcing one password, or credential stuffing with leaked email/password pairs',
         'Cross-site scripting in the login form',
-        'Session fixation: without a limit, an attacker can plant the same login cookie in many browsers at once',
+        'Session fixation on the login cookie',
       ],
       answer: 1,
       skills: ['authorization'],
@@ -586,36 +606,39 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
               return createHmac('sha256', key).update('csrf:' + sessionId).digest('hex');
             }
           `,
-          hints: ["The message is 'csrf:' + sessionId — the prefix keeps this HMAC distinct from any other HMAC of the session id."],
+          hints: ["The message is 'csrf:' + sessionId — the prefix keeps this HMAC distinct from any other HMAC of the session id.", "createHmac('sha256', key).update('csrf:' + sessionId).digest('hex')"],
           why: "Binding the token to the SESSION is the core of the defense: evil.example would need this user's token, but it cannot read your pages (same-origin policy) and cannot compute the HMAC without the server key. The 'csrf:' prefix is domain separation — the same key signing different kinds of messages must never produce interchangeable tags.",
         },
         {
           slug: 'verify-csrf',
           fn: 'verifyCsrf',
-          desc: "verifies a submitted CSRF token: recompute the expected token for `sessionId` under `key` and return `true` only when `submitted` is a nonempty string equal to it. Missing, empty, or non-string submissions are `false` — absence must fail closed",
+          desc: "verifies a submitted CSRF token: recompute the expected token for `sessionId` under `key` and return `true` only when `submitted` is a nonempty string equal to it. Compare in constant time: convert both to Buffers, return `false` when their lengths differ, and otherwise use `timingSafeEqual` from `node:crypto`. Missing, empty, wrong-length or non-string submissions are `false` (never an exception): absence must fail closed",
           cases: [
             { args: ['sess-1', CSRF_KEY, csrfTag('sess-1')], expect: true },
             { args: ['sess-1', CSRF_KEY, csrfTag('sess-2')], expect: false },
             { args: ['sess-1', CSRF_KEY, ''], expect: false },
             { args: ['sess-1', CSRF_KEY, null], expect: false },
+            { args: ['sess-1', CSRF_KEY, csrfTag('sess-1').slice(0, 10)], expect: false },
           ],
-          starter: "import { createHmac } from 'node:crypto';\n\nexport function verifyCsrf(sessionId, key, submitted) {\n  // recompute, then guard the submitted value before comparing\n}\n",
+          extraTests: [{ name: 'compares with crypto.timingSafeEqual', code: timingSafeSpy(`mod.verifyCsrf('sess-1', ${JSON.stringify(CSRF_KEY)}, ${JSON.stringify(csrfTag('sess-1'))})`, 'true', 'the token comparison') }],
+          starter: "import { createHmac, timingSafeEqual } from 'node:crypto';\n\nexport function verifyCsrf(sessionId, key, submitted) {\n  // recompute, then guard the submitted value before comparing\n}\n",
           sol: code`
-            import { createHmac } from 'node:crypto';
+            import { createHmac, timingSafeEqual } from 'node:crypto';
 
             export function verifyCsrf(sessionId, key, submitted) {
               if (typeof submitted !== 'string' || submitted.length === 0) return false;
-              const expected = createHmac('sha256', key).update('csrf:' + sessionId).digest('hex');
-              return submitted === expected;
+              const expected = Buffer.from(createHmac('sha256', key).update('csrf:' + sessionId).digest('hex'));
+              const given = Buffer.from(submitted);
+              return given.length === expected.length && timingSafeEqual(given, expected);
             }
           `,
-          hints: ['Guard first: non-string and empty submissions return false before any comparison.', 'The second case is another session\'s token — valid-looking, wrong session.'],
-          why: "The second test case is the subtle one: the attacker DID obtain a real token — their own, from their own account — and replayed it against the victim's session. Deriving tokens per-session makes that worthless. The null/empty guards close the other classic hole: frameworks that compare request.body.token to a lookup that ALSO came back undefined would otherwise approve a tokenless forgery.",
+          hints: ['Guard first: non-string and empty submissions return false before any comparison.', 'The second case is another session\'s token — valid-looking, wrong session.', 'timingSafeEqual throws on Buffers of different lengths, so compare the lengths first.'],
+          why: "The second test case is the subtle one: the attacker DID obtain a real token — their own, from their own account — and replayed it against the victim's session. Deriving tokens per-session makes that worthless. The null/empty guards close the other classic hole: frameworks that compare request.body.token to a lookup that ALSO came back undefined would otherwise approve a tokenless forgery. timingSafeEqual reads every byte wherever the first difference is, so response times do not reveal how much of a guessed token was right, and the length check turns a short token into a clean false instead of a thrown RangeError.",
         },
         {
           slug: 'safe-redirect',
           fn: 'safeRedirect',
-          desc: "validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), and contains no backslash. Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`",
+          desc: "validates a post-login redirect target (the `?next=` parameter): return `target` only when it is a string that starts with a single `/` (so `//evil.example` is out), contains no backslash, and contains no ASCII control character (codes 0-31 and 127; the browser's URL parser deletes tab, CR and LF, so `/<tab>/evil.example` becomes `//evil.example`). Everything else — absolute URLs, protocol-relative URLs, `javascript:` URIs, non-strings — returns the safe fallback `'/'`",
           cases: [
             { args: ['/dashboard'], expect: '/dashboard' },
             { args: ['/account/settings?tab=2'], expect: '/account/settings?tab=2' },
@@ -624,20 +647,26 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
             { args: ['/\\evil.example'], expect: '/' },
             { args: ['javascript:alert(1)'], expect: '/' },
             { args: [''], expect: '/' },
+            { args: ['/\t/evil.example'], expect: '/' },
+            { args: ['/\n/evil.example'], expect: '/' },
+            { args: ['/\r\n/evil.example'], expect: '/' },
+            { args: ['/search?q=a%20b#top'], expect: '/search?q=a%20b#top' },
           ],
-          starter: "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash\n}\n",
+          starter: "export function safeRedirect(target) {\n  // allowlist a shape: one leading slash, no second slash, no backslash, no control characters\n}\n",
           sol: code`
             export function safeRedirect(target) {
               if (typeof target !== 'string' || !target.startsWith('/')) return '/';
               if (target.startsWith('//') || target.includes('\\\\')) return '/';
+              if (/[\\x00-\\x1f\\x7f]/.test(target)) return '/';
               return target;
             }
           `,
           hints: [
             'Requiring a leading "/" already kills absolute and javascript: URLs.',
-            'Two more holes to plug: "//host" is protocol-relative (a real URL!), and browsers treat "/\\host" like "//host".',
+            'More holes to plug: "//host" is protocol-relative (a real URL!), and browsers treat "/\\host" like "//host".',
+            'The URL parser silently deletes tab, CR and LF, so "/" + tab + "/host" turns into "//host". Reject every control character.',
           ],
-          why: 'An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker\'s clone after "login". The shape allowlist (one leading slash, then anything local) is the whole fix. The backslash rule covers a genuine browser quirk — "/\\evil.example" is normalized like a protocol-relative URL — a reminder that URL parsing has corners, which is why rejecting beats normalizing.',
+          why: 'An open redirect turns YOUR domain into a phishing launcher: the victim checks the link, sees your trusted host, and lands on the attacker\'s clone after "login". The shape allowlist (one leading slash, then anything local) is the core of the fix, but it only holds if the browser reads the string the way you checked it. Two genuine parser quirks show the gap: "/\\evil.example" is treated like "//evil.example", and the URL parser deletes tab, CR and LF anywhere in the string, so "/" + tab + "/evil.example" also becomes "//evil.example". Rejecting control characters closes that. An alternative that avoids guessing at quirks is to let the real parser decide: resolve with new URL(target, "https://app.example"), require the same origin, and redirect to its pathname + search + hash.',
         },
         {
           slug: 'fixed-window', reviewOf: 'security-auth/classic-vulns/csrf-redirects-ratelimit/login-lockout',
@@ -689,7 +718,7 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
           why: 'The sliding window judges every request against the actual last windowMs instead of calendar-aligned buckets, closing the fixed window\'s boundary-burst hole at the cost of storing a timestamp per allowed request. Not recording blocked attempts is a deliberate anti-lockout choice here: otherwise an attacker hammering a victim\'s IP could keep the window permanently full and deny service to the legitimate user.',
         },
       ],
-      (p) =>
+      (p) => withTests(
         fnEx({
           slug: p.slug,
           title: p.fn,
@@ -703,7 +732,9 @@ Two cousins round out the module: **open redirects** (\`/login?next=https://evil
           explanation: p.why,
           skills: [...(p.slug.startsWith('csrf') || p.slug === 'verify-csrf' ? ['tokens', 'injection-defense'] : p.slug === 'safe-redirect' ? ['crud-validation', 'injection-defense'] : ['authorization']), ...(p.vocab || [])],
           reviewOf: p.reviewOf,
-        })
+        }),
+        p.extraTests || [],
+      )
     ),
     fnEx({
       slug: 'login-lockout',

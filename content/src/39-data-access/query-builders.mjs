@@ -7,6 +7,7 @@ const M = 'query-builders';
 
 const SEL_SQL = 'SELECT id, title FROM posts WHERE status = ? AND views > ? ORDER BY views DESC LIMIT ?';
 const SEL_ROWS = q(SEL_SQL, ['published', 100, 2]);
+const FEED_SQL = "SELECT id, title FROM posts WHERE author_id = ? AND status = 'published' AND deleted_at IS NULL ORDER BY created_at DESC LIMIT ?";
 const FP = (where, params, limit = 10) => q('SELECT id, title FROM posts WHERE deleted_at IS NULL' + where + ' ORDER BY id LIMIT ?', [...params, limit]);
 
 const builderCore = lesson('builder-core', 'Fluent, immutable query builders', `
@@ -60,13 +61,27 @@ const live = mine.where('status', '=', 'published');
 - Checking the column but not the direction: \`ORDER BY title \${dir}\` lets \`dir\` carry SQL.
 - Using a placeholder for a column name (\`ORDER BY ?\`). SQLite sorts by the constant string, so the order silently does nothing.
 - Forgetting that \`= NULL\` is never true in SQL. Equality with \`null\` must become \`IS NULL\`.
+
+## The SQL a builder emits still needs an index
+
+A builder makes queries safe, not fast. A list query such as \`WHERE author_id = ? AND status = ? ORDER BY created_at DESC LIMIT 20\` reads every row of \`posts\` unless an index matches it, so check the plan of the SQL your layer actually emits:
+
+\`\`\`js
+const { sql, params } = feedQuery(authorId).toSQL();
+db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params).map((r) => r.detail);
+// before: [ 'SCAN posts', 'USE TEMP B-TREE FOR ORDER BY' ]
+db.exec('CREATE INDEX IF NOT EXISTS posts_author_status_created ON posts (author_id, status, created_at)');
+// after:  [ 'SEARCH posts USING INDEX posts_author_status_created (author_id=? AND status=?)' ]
+\`\`\`
+
+The index lists the equality columns first and the sort column last, so SQLite jumps to one author's published posts and reads them already in order. Two rules for the SQL you generate: wrapping an indexed column in a function (\`date(created_at) = ?\`, \`lower(email) = ?\`) hides it from an ordinary index, so compare the bare column against a computed range instead; and a migration that adds an index should use \`IF NOT EXISTS\` so it can run twice.
 `, [
   quiz({
     slug: 'quiz-why-immutable',
     prompt: 'A builder\'s `where()` pushes onto its own array and returns `this`. You write `const base = select("posts").where("author_id", "=", 1); const a = base.where("status", "=", "draft"); const b = base.where("status", "=", "published");`. What SQL does `b.toSQL()` produce?',
     options: [
       'All three conditions, so it can never match a row',
-      'author_id and the published condition only',
+      'author_id and the published condition only, since drafts was a copy',
       'Only the published condition',
       'It throws because `base` was already used',
     ],
@@ -100,7 +115,7 @@ const live = mine.where('status', '=', 'published');
     prompt: 'Trace `select("posts", ["id", "title"]).where("status", "=", "published").where("views", ">", 100).limit(5).toSQL()`.',
     steps: [
       { text: '`select` validates the table and both columns against the identifier pattern and returns a builder with state `{ table: "posts", columns: ["id","title"], wheres: [], limit: null }`.',
-        question: 'What does the first `where` add to the state?', options: ['`{ sql: "status = ?", value: "published" }`', '`{ sql: "status = \'published\'" }`', 'Nothing until toSQL runs'], answer: 0 },
+        question: 'What does the first `where` add to the state?', options: ['`{ sql: "status = ?", value: "published" }`', '`{ sql: "status = \'published\'" }`', 'Nothing until toSQL runs and reads the arguments'], answer: 0 },
       { text: 'The value is kept separately and the SQL gets a placeholder. The second `where` adds `{ sql: "views > ?", value: 100 }`. Each call returned a new builder.',
         question: 'How does `limit(5)` appear in the final SQL?', options: ['`LIMIT ?` with 5 appended to params', '`LIMIT 5` written into the SQL', 'It is applied in JavaScript after the query'], answer: 0 },
       { text: 'Treat the limit like any value: `LIMIT ?`, and push 5 **after** the where values, because placeholders bind left to right.',
@@ -320,6 +335,11 @@ const live = mine.where('status', '=', 'published');
         assert.deepStrictEqual(db.prepare('SELECT id FROM posts ' + pct.sql).all(...pct.params), [], 'a literal % matches nothing in these titles');
         assert.throws(() => mod.compileFilters({ minViews: '10 OR 1=1' }, schema), /invalid minViews/);
         assert.throws(() => mod.compileFilters({ minViews: '1.5' }, schema), /invalid minViews/);`),
+      t('negative and zero ints; partial numbers rejected; ESCAPE always added', `${has('compileFilters')}
+        const schema = { status: { column: 'status', op: '=' }, author: { column: 'author_id', op: '=', type: 'int' }, minViews: { column: 'views', op: '>=', type: 'int' }, q: { column: 'title', op: 'LIKE', type: 'contains' } };
+        assert.deepStrictEqual(mod.compileFilters({ minViews: '-5', author: '0', status: 'draft' }, schema), { sql: 'WHERE status = ? AND author_id = ? AND views >= ?', params: ['draft', 0, -5] });
+        assert.deepStrictEqual(mod.compileFilters({ q: 'plain' }, schema), { sql: "WHERE title LIKE ? ESCAPE '!'", params: ['%plain%'] });
+        assert.throws(() => mod.compileFilters({ author: '12abc' }, schema), /invalid author/);`),
     ],
     hints: ['Loop over `Object.entries(schema)`, not over the query.', "Escape with `replace(/[!%_]/g, (c) => '!' + c)`: the escape character itself must be escaped too."],
     explanation: 'The schema is an allowlist: public names map to real columns and operators chosen by you, so a URL can only supply values. Escaping LIKE wildcards makes `%` in a search box mean a literal percent sign, and strict integer parsing rejects `"10 OR 1=1"` instead of letting `Number()` or SQLite coerce it.',
@@ -350,10 +370,108 @@ const live = mine.where('status', '=', 'published');
       t('soft-deleted posts never appear, and values cannot inject', `${has('findPosts')}${DB}
         assert.ok(!mod.findPosts(db, { authorId: 3 }).length, 'post 5 is soft-deleted');
         assert.deepStrictEqual(mod.findPosts(db, { status: "published' OR '1'='1" }), []);`),
+      t('an empty status and a zero limit are real values', `${has('findPosts')}${DB}
+        assert.deepStrictEqual(mod.findPosts(db, { status: '' }), []);
+        assert.deepStrictEqual(mod.findPosts(db, { limit: 0 }), []);
+        assert.deepStrictEqual(mod.findPosts(db, { authorId: 2, status: 'draft' }), ${J(FP(' AND status = ? AND author_id = ?', ['draft', 2]))});`),
     ],
     hints: ['Start the conditions array with the soft-delete filter so the WHERE is never empty.', 'Push each param in the same order as its condition, and the limit last.'],
     explanation: 'Starting from a fixed condition keeps the code simple and guarantees the soft-delete rule is never forgotten. Note the check is `!== undefined`, so `minViews: 0` still filters; a truthiness check would silently drop it.',
     skills: ['injection-defense', 'crud-validation'],
+  }),
+  codeEx({
+    slug: 'add-feed-index',
+    title: 'A migration that indexes the feed query',
+    prompt: SEED_MD + `\n\nThe author page runs this query, generated by the builder:\n\n\`\`\`sql\n${FEED_SQL}\n\`\`\`\n\nExport \`addFeedIndex(db)\`, a migration step that creates exactly ONE index on \`posts\` (run it with \`db.exec\`) so that \`EXPLAIN QUERY PLAN\` for the feed query:\n\n- is a \`SEARCH posts USING INDEX\` (or \`USING COVERING INDEX\`) on \`author_id=?\`;\n- has no \`SCAN\` and no \`USE TEMP B-TREE FOR ORDER BY\`.\n\nMigrations get re-run, so calling \`addFeedIndex\` twice must not throw or create a second index. The query must return the same rows as before.`,
+    starter: S('addFeedIndex(db)'),
+    solution: code`
+      export function addFeedIndex(db) {
+        db.exec('CREATE INDEX IF NOT EXISTS posts_author_status_created ON posts (author_id, status, created_at)');
+      }
+    `,
+    tests: [
+      t('the feed query searches the index on author_id and needs no sort', `${has('addFeedIndex')}${DB}
+        mod.addFeedIndex(db);
+        const p = db.prepare('EXPLAIN QUERY PLAN ' + ${J(FEED_SQL)}).all(1, 20).map((r) => r.detail).join(' | ');
+        assert.ok(/SEARCH posts USING (COVERING )?INDEX/.test(p) && p.includes('author_id=?') && !p.includes('SCAN'), 'expected an index SEARCH on author_id=?, got: ' + p);
+        assert.ok(!p.includes('TEMP B-TREE'), 'SQLite still sorts the rows itself: put created_at after the equality columns, got: ' + p);`),
+      t('edge: running the migration twice is safe and leaves one index', `${has('addFeedIndex')}${DB}
+        mod.addFeedIndex(db);
+        mod.addFeedIndex(db);
+        const n = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'posts' AND name NOT LIKE 'sqlite_%'").get().n;
+        assert.equal(n, 1, 'create exactly one index, and make the statement safe to re-run with IF NOT EXISTS');`),
+      t('the feed returns the same rows', `${has('addFeedIndex')}${DB}
+        mod.addFeedIndex(db);
+        const feed = (a) => db.prepare(${J(FEED_SQL)}).all(a, 20).map((r) => r.id);
+        assert.deepStrictEqual([feed(1), feed(2), feed(4)], ${J([1, 2, 4].map((a) => q(FEED_SQL, [a, 20]).map((r) => r.id)))});`),
+    ],
+    hints: ['List the equality columns of the WHERE first, then the ORDER BY column.', '`CREATE INDEX IF NOT EXISTS name ON posts (...)` makes the migration re-runnable.'],
+    explanation: 'An index on `(author_id, status, created_at)` lets SQLite jump to one author\'s published rows and read them already in time order, so the LIMIT stops after 20 entries; `(author_id, created_at)` also works and filters status per row. An index on `author_id` alone still leaves a sort, and one on `created_at` alone walks the whole index. `IF NOT EXISTS` matters because migration runners and deploy scripts retry, and a second run must be a no-op.',
+    skills: ['indexing'],
+  }),
+  codeEx({
+    slug: 'fix-date-function-query',
+    title: 'Fix the query that hides its column from the index',
+    prompt: SEED_MD + `\n\nThe "posts created on a day" endpoint is slow. There is an index on \`posts (created_at)\`, but the current query wraps the column in a function, so SQLite cannot search the index:\n\n\`\`\`js\ndb.prepare("SELECT id, title FROM posts WHERE date(created_at) = ? AND deleted_at IS NULL ORDER BY created_at, id").all(day);\n\`\`\`\n\nExport \`postsCreatedOn(db, day)\` (\`day\` is \`'YYYY-MM-DD'\`, UTC) that returns the same result, \`[{ id, title }]\` plain objects for live posts created that day ordered by \`created_at, id\`, using a RANGE on the bare column: \`created_at >= ?\` (the day) \`AND created_at < ?\` (the next day). Compute the next day in JavaScript so month ends work (\`'2026-01-31'\` is followed by \`'2026-02-01'\`). \`created_at\` values are ISO strings like \`'2026-05-20T12:00:00Z'\`, so string comparison is chronological.`,
+    starter: code`
+      export function postsCreatedOn(db, day) {
+        // slow: date(created_at) cannot use the index on created_at. Rewrite as a range.
+        return db.prepare('SELECT id, title FROM posts WHERE date(created_at) = ? AND deleted_at IS NULL ORDER BY created_at, id')
+          .all(day).map((r) => ({ id: r.id, title: r.title }));
+      }
+    `,
+    solution: code`
+      export function postsCreatedOn(db, day) {
+        const next = new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10);
+        return db.prepare('SELECT id, title FROM posts WHERE created_at >= ? AND created_at < ? AND deleted_at IS NULL ORDER BY created_at, id')
+          .all(day, next).map((r) => ({ id: r.id, title: r.title }));
+      }
+    `,
+    tests: [
+      t('the query the function runs searches the created_at index', `${has('postsCreatedOn')}${DB}
+        db.exec('CREATE INDEX posts_created ON posts (created_at)');
+        const seen = [];
+        const watched = { prepare(sql) { const st = db.prepare(sql); const rec = (m) => (...a) => { seen.push({ sql, a }); return st[m](...a); }; return { all: rec('all'), get: rec('get'), iterate: rec('iterate'), run: rec('run') }; } };
+        mod.postsCreatedOn(watched, '2026-05-20');
+        assert.ok(seen.length >= 1, 'run the query through db.prepare(...).all(...)');
+        for (const { sql, a } of seen) {
+          const p = db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...a).map((r) => r.detail).join(' | ');
+          assert.ok(p.includes('SEARCH posts USING INDEX posts_created') && !p.includes('SCAN posts'), 'a function around created_at (or LIKE on it) forces a full scan; compare the bare column with a range. Plan: ' + p);
+        }`),
+      t('edge: midnight belongs to its own day, not the day before', `${has('postsCreatedOn')}${DB}
+        db.exec("INSERT INTO posts (id, author_id, title, created_at) VALUES (7, 1, 'Midnight Start', '2026-05-20T00:00:00Z'), (8, 1, 'Next Day', '2026-05-21T00:00:00Z')");
+        assert.deepStrictEqual(mod.postsCreatedOn(db, '2026-05-20').map(plain), [{ id: 7, title: 'Midnight Start' }, { id: 6, title: 'Debugging Moths' }]);
+        assert.deepStrictEqual(mod.postsCreatedOn(db, '2026-05-21').map(plain), [{ id: 8, title: 'Next Day' }]);`),
+      t('edge: the last day of a month and soft-deleted posts', `${has('postsCreatedOn')}${DB}
+        db.exec("INSERT INTO posts (id, author_id, title, created_at) VALUES (9, 2, 'Last Second', '2026-01-31T23:59:59Z'), (10, 2, 'February', '2026-02-01T00:00:00Z')");
+        assert.deepStrictEqual(mod.postsCreatedOn(db, '2026-01-31').map((r) => r.id), [9]);
+        assert.deepStrictEqual(mod.postsCreatedOn(db, '2026-02-01').map((r) => r.id), [10]);
+        assert.deepStrictEqual(mod.postsCreatedOn(db, '2026-05-01'), [], 'post 5 is soft-deleted');`),
+    ],
+    hints: ['Keep `created_at` bare on one side of the comparison: `created_at >= ? AND created_at < ?`.', "Next day: `new Date(Date.parse(day + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)`; the end is exclusive (`<`), so the next midnight is left out."],
+    explanation: 'An index stores the column values in sorted order, so SQLite can search it for a range of `created_at` but not for `date(created_at)`, a value it would have to compute for every row. The half-open range `[day, next day)` selects exactly the same rows, including a post at 00:00:00 and excluding the next midnight. `LIKE \'2026-05-20%\'` and `substr(created_at, 1, 10)` look like range queries but are also computed per row, so they scan too.',
+    skills: ['indexing', 'timestamps'],
+  }),
+  outputEx({
+    slug: 'output-function-defeats-index',
+    title: 'Which lookups can search an index?',
+    code: code`
+      process.removeAllListeners('warning');
+      const { DatabaseSync } = await import('node:sqlite');
+      const db = new DatabaseSync(':memory:');
+      db.exec('CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL UNIQUE, display_name TEXT NOT NULL)');
+      db.exec('CREATE TABLE posts (id INTEGER PRIMARY KEY, title TEXT NOT NULL, created_at TEXT NOT NULL)');
+      db.exec('CREATE INDEX posts_created ON posts (created_at)');
+      const plan = (sql) => db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map((r) => r.detail).join(' | ');
+      console.log(plan("SELECT display_name FROM users WHERE email = 'ada@example.com'"));
+      console.log(plan("SELECT display_name FROM users WHERE lower(email) = 'ada@example.com'"));
+      console.log(plan("SELECT title FROM posts WHERE date(created_at) = '2026-05-20'"));
+      console.log(plan("SELECT title FROM posts WHERE created_at >= '2026-05-20' AND created_at < '2026-05-21'"));
+    `,
+    difficulty: 2,
+    hints: ['`UNIQUE` on a column creates an index named sqlite_autoindex_users_1.', 'An index holds the column values, not the results of functions applied to them.'],
+    explanation: 'The UNIQUE constraint on email created an automatic index, so the plain equality is a SEARCH. `lower(email)` and `date(created_at)` are computed per row, so neither index helps and SQLite scans. The range on the bare `created_at` column searches the index. Fix such queries by comparing the bare column, or create an index on the exact expression the query uses.',
+    skills: ['indexing'],
   }),
   codeEx({
     slug: 'query-builder-allowlist',
@@ -510,6 +628,14 @@ const live = mine.where('status', '=', 'published');
         assert.throws(() => base.toSQL(), undefined, 'all() must not modify the original builder');
         assert.throws(() => posts.set('title', 'x'), /unknown column: title/);
         assert.throws(() => posts.where('author_id', 1), /unknown column/);`),
+      t('branches from one builder stay independent; zero is a value, not NULL', `${has('updateQuery')}
+        const posts = mod.updateQuery('posts', { columns: ['id', 'status', 'views', 'author_id'] });
+        const base = posts.set('views', 5);
+        const a = base.where('id', 1);
+        const b = base.set('status', 'draft').where('author_id', 2);
+        assert.deepStrictEqual(b.toSQL(), { sql: 'UPDATE posts SET views = ?, status = ? WHERE author_id = ?', params: [5, 'draft', 2] });
+        assert.deepStrictEqual(a.toSQL(), { sql: 'UPDATE posts SET views = ? WHERE id = ?', params: [5, 1] });
+        assert.deepStrictEqual(base.where('views', 0).toSQL(), { sql: 'UPDATE posts SET views = ? WHERE views = ?', params: [5, 0] });`),
     ],
     hints: ['Keep `sets` and `wheres` as arrays in the state and copy them on every call.', 'Assignment params come before where params, matching the order of `?` marks.'],
     explanation: 'The same ideas as the select builder (immutable state, allowlisted columns, values as parameters) applied to writes, plus one guard that matters more for writes: an UPDATE without WHERE needs an explicit opt-in. Many teams add exactly this guard to their data layer after one bad night.',
@@ -594,7 +720,7 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
       { text: 'Multi-part groups inside another group get parentheses, so the OR keeps its meaning. The second child is a leaf: `author_id = ?` with params `[7]`.',
         question: 'What are the final params?', options: ['`["draft", "review", 7]`', '`[7, "draft", "review"]`', '`["draft", 7, "review"]`'], answer: 0 },
       { text: 'Params concatenate in child order: `["draft", "review", 7]`. Final SQL: `(status = ? OR status = ?) AND author_id = ?`.',
-        question: 'Without the parentheses, which rows would match?', options: ['Every draft, plus review posts by author 7', 'Draft or review posts by author 7 only', 'No rows'], answer: 0 },
+        question: 'Without the parentheses, which rows would match?', options: ['Every draft, plus review posts by author 7', 'Draft or review posts, but only those written by author 7', 'No rows'], answer: 0 },
       { text: 'Without parentheses, `status = ? OR status = ? AND author_id = ?` means `draft OR (review AND author 7)`, so drafts by every author leak through. The tree plus automatic parentheses makes that bug impossible to write.' },
     ],
     hints: ['AND binds tighter than OR.'],
@@ -700,6 +826,11 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
         assert.throws(() => mod.insertMany('posts', [{ a: 1 }, { a: 1, c: 3 }]));
         assert.throws(() => mod.insertMany('posts', [{ 'title) VALUES (1); --': 'x' }]));
         assert.throws(() => mod.insertMany('posts p', [{ a: 1 }]));`),
+      t('first row sets the column order; nulls stay; identifiers are checked', `${has('insertMany')}
+        assert.deepStrictEqual(mod.insertMany('t', [{ b: null, a: 1 }]), { sql: 'INSERT INTO t (b, a) VALUES (?, ?)', params: [null, 1] });
+        assert.deepStrictEqual(mod.insertMany('t', [{ a: 1, b: 2 }, { b: 3, a: 4 }]).params, [1, 2, 4, 3]);
+        assert.deepStrictEqual(mod.insertMany('_t', [{ _x: 1 }]), { sql: 'INSERT INTO _t (_x) VALUES (?)', params: [1] });
+        assert.throws(() => mod.insertMany('t', [{ '1a': 1 }]));`),
     ],
     hints: ['Compare sorted key lists to check that every row has the same columns.', 'Build one `(?, ?, ...)` tuple and repeat it once per row.', 'Map each row through the **column list** so params line up even when key order differs.'],
     explanation: 'One multi-row statement is far faster than N single inserts and is atomic on its own. Reading values through the column list, not `Object.values(row)`, is what keeps a row with a different key order from writing titles into the author column.',
@@ -749,6 +880,10 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
         const rel = { author: { table: 'users', alias: 'u', on: 'u.id = p.author_id' } };
         assert.throws(() => mod.compileJoins(['author', 'users u ON 1=1 --'], rel), /unknown relation/);
         assert.throws(() => mod.compileJoins(['constructor'], rel), /unknown relation/);`),
+      t('order follows the includes, not the registry', `${has('compileJoins')}
+        const rel = { a: { table: 't1', alias: 'x', on: 'x.id = p.a' }, b: { table: 't2', alias: 'y', on: 'y.id = p.b', type: 'INNER' } };
+        assert.equal(mod.compileJoins(['b', 'a', 'b'], rel), 'INNER JOIN t2 y ON y.id = p.b LEFT JOIN t1 x ON x.id = p.a');
+        assert.equal(mod.compileJoins(['a'], rel), 'LEFT JOIN t1 x ON x.id = p.a');`),
     ],
     hints: ['A `Set` keeps first-appearance order and drops repeats.', 'Use `Object.hasOwn` so names like `constructor` are not found on the prototype.'],
     explanation: 'Clients pick relation **names**; the SQL for each join lives in code. That is how ORMs implement `include: ["author"]` safely: the request chooses among prepared options and never writes join conditions itself.',
@@ -794,6 +929,10 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
         assert.deepStrictEqual(mod.searchPosts(db, { q: '%' }), []);
         assert.deepStrictEqual(mod.searchPosts(db, { q: '_' }), []);
         assert.deepStrictEqual(mod.searchPosts(db, { q: '' }), ${J(SEARCH('', []))});`),
+      t('tags match whole values; filters combine; empty values are skipped', `${has('searchPosts')}${DB}
+        assert.deepStrictEqual(mod.searchPosts(db, { tag: 'his' }), [], 'a tag must match a whole array element');
+        assert.deepStrictEqual(mod.searchPosts(db, { q: 'notes', tag: 'math' }), [1]);
+        assert.deepStrictEqual(mod.searchPosts(db, { tag: '', status: 'draft' }), ${J(SEARCH(' AND p.status = ?', ['draft']))});`),
     ],
     hints: ['Collect conditions and params together, starting with the soft-delete rule.', '`json_each(p.tags)` turns the JSON array into rows with a `value` column.'],
     explanation: 'SQLite\'s `json_each` lets you filter on JSON arrays without loading them into JavaScript. Escaping LIKE wildcards means a search for `%` or `_` looks for those characters literally instead of matching every title.',
@@ -966,6 +1105,10 @@ Join clauses contain identifiers and \`ON\` conditions, so the builder takes the
         assert.throws(() => mod.compileUpsert('users', { id: 1 }, ['id'], schema), /unknown table/);
         assert.throws(() => mod.compileUpsert('settings', { user_id: 1, key: 'k', is_admin: 1 }, ['user_id', 'key'], schema), /unknown column/);
         assert.throws(() => mod.compileUpsert('settings', { user_id: 1, value: 'v' }, ['user_id', 'key'], schema));`),
+      t('a single conflict column; null values; prototype names are not tables', `${has('compileUpsert')}
+        const schema = { settings: ['user_id', 'key', 'value'] };
+        assert.deepStrictEqual(mod.compileUpsert('settings', { key: 'k', user_id: 2, value: null }, ['user_id'], schema), { sql: 'INSERT INTO settings (key, user_id, value) VALUES (?, ?, ?) ON CONFLICT (user_id) DO UPDATE SET key = excluded.key, value = excluded.value', params: ['k', 2, null] });
+        assert.throws(() => mod.compileUpsert('toString', { user_id: 1 }, ['user_id'], schema), /unknown table/);`),
     ],
     hints: ['`excluded.col` refers to the value you tried to insert.', 'Updates are the row columns minus the conflict columns.'],
     explanation: 'The upsert compiler applies the same schema-checked, parameterized approach to a write. `excluded` is SQLite\'s name for the rejected row, so the update copies the new values over the old ones in one atomic statement, with no read-then-write race.',

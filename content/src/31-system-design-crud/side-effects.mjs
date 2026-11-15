@@ -72,10 +72,10 @@ function cachedRepo(repo, cache) {
       slug: 'quiz-delete-vs-set',
       prompt: 'After updating a product price, should the write path delete the cached product or set the new value in the cache?',
       options: [
-        'Delete it: the next read reloads the committed value from the database',
-        'Set it: that saves one database read and the cache always holds the latest price',
-        'Neither: wait for the TTL to expire, because any write to the cache can race',
-        'Flush the whole cache, so that no entry derived from the old price survives',
+        'Delete it: the next read reloads from the database, so a slower writer cannot put an older value back',
+        'Set it to the new value: that saves one database read and the cache is never empty, not even for a moment',
+        'Neither: wait for the TTL to expire',
+        'Flush the whole cache',
       ],
       answer: 0,
       hints: ['Two writers update the price at nearly the same time. Which cache.set lands last?'],
@@ -87,10 +87,10 @@ function cachedRepo(repo, cache) {
       slug: 'quiz-list-keys',
       prompt: 'Task 42 moves from "In progress" to "Done". Which cached entries can now be wrong?',
       options: [
-        'The task itself, every cached list that included it or should now include it, and any counts',
+        'The task itself, every cached list that included it or should now include it, and any cached counts',
         'Only task:42',
-        'Only task:42 and the "Done" list, because no other cached list ever showed this task with its new status',
-        'Nothing, lists are always computed fresh',
+        'Only the "Done" list',
+        'Nothing beyond task:42, because cached lists only store task ids and always read each task fresh from its own key',
       ],
       answer: 0,
       hints: ['Think about every screen where task 42 appears.'],
@@ -102,10 +102,10 @@ function cachedRepo(repo, cache) {
       slug: 'quiz-generation-keys',
       prompt: "List keys look like list:project:7:g12:<filters>. A task in project 7 changes and the code increments gen:project:7 to 13. What happens to the old list entries?",
       options: [
-        'Nothing deletes them, but no request builds a g12 key anymore, so they are never read again',
+        'Nothing deletes them, but no request builds a g12 key anymore, so they are never read and expire via TTL or LRU',
         'They are deleted immediately',
         'They are renamed to g13',
-        'They are served for one more TTL, because readers fall back to the previous generation on a miss',
+        'They keep being served to readers until their TTL expires, because nothing deleted them when the generation changed',
       ],
       answer: 0,
       hints: ['How does a reader build the key?'],
@@ -117,10 +117,10 @@ function cachedRepo(repo, cache) {
       slug: 'quiz-ryw',
       prompt: 'A user renames a project, the primary commits at log position 1050, and the page reloads from a replica that has applied up to 1032. What should the router do for this user?',
       options: [
-        'Send the read to the primary, or to a replica that has reached position 1050',
-        'Serve the replica anyway: eventual consistency is fine, and the user can reload',
+        'Send the read to the primary (or a replica at 1050 or later), because the session needs at least position 1050',
+        'Serve the replica; eventual consistency is fine',
         'Make the user retry later',
-        'Block all writes to the project until every replica has caught up to position 1050',
+        'Block all writes until the replica catches up to the primary, then serve this read from that same replica as usual',
       ],
       answer: 0,
       hints: ['Recall read-your-writes routing from System Design Fundamentals.'],
@@ -199,6 +199,7 @@ function cachedRepo(repo, cache) {
           assert.equal(r.get(7), null); assert.equal(r.get(7), null); assert.equal(reads, 2);
           rows[7] = { id: 7 };
           assert.deepStrictEqual(r.get(7), { id: 7 }, 'a later create is visible');`),
+        t("only the updated key is invalidated", `${CACHE} const rows = { 1: { id: 1, t: 'a' }, 2: { id: 2, t: 'b' } }; const repo = { get: (id) => (rows[id] ? { ...rows[id] } : null), update: (id, p) => (rows[id] ? (rows[id] = { ...rows[id], ...p }) : null) }; const cache = makeCache(); const r = mod.cachedRepo(repo, cache); r.get(1); r.get(2); r.update(1, { t: 'A' }); assert.equal(cache.has('item:1'), false); assert.deepStrictEqual(cache.get('item:2'), { id: 2, t: 'b' }); assert.equal(r.update(9, { t: 'x' }), null); assert.deepStrictEqual(r.get(1), { id: 1, t: 'A' });`),
       ],
       hints: ['Check cache.has before calling the repo.', 'In update: repo.update(...) then cache.delete(key).'],
       skills: ['caching'],
@@ -229,7 +230,7 @@ function cachedRepo(repo, cache) {
           return 'list:' + scope + ':g' + gen + ':' + parts;
         }
       `,
-      hints: ['Object.keys, filter out null/undefined, sort, map to k=v, join with &.'],
+      hints: ["Build the filter part first, then join the fixed pieces: 'list:', the scope, ':g' plus the generation, and ':'.", 'Object.keys, filter out null/undefined, sort, map to k=v, join with &.'],
       skills: ['caching'],
       explanation:
         'Sorting the filters makes logically equal queries share one cache entry; including the generation lets one counter increment invalidate every list in the scope. Production code would also URL-encode values so a value containing "&" cannot collide with another key.',
@@ -283,6 +284,8 @@ function cachedRepo(repo, cache) {
           assert.equal(loads, 5);
           lc.bump('project:7'); lc.bump('project:7');
           assert.ok(cache.has('list:project:7:g1:status=open') && !cache.has('list:project:7:g3:status=open'));`),
+        t("null filters are skipped and key order does not matter", `${CACHE} const cache = makeCache(); const lc = mod.makeListCache(cache); let loads = 0; const load = (v) => () => { loads++; return v; }; assert.deepStrictEqual(lc.get('s', { b: 2, a: 1, c: null, d: undefined }, load(['x'])), ['x']); assert.ok(cache.has('list:s:g0:a=1&b=2')); assert.deepStrictEqual(lc.get('s', { a: 1, b: 2 }, load(['WRONG'])), ['x']); assert.equal(loads, 1);`),
+        t("falsy cached values are still hits; bump on a new scope", `${CACHE} const cache = makeCache(); const lc = mod.makeListCache(cache); let loads = 0; assert.equal(lc.get('cnt', {}, () => { loads++; return 0; }), 0); assert.equal(lc.get('cnt', {}, () => { loads++; return 99; }), 0); assert.equal(loads, 1); assert.ok(cache.has('list:cnt:g0:')); lc.bump('fresh'); assert.equal(cache.get('gen:fresh'), 1);`),
       ],
       hints: ["Read the generation with cache.get('gen:' + scope) ?? 0.", 'bump writes gen + 1 back into the cache.'],
       skills: ['caching', 'closures'],
@@ -391,6 +394,8 @@ function cachedRepo(repo, cache) {
           assert.deepStrictEqual(c.get(5), { id: 5, name: 'Eve' }, 'the marker no longer hides the user');
           assert.deepStrictEqual(c.get(1), { id: 1, name: 'Ana' }); assert.deepStrictEqual(c.get(1), { id: 1, name: 'Ana' });
           assert.equal(reads, 3);`),
+        t("a cached user skips the repo", `${CACHE} let reads = 0; const c = mod.cachedLookup({ get: (id) => { reads++; return { id }; }, create: () => 0 }, makeCache()); assert.deepStrictEqual(c.get(1), { id: 1 }); assert.deepStrictEqual(c.get(1), { id: 1 }); assert.equal(reads, 1); assert.deepStrictEqual(c.get(2), { id: 2 }); assert.equal(reads, 2);`),
+        t("create clears the marker of the id the repo returns", `${CACHE} const rows = {}; const repo = { get: (id) => rows[id] ?? null, create: (u) => { rows[7] = { ...u, id: 7 }; return 7; } }; const cache = makeCache(); const c = mod.cachedLookup(repo, cache); assert.equal(c.get(7), null); assert.equal(c.get(6), null); assert.equal(c.create({ name: 'x' }), 7); assert.deepStrictEqual(c.get(7), { name: 'x', id: 7 }); assert.deepStrictEqual(cache.get('user:6'), { missing: true }, 'other markers stay');`),
       ],
       hints: ['Store an explicit marker object for misses, not undefined.', 'create must delete the key after the repo call.'],
       skills: ['caching'],
@@ -602,8 +607,8 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
       slug: 'quiz-sign-why',
       prompt: 'Why does a webhook signature cover the timestamp as well as the body, and why does the receiver check that timestamp?',
       options: [
-        'So a captured delivery cannot be replayed later: an old timestamp is rejected, and changing it breaks the signature',
-        'So the receiver knows the sender\'s time zone and can convert the event times in the body before it verifies and stores them',
+        'So an attacker who captured a valid delivery cannot replay it later: the old timestamp falls outside the tolerance, and changing it breaks the signature',
+        'So the receiver knows the sender\'s time zone',
         'Because HMAC requires a number in the input',
         'To compress the payload',
       ],
@@ -617,8 +622,8 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
       slug: 'quiz-timing-safe',
       prompt: 'Why should a receiver compare signatures with crypto.timingSafeEqual instead of ===?',
       options: [
-        '=== can return as soon as a byte differs, so timing leaks how much of a guess is correct',
-        '=== does not work on strings longer than 64 characters',
+        '=== can stop at the first differing byte, so timing leaks how much of a guess is right; timingSafeEqual takes constant time',
+        '=== does not work reliably on strings longer than 64 characters, so long hex signatures can sometimes compare as equal by mistake',
         'timingSafeEqual also verifies the timestamp',
         'There is no difference for hex strings',
       ],
@@ -631,10 +636,10 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
       slug: 'quiz-receiver-dedupe',
       prompt: 'A webhook delivery times out after the receiver has already processed it. The sender retries. What prevents a second "order shipped" email?',
       options: [
-        'The receiver records processed event ids and acknowledges duplicates',
-        'The sender should never retry a timeout, so a second delivery cannot happen',
-        'HTTPS guarantees exactly-once delivery for every request that it carries',
-        'The signature changes on a retry, so the receiver sees a mismatch and ignores the second delivery',
+        'The receiver records processed event ids and acknowledges duplicates without processing them again',
+        'The sender should never retry timeouts',
+        'HTTPS guarantees exactly-once delivery',
+        'The signature changes on every retry, so the receiver can ignore any delivery whose signature it has seen',
       ],
       answer: 0,
       hints: ['The sender cannot know whether the timed-out attempt was processed.'],
@@ -646,10 +651,10 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
       slug: 'quiz-outbox-crud',
       prompt: 'POST /tasks inserts a task and then publishes task.created to the webhook queue. The process crashes between the commit and the publish. With an outbox, what happens instead?',
       options: [
-        'The outbox row was committed with the task, so the relay publishes it after the restart',
+        'The outbox row was committed with the task, so the relay publishes it after the restart; without it the event would be lost',
         'The task insert is rolled back automatically',
         'The event is published twice immediately',
-        'The webhook is sent before the task is committed',
+        'The webhook is sent before the task is committed, so the receiver already has the event by the time the process crashes',
       ],
       answer: 0,
       hints: ['What is written in the same transaction as the task?'],
@@ -769,7 +774,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
           return out;
         }
       `,
-      hints: ['Loop i from 0 to maxAttempts - 2.'],
+      hints: ['Loop i from 0 to maxAttempts - 2.', "Each delay is baseMs * 2 ** i passed through Math.min with capMs; a maxAttempts of 1 or less never enters the loop."],
       skills: ['reliability'],
       explanation:
         'The schedule is pure data, which makes it easy to show to customers ("we retry for up to 3 days") and to test. Production dispatchers add jitter on top (System Design Fundamentals) so a failed endpoint is not hit by thousands of synchronized retries.',
@@ -813,6 +818,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
           assert.equal(c2.now(), 30, 'no sleep after the last attempt');
           assert.equal(mod.deliver(() => 408, makeClock(0), { maxAttempts: 2, baseMs: 1, capMs: 1 }).state, 'dead');
           assert.equal(mod.deliver(() => 400, makeClock(0), { maxAttempts: 2, baseMs: 1, capMs: 1 }).state, 'failed');`),
+        t("the cap, other 2xx codes, and 600 is not retryable", `${CLOCK} const clock = makeClock(0); const st = [500, 500, 500, 201]; assert.deepStrictEqual(mod.deliver((n) => st[n - 1], clock, { maxAttempts: 5, baseMs: 1000, capMs: 1500 }).log.map((l) => l.at), [0, 1000, 2500, 4000]); assert.equal(mod.deliver(() => 299, makeClock(0), { maxAttempts: 3, baseMs: 1, capMs: 1 }).state, 'delivered'); assert.equal(mod.deliver(() => 300, makeClock(0), { maxAttempts: 3, baseMs: 1, capMs: 1 }).state, 'failed'); assert.deepStrictEqual(mod.deliver(() => 600, makeClock(0), { maxAttempts: 3, baseMs: 1, capMs: 1 }), { state: 'failed', attempts: 1, log: [{ attempt: 1, at: 0, status: 600 }] });`),
       ],
       hints: ['Classify the status: success, retryable or permanent.', 'Advance the clock only if another attempt will follow.'],
       skills: ['reliability'],
@@ -858,8 +864,9 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
           assert.equal(r.receive({ id: 'evt_9', type: 'x', data: {} }), 'processed');
           assert.equal(r.receive({ id: 'evt_9', type: 'x', data: {} }), 'duplicate');
           assert.deepStrictEqual(handled, ['evt_9']);`),
+        t("receivers are independent and get the event itself", "const seen = []; const a = mod.makeReceiver((e) => seen.push(e)); const b = mod.makeReceiver(() => {}); const ev = { id: 'x', type: 't', data: { n: 1 } }; assert.equal(a.receive(ev), 'processed'); assert.equal(b.receive(ev), 'processed', 'b has its own memory'); assert.equal(seen[0], ev); assert.equal(a.receive({ id: 'y', type: 't', data: {} }), 'processed');"),
       ],
-      hints: ['Check the Set first; add to it only after the handler returns.'],
+      hints: ["The receiver has to remember which event ids it has finished; a Set created inside makeReceiver works.", 'Check the Set first; add to it only after the handler returns.'],
       skills: ['idempotency', 'closures'],
       explanation:
         'Marking after success is what makes retries safe in both directions: duplicates of a processed event are ignored, while an event whose processing failed is still accepted when the sender retries. Marking before calling the handler would silently drop events whenever the handler crashed.',
@@ -928,6 +935,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
           const got = [];
           assert.equal(mod.drainOutbox(db, clock, (e) => got.push(e.payload.title)), 2);
           assert.deepStrictEqual(got, ['two', 'three']);`),
+        t("publish receives the outbox id and the parsed payload", `${withSchema(OUTBOX_SQL)} ${CLOCK} const clock = makeClock(3); assert.equal(mod.drainOutbox(db, clock, () => { throw new Error('nothing to publish'); }), 0); const id = mod.createTask(db, clock, { title: 'x' }); const got = []; assert.equal(mod.drainOutbox(db, clock, (e) => got.push(e)), 1); assert.deepStrictEqual(plain(got), [{ id: 1, topic: 'task.created', payload: { id, title: 'x' } }]); assert.equal(db.prepare('SELECT published_at FROM outbox').get().published_at, 3);`),
       ],
       hints: ['The task insert and the outbox insert share one BEGIN/COMMIT.', 'In drainOutbox, mark a row only after publish returns; break on the first throw.'],
       skills: ['event-driven', 'sql-transactions'],
@@ -1096,6 +1104,7 @@ The timestamp is part of the signed message, so an attacker cannot replay an old
           assert.deepStrictEqual(log, [{ eventId: 'e', subId: 's', state: 'dead', attempts: 3 }]);
           assert.deepStrictEqual(bodies, Array(3).fill('{"id":"e","type":"t","data":{"n":1}}'));
           assert.equal(clock.now(), 2500);`),
+        t("whole-second timestamps and no matching subscriptions", `${CLOCK} ${HMAC} const clock = makeClock(1999); const got = []; const body = '{"id":"e","type":"x","data":null}'; const log = mod.dispatch([{ id: 'e', type: 'x', data: null }], [{ id: 's', url: 'u', secret: 'k', types: ['x'] }], (url, h, b) => { got.push([url, h['webhook-id'], h['webhook-signature'], b]); return 204; }, clock, { maxAttempts: 2, baseMs: 1, capMs: 1 }); assert.deepStrictEqual(log, [{ eventId: 'e', subId: 's', state: 'delivered', attempts: 1 }]); assert.deepStrictEqual(got, [['u', 'e', sign('k', 1, body), body]]); assert.deepStrictEqual(mod.dispatch([{ id: 'e', type: 'y', data: 1 }], [{ id: 's', url: 'u', secret: 'k', types: ['x'] }], () => { throw new Error('no send expected'); }, clock, { maxAttempts: 2, baseMs: 1, capMs: 1 }), []);`),
       ],
       hints: [
         'Build the body once per event; loop over matching subscriptions.',

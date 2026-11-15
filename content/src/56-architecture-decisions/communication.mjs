@@ -199,9 +199,9 @@ Line by line: start with the entry service, multiply in every call the request w
     prompt: 'Checkout currently calls, in order: auth, inventory reserve, payment authorize, receipt email, analytics, loyalty points. The interviewer asks: "Which of these would you keep synchronous?"',
     steps: [
       { text: 'Ask of each call: does the response to the user depend on its result? Auth decides whether the request is allowed at all.',
-        question: 'Which other calls does the order confirmation depend on?', options: ['Inventory reserve and payment authorize', 'Receipt email and analytics', 'Only loyalty points'], answer: 0 },
+        question: 'Which other calls does the order confirmation depend on?', options: ['Inventory reserve and payment authorize', 'Receipt email and analytics, since the user waits for them', 'Only loyalty points'], answer: 0 },
       { text: 'We cannot say "order placed" without stock reserved and payment authorized, so those stay **sync** with strict timeouts. A timeout on payment needs an explicit answer ("we could not confirm payment, try again") and an idempotency key so the retry does not double-charge.',
-        question: 'What should happen to email, analytics and loyalty?', options: ['Publish an OrderPlaced event; consumers handle them asynchronously', 'Call them in parallel synchronously to save time', 'Drop them; they are optional'], answer: 0 },
+        question: 'What should happen to email, analytics and loyalty?', options: ['Publish an OrderPlaced event; consumers handle them asynchronously', 'Call them in parallel synchronously to save time, and wait for all of them', 'Drop them; they are optional'], answer: 0 },
       { text: 'They are side effects. Write an OrderPlaced event in the same transaction as the order (outbox), and let three consumers react. Each can fail and retry without touching checkout.',
         question: 'What new user-visible behavior must the design handle?', options: ['Points and the receipt appear a few seconds later, and the UI should say so', 'Orders sometimes disappear', 'Payment is charged twice'], answer: 0 },
       { text: 'State the staleness window and the UI copy ("receipt on its way"). Close with numbers: the user path drops from six hard dependencies to three, which takes checkout from roughly 96% to over 99% available with the same components.' },
@@ -261,7 +261,7 @@ Line by line: start with the entry service, multiply in every call the request w
         return Math.round(p * 1e6) / 1e4;
       }
     `,
-    hints: ['Skip calls whose mode is async.'],
+    hints: ['Skip calls whose mode is async.', "Start with `p = entry`, multiply by each sync call's availability, and round only once at the end."],
     explanation: 'With every call synchronous, checkout sits near 96.1%. Moving only the three side effects to async lifts it to about 99.6% with exactly the same components. That is the quantitative argument for async side effects.',
     skills: ['reliability'],
     reviewOf: ref(M, 'sync-async', 'plan-boundaries'),
@@ -524,11 +524,11 @@ Line by line: only fields the **reader requires** matter; extra writer fields ar
     prompt: 'OrderPlaced has a required `customerName`. You want a required `billingName` instead. Five consumers read the event; producers and consumers deploy independently. Walk the expand-contract plan.',
     steps: [
       { text: 'Step 1, **expand**: add `billingName` as an **optional** field. Producers and consumers can ship this in any order, because nobody requires it yet.',
-        question: 'What must producers do next, before any consumer may require `billingName`?', options: ['Start sending `billingName` on every event (make it required on the producer side)', 'Remove `customerName`', 'Nothing; consumers can require it immediately'], answer: 0 },
+        question: 'What must producers do next, before any consumer may require `billingName`?', options: ['Start sending `billingName` on every event (make it required on the producer side)', 'Remove `customerName`', 'Nothing; consumers can require the new field immediately, since producers will add it soon'], answer: 0 },
       { text: 'Step 2: producers send both fields on every event, so `billingName` becomes required. This is forward compatible only: deploy **producers first**. Wait until old events with no `billingName` have drained from queues and retention.',
         question: 'What do consumers do in step 3?', options: ['Switch to reading `billingName` and stop requiring `customerName`', 'Require both fields', 'Delete the topic'], answer: 0 },
       { text: 'Step 3: consumers read `billingName` and treat `customerName` as optional. Making a required field optional is backward compatible only: deploy **consumers first**, and track which consumers are done.',
-        question: 'When is it safe to stop sending `customerName`?', options: ['When every consumer has deployed step 3', 'As soon as one consumer has switched', 'Right after step 1'], answer: 0 },
+        question: 'When is it safe to stop sending `customerName`?', options: ['When every consumer has deployed step 3', 'As soon as one consumer has switched to the new field', 'Right after step 1'], answer: 0 },
       { text: 'Step 4, **contract**: producers drop `customerName`. Removing an optional field is fully compatible. Four deploys, each safe on its own, no coordinated release. The senior addition: name what you measure between steps (consumer versions, queue age) instead of waiting "a while".' },
     ],
     hints: ['Producers must send before consumers require; consumers must stop requiring before producers stop sending.'],
@@ -616,7 +616,7 @@ Line by line: only fields the **reader requires** matter; extra writer fields ar
         return 'unsafe';
       }
     `,
-    hints: ['Write `canRead(reader, writer)` once and call it twice with the roles swapped.'],
+    hints: ['Write `canRead(reader, writer)` once and call it twice with the roles swapped.', "Backward compatible is `canRead(newSchema, oldSchema)` (new readers, old data); forward is `canRead(oldSchema, newSchema)`. Map the two booleans to the four answers."],
     explanation: 'Consumer-first means new consumers can cope with old producers still running, which is backward compatibility; producer-first is the mirror. Making `note` required needs producers first (they start sending it); making `total` optional needs consumers first (they stop depending on it).',
     skills: ['api-evolution'],
     reviewOf: ref(M, 'contracts', 'expand-contract-steps'),

@@ -1,6 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, flashcard, fillEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketSplitBulkHandler } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'bulk-actions';
@@ -83,7 +82,7 @@ Send batches one after another (or with a small concurrency limit, as in *Asynch
       { args: [[{ id: 1, ok: true }], 'archived'], expect: { message: '1 archived', failedIds: [], reasons: {} } },
       { args: [[{ id: 5, ok: false, error: 'locked' }, { id: 6, ok: false, error: 'locked' }], 'deleted'], expect: { message: '2 failed', failedIds: [5, 6], reasons: { locked: 2 } } },
     ],
-    hints: ['Split the results first, then build the message from the two counts.', '`filter` the failures once; the success count is the rest. Count reasons in a plain object with `reasons[r.error] = (reasons[r.error] ?? 0) + 1`.', 'Shape of the message: three cases in this order: no failures (`okCount + \' \' + verb`), no successes (`failed.length + \' failed\'`), otherwise both joined with `\', \'`.'],
+    hints: ['Split the results first, then build the message from the two counts.', "Count failures per `error` code into `reasons`. The message has three shapes: all ok, all failed, or `'<n> <verb>, <m> failed'`."],
     explanation: 'The three message shapes cover every outcome without ever claiming success that did not happen. `failedIds` becomes the next selection, and `reasons` feeds the "details" view.',
     skills: ['error-handling'],
   }),
@@ -109,7 +108,7 @@ export function splitRetryable(results) {
       { args: [[{ id: 1, ok: false, error: 'not_found' }, { id: 2, ok: false, error: 'forbidden' }]], expect: { retry: [], permanent: [1, 2] } },
       { args: [[{ id: 1, ok: true }]], expect: { retry: [], permanent: [] } },
     ],
-    hints: ['A Set of transient error codes makes the split one line.', 'Loop once over the results, skip the successes, and push each failed id into one of two arrays.', 'Shape: `(TRANSIENT.has(r.error) ? retry : permanent).push(r.id);` with `TRANSIENT` a `Set` of the three codes.'],
+    hints: ['A Set of transient error codes makes the split one line.', "Skip successes. For each failure push its id into `retry` when the code is network, timeout or rate_limited, and into `permanent` otherwise."],
     explanation: 'Classifying errors decides what the Retry button does. Retrying permanent failures wastes requests and repeats the same confusing message.',
     skills: ['reliability'],
     reviewOf: ref(M, 'bulk-client', 'run-bulk-retry'),
@@ -129,7 +128,7 @@ export function splitRetryable(results) {
       { args: [[1, 2], [{ id: 1, ok: true }]], expect: [2] },
       { args: [[1, 2], [{ id: 1, ok: true }, { id: 2, ok: true }]], expect: [] },
     ],
-    hints: ['Remove only the ids that are known to have succeeded.', 'Build a `Set` of the ids whose result has `ok: true`, then `filter` the selection against it.', 'Shape: `selectedIds.filter((id) => !ok.has(id))`. Do not filter by the failed ids: an id with no result at all must stay selected.'],
+    hints: ['Remove only the ids that are known to have succeeded.', "Build a Set of the ids whose result has `ok: true`, then `selectedIds.filter((id) => !ok.has(id))` keeps failures and ids that were never sent."],
     explanation: 'Removing confirmed successes (rather than keeping confirmed failures) also keeps ids whose result never arrived, which is the safe default.',
     skills: ['state-management'],
   }),
@@ -294,7 +293,6 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
   }),
   fnEx({
     slug: 'validate-bulk-body',
-    tier: 'core',
     title: 'Validate the bulk envelope',
     prompt: 'Export `validateBulkBody(body, max)`. `body.ids` must be an array of positive safe integers (`Number.isSafeInteger(x) && x > 0`). De-duplicate it, keeping first occurrences. Return `{ ok: true, ids }`, or `{ ok: false, code }` with `code` `"ids_required"` (missing, not an array, or empty), `"invalid_id"` (any bad element), or `"too_many"` (more than `max` after de-duplication). Check in that order.',
     fn: 'validateBulkBody',
@@ -321,7 +319,7 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
       { args: [{ ids: [1, 'x', 3] }, 2], expect: { ok: false, code: 'invalid_id' } },
       { args: [{ ids: [9007199254740992] }, 10], expect: { ok: false, code: 'invalid_id' } },
     ],
-    hints: ['Check shape, then elements, then size after de-duplication.', 'Three guards, each with an early return: `Array.isArray` plus a length check, then `every` over the elements, then the size of the de-duplicated list.', 'Shape: `const unique = [...new Set(ids)]; if (unique.length > max) return { ok: false, code: \'too_many\' };` and the success value returns `unique`, not the original array.'],
+    hints: ['Check shape, then elements, then size after de-duplication.', "A missing or empty `ids` array is `ids_required`; any element failing `Number.isSafeInteger(x) && x > 0` is `invalid_id`; only then de-duplicate with a Set and compare the size with `max`."],
     explanation: 'Envelope validation is request-level: a bad envelope gets one 400, before any item is looked at. De-duplicating before the size check means a client is not penalised for sending the same id twice.',
     skills: ['crud-validation'],
   }),
@@ -345,6 +343,7 @@ Line by line: one owner-scoped query loads every requested row, so other tenants
     tests: [
       t('every class, owner-scoped', `${has('classifyArchive')} ${DB} ${BULK_SQL} assert.deepStrictEqual(mod.classifyArchive(db, [1, 2, 3, 4, 9], 1), [{ id: 1, status: 'archivable' }, { id: 2, status: 'locked' }, { id: 3, status: 'unchanged' }, { id: 4, status: 'not_found' }, { id: 9, status: 'not_found' }]);`),
       t('one query, order preserved', `${has('classifyArchive')} ${DB} ${BULK_SQL} let runs = 0; const orig = db.prepare.bind(db); db.prepare = (sql) => { const st = orig(sql); return { all: (...a) => { runs++; return st.all(...a); }, get: (...a) => { runs++; return st.get(...a); }, run: (...a) => { runs++; return st.run(...a); }, iterate: (...a) => { runs++; return st.iterate(...a); } }; }; assert.deepStrictEqual(mod.classifyArchive(db, [5, 1, 2], 1).map((r) => r.id), [5, 1, 2]); assert.equal(runs, 1, 'load all rows with one query execution, not one per id');`),
+      t('another owner, and archived beats locked', `${has('classifyArchive')} ${DB} ${BULK_SQL} db.exec("INSERT INTO tasks(id, owner_id, status, archived_at) VALUES (6,1,'locked',700)"); assert.deepStrictEqual(mod.classifyArchive(db, [4, 1, 3], 2), [{ id: 4, status: 'archivable' }, { id: 1, status: 'not_found' }, { id: 3, status: 'not_found' }]); assert.deepStrictEqual(mod.classifyArchive(db, [6], 1), [{ id: 6, status: 'unchanged' }]);`),
     ],
     hints: ['`WHERE owner_id = ? AND id IN (?, ?, ...)`.', 'Index the rows by id, then walk the requested ids.'],
     explanation: 'One owner-scoped query both avoids N+1 lookups and makes other tenants\' rows indistinguishable from missing ones. Classification order matters: already-archived wins, so a retry of a completed archive is always a success.',
@@ -510,7 +509,6 @@ Corrected design: validate {ids: non-empty array of positive ints, de-duplicated
     explanation: 'The same five steps fit almost every bulk endpoint; only the classification rules change.',
     skills: ['http-semantics'],
   }),
-  ticketSplitBulkHandler,
 ]);
 
 export default module_(M, 'Bulk Actions', [bulkClient, bulkEndpoint]);

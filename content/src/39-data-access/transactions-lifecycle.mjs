@@ -71,7 +71,7 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
       'Posts are reassigned but the user still exists: a half-finished merge',
       'Nothing changed, because both calls were in one request',
       'The user is removed but the posts are not',
-      'Everything is rolled back automatically by SQLite',
+      'Everything is rolled back automatically by SQLite when the second call throws',
     ],
     answer: 0,
     hints: ['Each repository committed its own transaction independently.'],
@@ -89,9 +89,9 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
     prompt: 'A "close account" use case anonymizes the user\'s comments, unpublishes their posts, and soft-deletes the user. Each step lives in a different repository.',
     steps: [
       { text: 'Today each repository method wraps itself in a transaction. A failure in the third step leaves comments anonymized and posts unpublished for an account that is still active.',
-        question: 'Where should `BEGIN` and `COMMIT` live?', options: ['In the closeAccount service, around all three calls', 'In each repository method, as now', 'In the HTTP router'], answer: 0 },
+        question: 'Where should `BEGIN` and `COMMIT` live?', options: ['In the closeAccount service, around all three calls', 'In each repository method, as now, so each call stays atomic', 'In the HTTP router'], answer: 0 },
       { text: 'The service owns the boundary: `withTransaction(db, () => { comments.anonymize(...); posts.unpublish(...); users.softDelete(...); })`. Repository methods just run statements on the shared connection.',
-        question: 'A later feature makes `users.softDelete` call `sessions.revokeAll` inside its own `withTransaction`. What happens with a plain BEGIN-based helper?', options: ['It throws: cannot start a transaction within a transaction', 'It silently commits the outer transaction', 'It works'], answer: 0 },
+        question: 'A later feature makes `users.softDelete` call `sessions.revokeAll` inside its own `withTransaction`. What happens with a plain BEGIN-based helper?', options: ['It throws: cannot start a transaction within a transaction', 'It silently commits the outer transaction and starts a new one', 'It works'], answer: 0 },
       { text: 'Nested BEGIN fails. Make the helper depth-aware: the outermost call uses BEGIN/COMMIT, inner calls use SAVEPOINT/RELEASE.',
         question: 'Revoking sessions fails inside its savepoint and the caller catches the error. What is undone?', options: ['Only the session revocation', 'The whole close-account transaction', 'Nothing'], answer: 0 },
       { text: '`ROLLBACK TO` the savepoint undoes only the inner work; the outer transaction continues and can still commit. If the error is not caught, it propagates to the outermost level, which rolls back everything.' },
@@ -162,6 +162,17 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
         assert.deepStrictEqual(db.prepare('SELECT display_name FROM users WHERE id IN (1, 2) ORDER BY id').all().map((r) => r.display_name), ['Ada Lovelace', 'Grace Hopper']);
         tx.run(() => tx.run(() => db.prepare("UPDATE users SET display_name = 'Z' WHERE id = 4").run()));
         assert.equal(db.prepare('SELECT display_name FROM users WHERE id = 4').get().display_name, 'Z');`),
+      t('a failure two levels down undoes both inner levels only', `${has('createTx')}${DB}
+        const tx = mod.createTx(db);
+        const add = (body) => db.prepare('INSERT INTO comments (post_id, author_id, body) VALUES (1, 1, ?)').run(body);
+        tx.run(() => {
+          add('L1');
+          try { tx.run(() => { add('L2'); tx.run(() => { add('L3'); }); throw new Error('L2 fails'); }); } catch (e) { assert.equal(e.message, 'L2 fails'); }
+          assert.equal(tx.depth(), 1);
+        });
+        assert.equal(tx.depth(), 0);
+        assert.deepStrictEqual(db.prepare('SELECT body FROM comments WHERE id > 6').all().map((r) => r.body), ['L1']);
+        assert.equal(tx.run(() => tx.run(() => 'nested value')), 'nested value');`),
     ],
     hints: ['Track the depth in the closure; choose the statement based on it.', 'Decrement the depth before choosing COMMIT/RELEASE or ROLLBACK, in both paths.', 'After `ROLLBACK TO name`, still `RELEASE name`.'],
     explanation: 'One counter decides between a real transaction and a savepoint. Releasing an inner savepoint merges its work into the outer transaction; rolling back to it discards only that work. Keeping the depth correct on the error path is what keeps the runner usable after failures.',
@@ -201,6 +212,12 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
         assert.equal(after, before);
         assert.throws(() => mod.mergeAccounts(db, 2, 2));
         assert.deepStrictEqual(mod.mergeAccounts(db, 2, 3), { posts: 1, comments: 0 }, 'connection still usable');`),
+      t('a user with no content still goes; others are untouched', `${has('mergeAccounts')}${DB}
+        db.prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (5, 'e@x.io', 'E', 't')").run();
+        assert.deepStrictEqual(mod.mergeAccounts(db, 1, 5), { posts: 0, comments: 0 });
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE id = 5').get().n, 0);
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM posts WHERE author_id = 2').get().n, 2);
+        assert.deepStrictEqual(mod.mergeAccounts(db, 1, 77), { posts: 0, comments: 0 }, 'an unknown dropId moves nothing');`),
     ],
     hints: ['Run the three statements between BEGIN and COMMIT.', 'Use `changes` from each UPDATE for the counts.', 'The FOREIGN KEY error comes from SQLite itself because the test enables `PRAGMA foreign_keys`.'],
     explanation: 'Three statements across three tables form one business operation, so they share one transaction. The database\'s own foreign key check catches the bad target user, and the rollback guarantees no posts are moved to a user that does not exist.',
@@ -302,6 +319,14 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
         assert.throws(() => renameBoth('Changed', ''), /name required/);
         assert.equal(db.prepare('SELECT display_name FROM users WHERE id = 1').get().display_name, 'Ada Lovelace');
         assert.equal(renameBoth('A2', 'G2'), 2, 'usable after an error');`),
+      t('the runner resets after an error, so a later failure still rolls back', `${has('transactional')}${DB}
+        const wrap = mod.transactional(db);
+        const insert = wrap((body) => Number(db.prepare('INSERT INTO comments (post_id, author_id, body) VALUES (1, 1, ?)').run(body).lastInsertRowid));
+        assert.equal(insert('one'), 7);
+        assert.throws(() => wrap(() => { insert('two'); throw new Error('stop'); })(), /stop/);
+        assert.throws(() => wrap(() => { insert('three'); throw new Error('again'); })(), /again/);
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments').get().n, 7);
+        db.exec('BEGIN'); db.exec('ROLLBACK');`),
     ],
     hints: ['A boolean in the `transactional` closure records whether a transaction is open.', 'Reset the flag in `finally`, so an error never leaves it stuck at true.'],
     explanation: 'Reentrancy lets you mark individual operations as transactional and still compose them: the outermost call owns the transaction and inner calls join it. This is what decorators like Spring\'s `@Transactional` do with their default propagation setting.',
@@ -358,6 +383,13 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
         assert.deepStrictEqual(db.prepare('SELECT body FROM comments WHERE id > 6').all().map((r) => r.body), ['kept']);
         await assert.rejects(tx.run(() => { throw new Error('sync throw'); }), /sync throw/);
         assert.equal(await tx.run(async () => 42), 42);`),
+      t('a failure in the middle does not stop the queue', `${has('createAsyncTx')}${DB}
+        const tx = mod.createAsyncTx(db);
+        const results = await Promise.allSettled([tx.run(() => 1), tx.run(async () => { throw new Error('mid'); }), tx.run(async () => { db.prepare("UPDATE users SET display_name = 'Q' WHERE id = 4").run(); return 3; })]);
+        assert.deepStrictEqual(results.map((r) => r.status), ['fulfilled', 'rejected', 'fulfilled']);
+        assert.deepStrictEqual([results[0].value, results[2].value], [1, 3]);
+        assert.equal(db.prepare('SELECT display_name FROM users WHERE id = 4').get().display_name, 'Q');
+        db.exec('BEGIN'); db.exec('ROLLBACK');`),
     ],
     hints: ['Keep a promise chain (`tail`) and attach each job to the end of it.', 'The chain must continue after a failure: store `job.catch(() => {})` as the new tail, but return the original `job` to the caller.', 'Calling `fn` inside an async function turns a synchronous throw into a rejection you can catch.'],
     explanation: 'A promise chain acts as a mutex: each job starts only after the previous one settles. Storing a caught copy as the tail keeps one failure from poisoning the queue, while callers still see their own rejection. Without this, the second BEGIN would throw or, worse, its statements would run inside the first transaction.',
@@ -423,6 +455,13 @@ The outermost call uses \`BEGIN\`; inner calls create a savepoint named after th
         assert.equal(kv.get('y'), undefined);
         assert.throws(() => kv.transaction(() => kv.transaction(() => 1)), /in progress/);
         assert.equal(kv.transaction((tx) => tx.get('x')), 1, 'usable after errors');`),
+      t('the last write to a key inside the transaction wins', `${has('createKvStore')}
+        const kv = mod.createKvStore();
+        kv.set('k', 1); kv.set('keep', 'yes');
+        assert.equal(kv.transaction((tx) => { tx.delete('k'); tx.set('k', 5); tx.set('gone', 1); tx.delete('gone'); return tx.get('keep'); }), 'yes');
+        assert.equal(kv.get('k'), 5);
+        assert.equal(kv.get('gone'), undefined);
+        assert.equal(kv.get('keep'), 'yes');`),
     ],
     hints: ['Buffer writes in a Map; a special marker can represent deletes.', 'Reads inside the transaction check the buffer first.', 'Apply the buffer only after `fn` returns, and reset the busy flag in `finally`.'],
     explanation: 'This is a transaction without a database: buffered writes, read-your-own-writes inside, all-or-nothing on exit, and one transaction at a time. It reviews the same atomicity and isolation ideas as the SQLite challenge in a setting you implement end to end.',
@@ -497,7 +536,7 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
       'No, SQLite DDL is transactional, so the CREATE TABLE is undone too',
       'Yes, DDL always auto-commits',
       'Yes, but it is empty',
-      'Only until the connection closes',
+      'Only until the connection closes, then SQLite drops the table on its own',
     ],
     answer: 0,
     hints: ['SQLite treats schema changes like any other write.'],
@@ -559,6 +598,10 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
         assert.throws(() => mod.planRollback(applied, '009', applied), /not applied/);
         assert.throws(() => mod.planRollback(applied, '001', ['001', '003']), /irreversible migration: 002/);
         assert.deepStrictEqual(mod.planRollback(applied, '002', ['003']), ['003'], 'only the plan needs down scripts');`),
+      t('the target stays; null with an irreversible step throws; empty is fine', `${has('planRollback')}
+        assert.deepStrictEqual(mod.planRollback(['a', 'b', 'c'], 'a', ['b', 'c']), ['c', 'b']);
+        assert.throws(() => mod.planRollback(['a'], null, []), /irreversible migration: a/);
+        assert.deepStrictEqual(mod.planRollback([], null, []), []);`),
     ],
     hints: ['Slice everything after the target, then reverse.', 'Check reversibility only for ids in the plan.'],
     explanation: 'Rollbacks undo history in reverse order, because later migrations depend on earlier ones. Checking the whole plan before doing anything avoids stopping halfway with a schema that matches no version.',
@@ -570,9 +613,9 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
     prompt: 'The ledger contains `001_users` and `002_posts`. The code ships `001`, `002`, and a new `003_post_views`.',
     steps: [
       { text: 'The runner ensures `schema_migrations` exists, reads it, and computes checksums of the shipped `up` texts.',
-        question: 'Someone fixed a typo in a comment inside `001_users` after it was deployed. What should the runner do?', options: ['Stop with a checksum mismatch before applying anything', 'Re-run 001', 'Ignore it, comments do not matter'], answer: 0 },
+        question: 'Someone fixed a typo in a comment inside `001_users` after it was deployed. What should the runner do?', options: ['Stop with a checksum mismatch before applying anything', 'Re-run 001', 'Ignore it, because comment changes do not affect the schema'], answer: 0 },
       { text: 'Any change to applied text is a mismatch, comment or not; the runner cannot tell harmless edits from real ones. Suppose the checksums match. Pending is `[003_post_views]`.',
-        question: 'What runs inside the transaction for 003?', options: ['The ALTER TABLE and the ledger INSERT', 'Only the ALTER TABLE', 'Every migration again'], answer: 0 },
+        question: 'What runs inside the transaction for 003?', options: ['The ALTER TABLE and the ledger INSERT', 'Only the ALTER TABLE', 'Every migration again, from 001 onward'], answer: 0 },
       { text: '`BEGIN; ALTER TABLE posts ADD COLUMN views ...; INSERT INTO schema_migrations ...; COMMIT;`.',
         question: 'The ALTER fails because the column already exists (someone added it by hand). What does the ledger show afterward?', options: ['Still only 001 and 002', '001, 002, and 003', 'Empty'], answer: 0 },
       { text: 'The rollback removes the ledger insert along with the failed DDL, so the ledger stays truthful. The runner rethrows; an operator fixes the drift and reruns.' },
@@ -728,6 +771,10 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
       t('cycles and unknown tables throw', `${has('seedOrder')}
         assert.throws(() => mod.seedOrder({ a: ['b'], b: ['a'], c: [] }), /cycle/);
         assert.throws(() => mod.seedOrder({ posts: ['users'] }));`),
+      t('repeated references and an empty map', `${has('seedOrder')}
+        assert.deepStrictEqual(mod.seedOrder({}), []);
+        assert.deepStrictEqual(mod.seedOrder({ posts: ['users', 'users'], users: [] }), ['users', 'posts']);
+        assert.throws(() => mod.seedOrder({ x: [], a: ['b'], b: ['c'], c: ['a'] }), /cycle/);`),
     ],
     hints: ['Repeatedly pick a table with no unresolved references (Kahn\'s algorithm).', 'Sort the ready list and take the first, so ties are alphabetical.'],
     explanation: 'Foreign keys form a dependency graph, and a topological sort gives a valid insert order (reverse it for deletes). Taking ready tables alphabetically makes the order deterministic, and a moment with nothing ready means the graph has a cycle that needs a deferred constraint or a nullable column to break.',
@@ -773,6 +820,12 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
         const ins = db.prepare('INSERT INTO posts (author_id, title, created_at) VALUES (?, ?, ?)');
         for (const p of posts.buildList(3, { author_id: 2 })) ins.run(p.author_id, p.title, p.created_at);
         assert.deepStrictEqual(db.prepare('SELECT title FROM posts WHERE id > 6 AND author_id = 2 ORDER BY id').all().map((r) => r.title), ['Seed post 1', 'Seed post 2', 'Seed post 3']);`),
+      t('overrides apply to one build only; buildList(0) does not advance', `${has('createFactory')}
+        const f = mod.createFactory({ role: 'user', n: (n) => n });
+        assert.deepStrictEqual(f.build({ role: 'admin' }), { role: 'admin', n: 1 });
+        assert.deepStrictEqual(f.build(), { role: 'user', n: 2 });
+        assert.deepStrictEqual(f.buildList(0), []);
+        assert.deepStrictEqual(f.build({ extra: (n) => n * 10 }), { role: 'user', n: 3, extra: 30 });`),
     ],
     hints: ['Merge `{ ...defaults, ...overrides }` and then resolve each value.', 'Keep `n` in the factory closure, not in a module variable.'],
     explanation: 'A sequence number makes every generated row unique (emails stay UNIQUE) and every run identical, which random data cannot promise. Deep-copying static values prevents one test from mutating the defaults that the next test relies on.',
@@ -916,6 +969,22 @@ Seeds load data for development and tests. Two rules: insert tables in **foreign
         assert.deepStrictEqual(mod.upgradeDocument({ version: 3, firstName: 'G', lastName: 'H', tags: ['NAVY'] }, steps), { version: 4, firstName: 'G', lastName: 'H', tags: ['navy'] });
         assert.deepStrictEqual(mod.upgradeDocument({ version: 4, x: 1 }, steps), { version: 4, x: 1 });
         assert.throws(() => mod.upgradeDocument({ version: 5 }, steps));`),
+      t('only the steps after the current version run, once each', `${has('upgradeDocument')}
+        assert.deepStrictEqual(mod.upgradeDocument({ a: 1 }, []), { a: 1, version: 1 });
+        const calls = [];
+        const steps = [(d) => { calls.push(1); return { ...d, s1: true }; }, (d) => { calls.push(2); return { ...d, s2: true }; }];
+        assert.deepStrictEqual(mod.upgradeDocument({ version: 1, x: 0 }, steps), { version: 3, x: 0, s1: true, s2: true });
+        assert.deepStrictEqual(calls, [1, 2]);
+        assert.deepStrictEqual(mod.upgradeDocument({ version: 2 }, steps), { version: 3, s2: true });
+        assert.deepStrictEqual(calls, [1, 2, 2]);`),
+      t('nested values are copied before steps mutate them; newer documents throw before any step', `${has('upgradeDocument')}
+        const input = { meta: { n: 1 } };
+        const out = mod.upgradeDocument(input, [(d) => { d.meta.n += 1; return d; }]);
+        assert.deepStrictEqual(out, { meta: { n: 2 }, version: 2 });
+        assert.equal(input.meta.n, 1, 'deep-copy the input');
+        let ran = false;
+        assert.throws(() => mod.upgradeDocument({ version: 3 }, [() => { ran = true; return {}; }]));
+        assert.equal(ran, false);`),
     ],
     hints: ['Find the starting version, then apply `steps[v - 1]` for each version below the latest.', '`structuredClone` the input so a step that mutates (like the third one here) cannot touch the caller\'s object.'],
     explanation: 'Document migrations follow the same rules as schema migrations: ordered, version-stamped steps applied from wherever the data currently is. Upgrading lazily on read, plus refusing documents from a newer version of the app, keeps old and new data readable during a rollout.',
@@ -976,7 +1045,7 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
     prompt: 'Users have `email TEXT UNIQUE` and soft deletes. A user deletes their account, then signs up again with the same email. What happens, and what fixes it?',
     options: [
       'The insert fails on the UNIQUE constraint; replace it with a unique index `WHERE deleted_at IS NULL`',
-      'It works, because UNIQUE ignores soft-deleted rows',
+      'It works, because a UNIQUE constraint in SQLite already skips every row whose deleted_at column is set',
       'It fails; the only fix is to hard-delete accounts',
       'It works but creates two live accounts',
     ],
@@ -1013,7 +1082,7 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
       { text: '`remove(id)` changes from `DELETE FROM posts WHERE id = ?` to `UPDATE posts SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`.',
         question: 'Why add `AND deleted_at IS NULL` to the UPDATE?', options: ['So deleting twice keeps the original deletion time and reports no change', 'Because SQLite requires it', 'To make the query faster'], answer: 0 },
       { text: 'Without the guard, a second delete would overwrite `deleted_at` and lose the original time. With it, `changes === 0` tells you the post was already gone.',
-        question: '`findById`, `list`, and `search` all need the filter. How do you avoid forgetting one?', options: ['Build every query through one function that adds the default scope', 'Add a code comment', 'Filter results in the route handler'], answer: 0 },
+        question: '`findById`, `list`, and `search` all need the filter. How do you avoid forgetting one?', options: ['Build every query through one function that adds the default scope', 'Add a code comment', 'Filter out deleted rows in every route handler right after each query'], answer: 0 },
       { text: 'A single query-building path adds `deleted_at IS NULL` by default, and admin screens opt out with `withTrashed()`.',
         question: 'A post is soft-deleted. What about its comments?', options: ['Soft-delete them with the same timestamp, in the same transaction', 'Leave them visible', 'Hard-delete them'], answer: 0 },
       { text: 'Cascading the soft delete with the **same** timestamp lets `restore` bring back exactly the comments that were deleted with the post, not ones removed earlier for other reasons.' },
@@ -1125,6 +1194,11 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
         assert.throws(() => mod.composeScopes(['drafts'], registry));
         assert.throws(() => mod.composeScopes(['toString'], registry));
         assert.throws(() => mod.composeScopes([], registry, { trashed: 'all' }));`),
+      t('names and [name, ...args] mix; only-trashed comes first', `${has('composeScopes')}${DB}
+        const registry = { published: () => ({ sql: 'status = ?', params: ['published'] }), byAuthor: (id) => ({ sql: 'author_id = ?', params: [id] }) };
+        const w = mod.composeScopes([['byAuthor', 3], 'published'], registry, { trashed: 'only' });
+        assert.deepStrictEqual(w, { sql: 'WHERE (deleted_at IS NOT NULL) AND (author_id = ?) AND (status = ?)', params: [3, 'published'] });
+        assert.deepStrictEqual(db.prepare('SELECT id FROM posts ' + w.sql).all(...w.params).map((r) => r.id), [5]);`),
     ],
     hints: ['Normalize each entry: `Array.isArray(entry) ? entry : [entry]`.', 'Start the parts list with the default condition chosen by `trashed`.'],
     explanation: 'Scopes give conditions names and a single composition rule. Parenthesizing each scope is what keeps `tagged`\'s OR from leaking soft-deleted post 5 into the default-scoped query, the same precedence bug you met with query builders.',
@@ -1195,6 +1269,17 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
         ins.run('Grace@Example.com', 'Older copy', '2025-01-01');
         assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 4);
         assert.throws(() => db.prepare("UPDATE users SET deleted_at = NULL WHERE display_name = 'Old copy'").run(), /UNIQUE/, 'restoring would create a duplicate');`),
+      t('a trashed row can come back when no live duplicate exists; required columns', `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+        ${MEM}const db = mem();
+        db.exec(mod.ddl);
+        const ins = db.prepare('INSERT INTO users (email, display_name, deleted_at) VALUES (?, ?, ?)');
+        ins.run('a@x.io', 'A', null);
+        ins.run('b@x.io', 'B', null);
+        ins.run('c@x.io', 'C', '2026-01-01');
+        db.prepare("UPDATE users SET deleted_at = NULL WHERE email = 'c@x.io'").run();
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL').get().n, 3);
+        assert.throws(() => ins.run('d@x.io', null, null), /NOT NULL/);
+        assert.throws(() => ins.run(null, 'D', null), /NOT NULL/);`),
     ],
     hints: ['A unique index can have a `WHERE` clause (a partial index).', 'Index an expression such as `lower(email)` for case-insensitive uniqueness.'],
     explanation: 'A partial unique index on `lower(email) WHERE deleted_at IS NULL` enforces the rule in the database, where no code path can bypass it. The last assertion shows a bonus: restoring a row whose email has since been reused fails loudly instead of silently creating a duplicate.',
@@ -1226,8 +1311,18 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
         assert.deepStrictEqual(mod.listPostIds(db, { status: 'published', trashed: 'only' }), [5]);
         assert.deepStrictEqual(mod.listPostIds(db, { status: "draft' OR 1=1 --" }), []);
         assert.throws(() => mod.listPostIds(db, { trashed: 'yes' }));`),
+      t('status combines with every trashed mode', `${has('listPostIds')}${DB}
+        assert.deepStrictEqual(mod.listPostIds(db, { status: 'draft' }), [3, 6]);
+        assert.deepStrictEqual(mod.listPostIds(db, { status: 'published', trashed: 'with' }), [1, 2, 4, 5]);
+        db.prepare("UPDATE posts SET deleted_at = 't' WHERE id = 3").run();
+        assert.deepStrictEqual(mod.listPostIds(db, { status: 'draft' }), [6]);
+        assert.deepStrictEqual(mod.listPostIds(db, { trashed: 'only' }), [3, 5]);`),
+      t('an empty status filters exactly; odd trashed values throw', `${has('listPostIds')}${DB}
+        assert.deepStrictEqual(mod.listPostIds(db, { status: '' }), []);
+        assert.throws(() => mod.listPostIds(db, { trashed: 'With' }));
+        assert.throws(() => mod.listPostIds(db, { trashed: null }));`),
     ],
-    hints: ['Choose the default condition from `trashed`, then add the status filter.'],
+    hints: ['Choose the default condition from `trashed`, then add the status filter.', "Treat `status` as a filter whenever it is not `undefined`, even an empty string, and pass it as a `?` parameter."],
     explanation: 'Making "without trashed" the default and the other modes explicit opt-ins means the safe behavior is what you get by doing nothing. Rejecting unknown modes stops a typo like `"yes"` from silently meaning "with".',
     skills: ['crud-validation'],
   }),
@@ -1332,6 +1427,17 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
         repo.remove(6, '2026-09-01T00:00:00Z');
         assert.equal(repo.purge('2026-08-01T00:00:00Z'), 1);
         assert.deepStrictEqual(repo.query().onlyTrashed().all(), [{ id: 6, body: 'Bookmarked' }]);`),
+      t('queries never leak state; several orderBy columns; purge leaves live rows', `${has('createScopedRepo')}${DB}
+        const repo = mod.createScopedRepo(db, { table: 'posts', columns: ['id', 'status', 'views'], scopes: {} });
+        const base = repo.query();
+        const sorted = base.orderBy('status').orderBy('id', 'DESC');
+        assert.deepStrictEqual(sorted.all().map((r) => r.id), ${J(q('SELECT id FROM posts WHERE deleted_at IS NULL ORDER BY status ASC, id DESC').map((r) => r.id))});
+        base.withTrashed();
+        assert.equal(base.count(), 5, 'withTrashed() returns a new query');
+        assert.equal(repo.restore(1), false);
+        assert.equal(repo.remove(99, 't'), false);
+        assert.equal(repo.purge('9999'), 1);
+        assert.equal(repo.query().withTrashed().count(), 5);`),
     ],
     hints: ['Reuse the immutable `make(state)` builder from the query-builder module, with `trashed` in the state.', 'Compute the WHERE clause in one helper used by both `all()` and `count()`.', 'Each scope stays `{ sql, params }` until compile time, so params line up with placeholders.'],
     explanation: 'This brings the course together: an immutable builder, allowlisted identifiers, parameterized values, parenthesized composition, and a default scope that only an explicit call can turn off. Putting soft-delete logic inside the repository means no caller can forget it.',
@@ -1391,6 +1497,23 @@ CREATE UNIQUE INDEX users_email_live ON users (email) WHERE deleted_at IS NULL;
         assert.equal(trash.undo('a', 13000), true);
         assert.deepStrictEqual(trash.visible().map((i) => i.id), ['a', 'b']);
         assert.equal(items.length, 3, 'input untouched');`),
+      t('purge returns ids in removal order and keeps items still in the window', `${has('createTrash')}
+        const trash = mod.createTrash([{ id: 'x' }, { id: 'y' }, { id: 'z' }], { ttlMs: 100 });
+        trash.remove('z', 0);
+        trash.remove('x', 10);
+        assert.deepStrictEqual(trash.purge(105), ['z']);
+        assert.deepStrictEqual(trash.visible().map((i) => i.id), ['y']);
+        trash.remove('y', 20);
+        assert.deepStrictEqual(trash.purge(200), ['x', 'y']);
+        assert.equal(trash.remove('z', 300), false, 'purged items are gone');`),
+      t('a late undo fails, the item can still be purged, and the input array never changes', `${has('createTrash')}
+        const items = [{ id: 'a' }, { id: 'b' }];
+        const trash = mod.createTrash(items, { ttlMs: 100 });
+        trash.remove('a', 0);
+        assert.equal(trash.undo('a', 101), false);
+        assert.deepStrictEqual(trash.visible().map((i) => i.id), ['b']);
+        assert.deepStrictEqual(trash.purge(101), ['a']);
+        assert.deepStrictEqual(items.map((i) => i.id), ['a', 'b']);`),
     ],
     hints: ['Track removal times in a Map keyed by id; a Map keeps insertion order for purge.', 'Visible means "in the list and not in the removal map".'],
     explanation: 'The same lifecycle as the scoped repository (remove, restore, purge after retention) in an in-memory setting. The undo window is the user-facing reason soft deletes exist, and purging is what keeps "deleted" from meaning "kept forever".',

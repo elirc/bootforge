@@ -7,6 +7,7 @@ import practiceLab from './26-design-patterns/practice-lab.mjs';
 
 export default {
   id: 'design-patterns',
+  strict: true,
   order: 26,
   title: 'Design Patterns for Web Apps',
   description:

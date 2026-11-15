@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, coldAttempt } from './_mock.mjs';
 
 const M = 'flag-service';
 
@@ -253,16 +253,16 @@ The first delta starts exactly at version 7, so it applies and produces version 
         options: ['In each SDK, against an in-memory snapshot', 'In the flag service, one call per evaluation', 'In the database, with a query per evaluation'], answer: 0 },
       { text: '**Numbers.** 2k flags at about 1.5 KB is a 3 MB snapshot. 300 instances polling the full snapshot every 30 s would move about 2.6 TB a day; 50 changes a day as deltas move about 22 MB in total.',
         question: 'What does that comparison argue for?',
-        options: ['Versioned deltas over a stream, with full snapshots only at boot or after a gap', 'Polling faster', 'Compressing the snapshot and keeping full polls'], answer: 0 },
+        options: ['Versioned deltas over a stream, with full snapshots only at boot or after a gap', 'Polling faster', 'Compressing the snapshot and keeping full polls every few seconds from every client'], answer: 0 },
       { text: '**Data.** `flags` (key, rules, variations, prerequisites, owner, tags), `flag_versions` (global version, diff, actor, reason), `audit`. A publish runs in one transaction: validate, bump the version, write the diff, write the audit row.',
         question: 'A change would make `a` require `b` while `b` already requires `a`. When is it caught?',
-        options: ['At publish time, by validating the prerequisite graph for cycles', 'At evaluation time, in every SDK', 'Never; evaluation just recurses'], answer: 0 },
+        options: ['At publish time, by validating the prerequisite graph for cycles', 'At evaluation time, in every SDK, by walking all the prerequisites', 'Never; evaluation just recurses'], answer: 0 },
       { text: '**Distribution.** SDKs bootstrap from a CDN snapshot (falling back to the persisted last-known-good), then open an SSE stream of deltas `{ fromVersion, toVersion, upserts, deletes }`. A gap triggers a full fetch; polling every 30 s is the fallback when streams fail.',
         question: 'How do the frontend and backend give a user the same variant?',
-        options: ['Both use the same snapshot version and the same deterministic bucketing on a stable user id', 'The frontend asks the backend for every flag', 'Each side picks randomly and logs it'], answer: 0 },
+        options: ['Both use the same snapshot version and the same deterministic bucketing on a stable user id', 'The frontend asks the backend for every flag on every render, so the two sides always agree', 'Each side picks randomly and logs it'], answer: 0 },
       { text: '**Deep dive: kill switch.** A kill switch is a normal publish with priority delivery: the stream pushes it within about 1 s; pollers see it within their interval; stragglers (disconnected streams, slow pollers) are measured. Budget: commit 50 ms, fan-out 500 ms, SDK apply 10 ms, well under 5 s for streamers.',
         question: 'Which instances are most likely to miss the 5 s target?',
-        options: ['Ones whose stream is disconnected, or that poll on a long interval', 'Ones with the most flags', 'Ones evaluating the most requests'], answer: 0 },
+        options: ['Ones whose stream is disconnected, or that poll on a long interval', 'Ones with the most flags', 'Ones evaluating the most requests per second at peak'], answer: 0 },
       { text: '**Wrap-up, senior extension.** Measure propagation: each SDK reports its version, and an alert fires when any instance is more than N versions or 30 s behind. Guardrails for risky flags (approval for flags tagged critical, staged rollout of the change itself). Flag debt cleanup uses course 45\'s stale-flag detection.' },
     ],
     hints: ['Local evaluation first; then how config gets to 300 places quickly and correctly.'],
@@ -277,7 +277,7 @@ The first delta starts exactly at version 7, so it applies and produces version 
     cases: cases(fanoutRef, [[2000, 1500, 300, 50, 30], [500, 800, 40, 20, 10], [20000, 2000, 1000, 400, 60]]),
     starter: S('snapshotFanout(flags, bytesPerFlag, instances, changesPerDay, pollSec)'),
     solution: SOL_FANOUT,
-    hints: ['A day has 86,400 / pollSec polls per instance.'],
+    hints: ['A day has 86,400 / pollSec polls per instance.', "`snapshotMb = flags * bytesPerFlag / 1e6`. Full polling moves `flags * bytesPerFlag * instances * (86400 / pollSec)` bytes a day; deltas move one flag's bytes per change per instance."],
     explanation: 'A 3 MB snapshot polled every 30 s by 300 instances is about 2.6 TB a day, versus about 22 MB of deltas for 50 changes. Polling a version number (cheap) and streaming deltas (tiny) is why the design keeps full snapshots for boot and recovery only.',
     skills: ['capacity-estimation'],
   }),
@@ -514,13 +514,13 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     steps: [
       { text: 'A phone opens the app after 5 days offline. Its cached snapshot is version 812; the server is at 900, and version 870 flipped a kill switch on a broken payment screen.',
         question: 'What should the app do before rendering the payment screen?',
-        options: ['Use the cached snapshot, refresh in the background, and treat kill switches older than a max age as on', 'Block the whole app until it fetches the latest snapshot', 'Ignore the age and use version 812 as is'], answer: 0 },
+        options: ['Use the cached snapshot, refresh in the background, and treat kill switches older than a max age as on', 'Block the whole app until it fetches the latest snapshot, however long the flag service stays down', 'Ignore the age and use version 812 as is'], answer: 0 },
       { text: 'Mobile snapshots carry a `fetchedAt`. Ordinary flags evaluate from cache (the app must work offline). Flags tagged `kill-switch` have a **max age**: older than, say, 24 hours, they fall back to their safe value (feature off) until a refresh succeeds.',
         question: 'Why not apply the 88 missed deltas one by one?',
-        options: ['A full snapshot of the mobile-visible flags is smaller and simpler after a long gap', 'Deltas expire after a day', 'Mobile apps cannot parse deltas'], answer: 0 },
+        options: ['A full snapshot of the mobile-visible flags is smaller and simpler after a long gap', 'Deltas expire after a day', 'Mobile apps cannot parse deltas, so they always need a full snapshot download instead'], answer: 0 },
       { text: 'After a long gap, the server returns a full snapshot filtered to client-visible flags (server-only rules and segments never ship to devices). It is signed, so a tampered cache cannot enable paid features.',
         question: 'What must never be shipped to the mobile snapshot?',
-        options: ['Server-only targeting rules and internal segments', 'Flag keys', 'The snapshot version'], answer: 0 },
+        options: ['Server-only targeting rules and internal segments', 'Flag keys', 'The snapshot version and its creation timestamp'], answer: 0 },
       { text: 'So: offline works, kill switches fail safe after a bound, and secrets stay on the server. Old app versions are the other half of mobile flags: a flag whose code path is gone from new builds must stay defined until the last old build is retired (course 56 owns minimum-supported-version policy).' },
     ],
     hints: ['Separate ordinary flags from kill switches.'],
@@ -587,7 +587,7 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     ]),
     starter: S('propagationTime(path, targetMs)'),
     solution: SOL_PROP,
-    hints: ['Sum best and worst separately; track the hop with the largest worst-case value.'],
+    hints: ['Sum best and worst separately; track the hop with the largest worst-case value.', "Per hop: `fixed` adds `ms` to both sums, `poll` adds `everyMs` and `batch` adds `windowMs` to the worst case only. `meetsTarget` compares the worst case with `targetMs`."],
     explanation: 'The streaming path has a worst case under a second; the CDN-plus-polling path has a best case of 1.5 s and a worst case of 31.5 s, dominated by the poll interval. The target is a promise about the worst case, so the budget tells you exactly which hop to change.',
     skills: ['reliability'],
   }),
@@ -599,10 +599,12 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
     cases: cases(exposureRef, [
       [[{ t: 0, user: 'u1', flag: 'checkout', variant: 'B' }, { t: 10, user: 'u1', flag: 'checkout', variant: 'B' }, { t: 20, user: 'u2', flag: 'checkout', variant: 'A' }, { t: 30, user: 'u1', flag: 'checkout', variant: 'A' }, { t: 3600, user: 'u1', flag: 'checkout', variant: 'B' }, { t: 3610, user: 'u1', flag: 'checkout', variant: 'B' }], 3600],
       [[{ t: 5, user: 'u', flag: 'f', variant: 'on' }, { t: 6, user: 'u', flag: 'g', variant: 'on' }, { t: 7, user: 'u', flag: 'f', variant: 'on' }], 100],
+      [[{ t: 0, user: 'a', flag: 'f', variant: 'x', extra: 1 }, { t: 50, user: 'a', flag: 'f', variant: 'x' }, { t: 50, user: 'b', flag: 'f', variant: 'x' }, { t: 100, user: 'a', flag: 'f', variant: 'x' }], 50],
+      [[], 1000],
     ]),
     starter: S('exposureLog(evals, windowMs)'),
     solution: SOL_EXPOSURE,
-    hints: ['A Map from key to the time it was last logged.'],
+    hints: ['A Map from key to the time it was last logged.', "Log when the key has never been logged or `t - last >= windowMs`, and only then update the Map. Copy just `{ t, user, flag, variant }` into the log so extra fields are dropped."],
     explanation: 'Experiments need the first exposure per user and variant, not every evaluation. With a one-hour window, a user who evaluates a flag on every request produces one exposure row per hour instead of thousands, and a variant change (A to B) is recorded immediately because it is a new key.',
     skills: ['data-transformation'],
   }),
@@ -730,4 +732,4 @@ Three callers in the same tick get the same promise from line 1 or line 3, so th
   }),
 ]);
 
-export default module_(M, 'Case 3: Feature-Flag Service', [flagsAnswer, flagsDeepDive]);
+export default module_(M, 'Case 3: Feature-Flag Service', [coldAttempt(flagsAnswer, 'Feature-flag service'), flagsAnswer, flagsDeepDive]);

@@ -162,9 +162,9 @@ A second technique keeps the rollup honest: because \`events\` is the source of 
       prompt:
         'An analytics page shows revenue per tenant per day. It currently runs `GROUP BY tenant, day` over a 400-million-row `events` table on every load. What is the standard fix?',
       options: [
-        'Maintain a small `daily_totals` rollup table, updated as events arrive, and read from it',
+        'Keep a small `daily_totals` rollup table updated as events arrive (or rebuilt periodically) and point the dashboard at it',
         'Add `LIMIT 100` to the GROUP BY query',
-        'Run the same GROUP BY in JavaScript after `SELECT *` so the database does less work',
+        'Run the same GROUP BY in JavaScript after a `SELECT *`, so the database itself does less of the heavy work on every single request',
         'Switch the query to a correlated subquery per tenant',
       ],
       answer: 0,
@@ -178,10 +178,10 @@ A second technique keeps the rollup honest: because \`events\` is the source of 
       prompt:
         'A multi-tenant orders table is sharded across 8 databases by `hash(tenant_id)`. Which query becomes expensive?',
       options: [
-        '"Total revenue across ALL tenants for 2024-03-01": it must fan out to all 8 shards',
-        '"All orders for tenant acme": hashing spreads a single tenant\'s rows across all 8 shards',
-        '"Insert one order for tenant globex": the row must be written to all 8 shards to stay consistent',
-        'None: sharding makes every query cheaper, because each shard holds an eighth of the data',
+        '"Total revenue across ALL tenants for 2024-03-01": every shard holds part of that day, so it must fan out to all 8',
+        '"All orders for tenant acme" — it now touches all 8 shards',
+        '"Insert one order for tenant globex": with 8 shards, every single write must be copied to all 8 of them to stay in sync',
+        'None: sharding makes every query cheaper',
       ],
       answer: 0,
       skills: ['system-design', 'partitioning'],
@@ -194,25 +194,25 @@ A second technique keeps the rollup honest: because \`events\` is the source of 
       prompt:
         'Writes go to a primary; reads go to a replica that is usually 200 ms behind. A user renames a project and the page reloads showing the old name. What is a sound fix?',
       options: [
-        'For a short window after a user writes, send that user\'s reads to the primary',
-        'Wrap the read in a transaction on the replica, so it waits for a consistent and current snapshot',
-        'Run the UPDATE twice, so the replica receives the change in two log entries and applies it sooner',
+        'Read-your-writes routing: for a short window after a user writes, send that user\'s reads to the primary (or wait until the replica has caught up to their write)',
+        'Wrap the read in a transaction on the replica',
+        'Run the UPDATE twice so the replica gets it faster',
         'Add an index on the projects table',
       ],
       answer: 0,
       skills: ['system-design', 'consistency'],
       hints: ['The replica is not wrong, only late. Who needs to see the fresh value?'],
       explanation:
-        'Replication lag is normal in a replicated system: the replica applies the primary\'s change log a moment later. The user who just wrote is the one person guaranteed to notice, so systems route that user\'s reads to the primary for a little longer than the expected lag. A transaction on the replica only makes the read atomic, and it is still old. Repeating the write or adding an index does not change replication timing. This is called read-your-writes routing; waiting until the replica has caught up to the user\'s write is the other way to get the same guarantee.',
+        'Replication lag is normal in a replicated system: the replica applies the primary\'s change log a moment later. The user who just wrote is the one person guaranteed to notice, so systems route that user\'s reads to the primary for a little longer than the expected lag. A transaction on the replica only makes the read atomic, and it is still old. Repeating the write or adding an index does not change replication timing.',
     }),
     quiz({
       slug: 'quiz-range-partition',
       prompt:
         'A logging table is range-partitioned by month (`events_2024_01`, `events_2024_02`, ...). Which operation becomes dramatically cheaper because of that choice?',
       options: [
-        'Deleting all data older than 12 months, by dropping whole partitions',
-        'Looking up one event by its id when the month is unknown, because each partition is smaller',
-        'Counting events per customer across all time, because each partition keeps its own count',
+        'Deleting data older than 12 months: drop whole old partitions instead of a huge `DELETE ... WHERE day < ?`',
+        'Looking up one event by its id when the month is unknown, since the id alone always points at a single partition',
+        'Counting events per customer across all time',
         'Adding a new column to every partition',
       ],
       answer: 0,
@@ -625,6 +625,23 @@ assert.equal(mod.dbFor(after, 'u9', 500), 'R');
 assert.equal(mod.dbFor(after, 'u1', 149), 'P');
 `,
         },
+        {
+          name: 'a write at time 0 counts, the newest write restarts the window, and users are independent',
+          code: `
+assert.equal(typeof mod.recordWrite, 'function', 'export a function named recordWrite');
+assert.equal(typeof mod.dbFor, 'function', 'export a function named dbFor');
+let r = { primary: 'P', replica: 'R', lagMs: 1000, lastWriteAt: {} };
+r = mod.recordWrite(r, 'u0', 0);
+assert.equal(mod.dbFor(r, 'u0', 10), 'P', 'a write recorded at time 0 is still a write');
+r = mod.recordWrite(r, 'u1', 100);
+r = mod.recordWrite(r, 'u1', 900);
+assert.equal(mod.dbFor(r, 'u1', 1800), 'P', 'the window runs from the newest write (900), not the first one');
+assert.equal(mod.dbFor(r, 'u1', 1900), 'R');
+r = mod.recordWrite(r, 'u2', 5000);
+assert.equal(mod.dbFor(r, 'u1', 5000), 'R', "another user's write does not route u1 to the primary");
+assert.equal(mod.dbFor(r, 'u2', 5999), 'P');
+`,
+        },
       ],
       skills: ['system-design', 'consistency'],
       hints: [
@@ -696,6 +713,24 @@ assert.throws(() => mod.rebuildRollup(db), /refill blocked/, 'the error must be 
 assert.deepStrictEqual(rollup(), [{ tenant: 'acme', day: '2024-03-01', orders: 1, revenue: 10 }], 'the DELETE must be rolled back');
 db.exec('DROP TRIGGER no_refill');
 assert.equal(mod.rebuildRollup(db), 1, 'no transaction may be left open after the failure');
+`,
+        },
+        {
+          name: 'refund-only days count 0 orders, and an empty events table empties the rollup',
+          code: `
+assert.equal(typeof mod.rebuildRollup, 'function', 'export a function named rebuildRollup');
+${WRITER_SETUP}
+db.exec("INSERT INTO events VALUES (1, 'acme', '2024-03-01', 'order', 30), (2, 'acme', '2024-03-01', 'refund', 5), (3, 'beta', '2024-03-01', 'refund', 7), (4, 'acme', '2024-03-02', 'order', 4)");
+db.exec("INSERT INTO daily_totals VALUES ('acme', '2024-03-01', 5, 5)");
+assert.equal(mod.rebuildRollup(db), 3);
+assert.deepStrictEqual(rollup(), [
+  { tenant: 'acme', day: '2024-03-01', orders: 1, revenue: 25 },
+  { tenant: 'acme', day: '2024-03-02', orders: 1, revenue: 4 },
+  { tenant: 'beta', day: '2024-03-01', orders: 0, revenue: -7 },
+]);
+db.exec('DELETE FROM events');
+assert.equal(mod.rebuildRollup(db), 0, 'nothing to roll up means zero rows written');
+assert.deepStrictEqual(rollup(), [], 'stale rollup rows must not survive a rebuild');
 `,
         },
       ],

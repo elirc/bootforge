@@ -1,6 +1,7 @@
 {
  "id": "engineering-practice",
  "order": 16,
+ "strict": true,
  "title": "Engineering Practice: Build, Review & Operate",
  "description": "Debug real defects, author regression tests, run atomic migrations, review changes, investigate incidents, and complete four evidence-based projects, with several distinct scenarios per workflow.",
  "modules": [
@@ -21,7 +22,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The reporter's request works, so the ticket can close",
+        "The reporter's exact request now returns the right result, and the change is so small that no neighbouring case could have been affected",
         "A test reproducing the report now passes, AND tests for neighbouring cases (omitted fields, invalid values, unchanged inputs) still pass",
         "The code coverage percentage went up",
         "The function is shorter than before"
@@ -484,6 +485,16 @@
           ]
          },
          "code": "const events=[{id:'b',userId:'u',kind:'marketing',at:3,text:'x'},{id:'a',userId:'u',kind:'comment',at:3,text:'x'}]; const out=mod.buildDigest(events,'u',{muted:[]},5); assert.deepStrictEqual(out.map(e=>e.id),['a','b']); assert.notStrictEqual(out,events); assert.deepStrictEqual(events.map(e=>e.id),['b','a']); assert.deepStrictEqual(mod.buildDigest([],'u',{muted:[]},5),[]);"
+        },
+        {
+         "name": "a redelivered id keeps its first copy, and limit 0 returns nothing",
+         "input": {
+          "cases": [
+           "same id, different text",
+           "limit 0"
+          ]
+         },
+         "code": "const ev=[{id:'x',userId:'u',kind:'comment',at:2,text:'first copy'},{id:'y',userId:'u',kind:'comment',at:3,text:'other'},{id:'x',userId:'u',kind:'comment',at:1,text:'second copy'}]; assert.deepStrictEqual(mod.buildDigest(ev,'u',{muted:[]},5).map(e=>e.text),['first copy','other']); assert.deepStrictEqual(mod.buildDigest(ev,'u',{muted:[]},0),[]);"
         }
        ],
        "hints": [
@@ -1268,6 +1279,16 @@
           "sessionsBefore": 3
          },
          "code": "const { DatabaseSync } = await import('node:sqlite');\nconst db = new DatabaseSync(':memory:');\ndb.exec('PRAGMA foreign_keys = ON'); db.exec(\"CREATE TABLE _migrations(id TEXT PRIMARY KEY); CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT); CREATE TABLE sessions(id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER NOT NULL); INSERT INTO users VALUES (1,'a@x.test'); INSERT INTO sessions VALUES ('s1',1,100),('s2',7,200),('s3',NULL,300)\"); db.exec(\"CREATE TRIGGER fail_ledger BEFORE INSERT ON _migrations BEGIN SELECT RAISE(ABORT, 'injected ledger failure'); END\"); assert.throws(()=>mod.migrateSessions(db), /injected/); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n,3,'all original rows survive'); assert.equal(db.prepare(\"SELECT COUNT(*) AS n FROM sqlite_master WHERE name IN ('sessions_new','sessions_user_id_idx')\").get().n,0); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM _migrations').get().n,0); db.prepare('INSERT INTO sessions VALUES (?,?,?)').run('s9',42,1); db.exec('BEGIN'); db.exec('ROLLBACK'); db.exec(\"DROP TRIGGER fail_ledger; DELETE FROM sessions WHERE id = 's9'\"); assert.deepStrictEqual(mod.migrateSessions(db),{applied:true,droppedOrphans:2}); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sessions').get().n,1); db.close();"
+        },
+        {
+         "name": "an already-recorded migration changes nothing; no orphans reports 0",
+         "input": {
+          "ledger": [
+           "004-sessions-fk"
+          ],
+          "orphans": 0
+         },
+         "code": "const { DatabaseSync } = await import('node:sqlite');\nconst db = new DatabaseSync(':memory:');\ndb.exec('PRAGMA foreign_keys = ON'); db.exec(\"CREATE TABLE _migrations(id TEXT PRIMARY KEY); CREATE TABLE users(id INTEGER PRIMARY KEY, email TEXT); CREATE TABLE sessions(id TEXT PRIMARY KEY, user_id INTEGER, expires_at INTEGER NOT NULL); INSERT INTO users VALUES (1,'a@x.test'); INSERT INTO sessions VALUES ('s1',1,100); INSERT INTO _migrations VALUES ('004-sessions-fk')\"); assert.deepStrictEqual(mod.migrateSessions(db),{applied:false,droppedOrphans:0}); assert.equal(db.prepare(\"SELECT COUNT(*) AS n FROM sqlite_master WHERE type='index' AND name='sessions_user_id_idx'\").get().n,0,'a recorded migration must not run again'); db.exec(\"DELETE FROM _migrations\"); assert.deepStrictEqual(mod.migrateSessions(db),{applied:true,droppedOrphans:0}); assert.deepStrictEqual(db.prepare('SELECT id,user_id FROM sessions').all().map(r=>({...r})),[{id:'s1',user_id:1}]); db.close();"
         }
        ],
        "hints": [
@@ -1453,7 +1474,7 @@
        "options": [
         "Variable name \"d\" could be more descriptive",
         "GET /invoices/:id loads by id only, so a member of org A can read an org B invoice by guessing ids",
-        "This helper could be moved to utils/",
+        "This lookup helper could be moved to utils/ so the invoice and payment routes share one implementation",
         "Prefer async/await over .then() chains here"
        ],
        "answerIndex": 1,
@@ -1785,7 +1806,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The new release caused the errors",
+        "Release v8 introduced a bug in the GET /orders handler, which is why errors rose as soon as it began rolling out",
         "Error rate on GET /orders rose from 0.1% to 38% at 10:02, one minute after release v8 began rolling out",
         "Rolling back will fix it",
         "The database is overloaded"
@@ -2400,7 +2421,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "About 4 minutes",
+        "About 4.3 minutes",
         "About 43 minutes",
         "About 7 hours",
         "About 3 days"
@@ -2424,7 +2445,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "0.01: the budget is barely being used",
+        "0.01: only a hundredth of the allowed errors is being spent, so the budget is safe",
         "1: exactly on budget",
         "10: at this rate the whole 30-day budget would be gone in 3 days",
         "99: the service is down"
@@ -2519,7 +2540,7 @@
           0.999,
           30
          ],
-         "code": "\n      assert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\n      const got = mod.errorBudgetMinutes(...[0.999,30]);\n      assert.deepStrictEqual(got, 43.2);\n    "
+         "code": "\nassert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.999,30]);\nlet got;\ntry { got = mod.errorBudgetMinutes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'errorBudgetMinutes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 43.2);\n\n"
         },
         {
          "name": "errorBudgetMinutes(0.99, 7) → 100.8",
@@ -2527,31 +2548,22 @@
           0.99,
           7
          ],
-         "code": "\n      assert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\n      const got = mod.errorBudgetMinutes(...[0.99,7]);\n      assert.deepStrictEqual(got, 100.8);\n    "
+         "code": "\nassert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.99,7]);\nlet got;\ntry { got = mod.errorBudgetMinutes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'errorBudgetMinutes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 100.8);\n\n"
         },
         {
-         "name": "errorBudgetMinutes(0.9999, 30) → 4.32",
-         "input": [
-          0.9999,
-          30
-         ],
-         "code": "\n      assert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\n      const got = mod.errorBudgetMinutes(...[0.9999,30]);\n      assert.deepStrictEqual(got, 4.32);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.9999,30]);\nlet got;\ntry { got = mod.errorBudgetMinutes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'errorBudgetMinutes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 4.32);\n\n"
         },
         {
-         "name": "errorBudgetMinutes(0.995, 1) → 7.2",
-         "input": [
-          0.995,
-          1
-         ],
-         "code": "\n      assert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\n      const got = mod.errorBudgetMinutes(...[0.995,1]);\n      assert.deepStrictEqual(got, 7.2);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.995,1]);\nlet got;\ntry { got = mod.errorBudgetMinutes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'errorBudgetMinutes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 7.2);\n\n"
         },
         {
-         "name": "errorBudgetMinutes(1, 30) → 0",
-         "input": [
-          1,
-          30
-         ],
-         "code": "\n      assert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\n      const got = mod.errorBudgetMinutes(...[1,30]);\n      assert.deepStrictEqual(got, 0);\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.errorBudgetMinutes, 'function', 'export a function named errorBudgetMinutes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([1,30]);\nlet got;\ntry { got = mod.errorBudgetMinutes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'errorBudgetMinutes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0);\n\n"
         }
        ],
        "hints": [
@@ -2599,7 +2611,7 @@
           ],
           300
          ],
-         "code": "\n      assert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\n      const got = mod.requestSli(...[[{\"status\":200,\"ms\":100},{\"status\":503,\"ms\":20},{\"status\":404,\"ms\":50},{\"status\":200,\"ms\":900}],300]);\n      assert.deepStrictEqual(got, {\"good\":2,\"total\":4,\"sli\":0.5});\n    "
+         "code": "\nassert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"status\":200,\"ms\":100},{\"status\":503,\"ms\":20},{\"status\":404,\"ms\":50},{\"status\":200,\"ms\":900}],300]);\nlet got;\ntry { got = mod.requestSli(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSli must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"good\":2,\"total\":4,\"sli\":0.5});\n\n"
         },
         {
          "name": "requestSli([{\"status\":200,\"ms\":300},{\"status\":201,\"ms\":10},{\"status\":500,\"ms\":10}], 300) → {\"good\":2,\"total\":3,\"sli\":0.6667}",
@@ -2620,28 +2632,17 @@
           ],
           300
          ],
-         "code": "\n      assert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\n      const got = mod.requestSli(...[[{\"status\":200,\"ms\":300},{\"status\":201,\"ms\":10},{\"status\":500,\"ms\":10}],300]);\n      assert.deepStrictEqual(got, {\"good\":2,\"total\":3,\"sli\":0.6667});\n    "
+         "code": "\nassert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"status\":200,\"ms\":300},{\"status\":201,\"ms\":10},{\"status\":500,\"ms\":10}],300]);\nlet got;\ntry { got = mod.requestSli(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSli must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"good\":2,\"total\":3,\"sli\":0.6667});\n\n"
         },
         {
-         "name": "requestSli([], 300) → {\"good\":0,\"total\":0,\"sli\":1}",
-         "input": [
-          [],
-          300
-         ],
-         "code": "\n      assert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\n      const got = mod.requestSli(...[[],300]);\n      assert.deepStrictEqual(got, {\"good\":0,\"total\":0,\"sli\":1});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[],300]);\nlet got;\ntry { got = mod.requestSli(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSli must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"good\":0,\"total\":0,\"sli\":1});\n\n"
         },
         {
-         "name": "requestSli([{\"status\":499,\"ms\":1}], 1) → {\"good\":1,\"total\":1,\"sli\":1}",
-         "input": [
-          [
-           {
-            "status": 499,
-            "ms": 1
-           }
-          ],
-          1
-         ],
-         "code": "\n      assert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\n      const got = mod.requestSli(...[[{\"status\":499,\"ms\":1}],1]);\n      assert.deepStrictEqual(got, {\"good\":1,\"total\":1,\"sli\":1});\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.requestSli, 'function', 'export a function named requestSli');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"status\":499,\"ms\":1}],1]);\nlet got;\ntry { got = mod.requestSli(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSli must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"good\":1,\"total\":1,\"sli\":1});\n\n"
         }
        ],
        "hints": [
@@ -2672,7 +2673,7 @@
           0.01,
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\n      const got = mod.burnRate(...[0.01,0.999]);\n      assert.deepStrictEqual(got, 10);\n    "
+         "code": "\nassert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.01,0.999]);\nlet got;\ntry { got = mod.burnRate(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'burnRate must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 10);\n\n"
         },
         {
          "name": "burnRate(0.001, 0.999) → 1",
@@ -2680,31 +2681,22 @@
           0.001,
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\n      const got = mod.burnRate(...[0.001,0.999]);\n      assert.deepStrictEqual(got, 1);\n    "
+         "code": "\nassert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.001,0.999]);\nlet got;\ntry { got = mod.burnRate(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'burnRate must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 1);\n\n"
         },
         {
-         "name": "burnRate(0.0144, 0.999) → 14.4",
-         "input": [
-          0.0144,
-          0.999
-         ],
-         "code": "\n      assert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\n      const got = mod.burnRate(...[0.0144,0.999]);\n      assert.deepStrictEqual(got, 14.4);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.0144,0.999]);\nlet got;\ntry { got = mod.burnRate(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'burnRate must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 14.4);\n\n"
         },
         {
-         "name": "burnRate(0, 0.99) → 0",
-         "input": [
-          0,
-          0.99
-         ],
-         "code": "\n      assert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\n      const got = mod.burnRate(...[0,0.99]);\n      assert.deepStrictEqual(got, 0);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0,0.99]);\nlet got;\ntry { got = mod.burnRate(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'burnRate must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0);\n\n"
         },
         {
-         "name": "burnRate(0.05, 0.99) → 5",
-         "input": [
-          0.05,
-          0.99
-         ],
-         "code": "\n      assert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\n      const got = mod.burnRate(...[0.05,0.99]);\n      assert.deepStrictEqual(got, 5);\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.burnRate, 'function', 'export a function named burnRate');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.05,0.99]);\nlet got;\ntry { got = mod.burnRate(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'burnRate must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 5);\n\n"
         }
        ],
        "hints": [
@@ -2740,7 +2732,7 @@
           },
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\n      const got = mod.alertDecision(...[{\"h1\":0.02,\"m5\":0.03,\"h6\":0.01,\"m30\":0.02},0.999]);\n      assert.deepStrictEqual(got, \"page\");\n    "
+         "code": "\nassert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"h1\":0.02,\"m5\":0.03,\"h6\":0.01,\"m30\":0.02},0.999]);\nlet got;\ntry { got = mod.alertDecision(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'alertDecision must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, \"page\");\n\n"
         },
         {
          "name": "alertDecision({\"h1\":0.02,\"m5\":0.001,\"h6\":0.01,\"m30\":0.02}, 0.999) → \"ticket\"",
@@ -2753,46 +2745,22 @@
           },
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\n      const got = mod.alertDecision(...[{\"h1\":0.02,\"m5\":0.001,\"h6\":0.01,\"m30\":0.02},0.999]);\n      assert.deepStrictEqual(got, \"ticket\");\n    "
+         "code": "\nassert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"h1\":0.02,\"m5\":0.001,\"h6\":0.01,\"m30\":0.02},0.999]);\nlet got;\ntry { got = mod.alertDecision(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'alertDecision must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, \"ticket\");\n\n"
         },
         {
-         "name": "alertDecision({\"h1\":0.0144,\"m5\":0.0144,\"h6\":0,\"m30\":0}, 0.999) → \"page\"",
-         "input": [
-          {
-           "h1": 0.0144,
-           "m5": 0.0144,
-           "h6": 0,
-           "m30": 0
-          },
-          0.999
-         ],
-         "code": "\n      assert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\n      const got = mod.alertDecision(...[{\"h1\":0.0144,\"m5\":0.0144,\"h6\":0,\"m30\":0},0.999]);\n      assert.deepStrictEqual(got, \"page\");\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"h1\":0.0144,\"m5\":0.0144,\"h6\":0,\"m30\":0},0.999]);\nlet got;\ntry { got = mod.alertDecision(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'alertDecision must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, \"page\");\n\n"
         },
         {
-         "name": "alertDecision({\"h1\":0.001,\"m5\":0.5,\"h6\":0.006,\"m30\":0.001}, 0.999) → \"none\"",
-         "input": [
-          {
-           "h1": 0.001,
-           "m5": 0.5,
-           "h6": 0.006,
-           "m30": 0.001
-          },
-          0.999
-         ],
-         "code": "\n      assert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\n      const got = mod.alertDecision(...[{\"h1\":0.001,\"m5\":0.5,\"h6\":0.006,\"m30\":0.001},0.999]);\n      assert.deepStrictEqual(got, \"none\");\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"h1\":0.001,\"m5\":0.5,\"h6\":0.006,\"m30\":0.001},0.999]);\nlet got;\ntry { got = mod.alertDecision(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'alertDecision must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, \"none\");\n\n"
         },
         {
-         "name": "alertDecision({\"h1\":0.01,\"m5\":0.01,\"h6\":0.006,\"m30\":0.0061}, 0.999) → \"ticket\"",
-         "input": [
-          {
-           "h1": 0.01,
-           "m5": 0.01,
-           "h6": 0.006,
-           "m30": 0.0061
-          },
-          0.999
-         ],
-         "code": "\n      assert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\n      const got = mod.alertDecision(...[{\"h1\":0.01,\"m5\":0.01,\"h6\":0.006,\"m30\":0.0061},0.999]);\n      assert.deepStrictEqual(got, \"ticket\");\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.alertDecision, 'function', 'export a function named alertDecision');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"h1\":0.01,\"m5\":0.01,\"h6\":0.006,\"m30\":0.0061},0.999]);\nlet got;\ntry { got = mod.alertDecision(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'alertDecision must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, \"ticket\");\n\n"
         }
        ],
        "hints": [
@@ -2839,7 +2807,7 @@
            ]
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\n      const got = mod.mergeOutages(...[[[50,60],[10,30],[25,40],[60,65]]]);\n      assert.deepStrictEqual(got, [[10,40],[50,65]]);\n    "
+         "code": "\nassert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[[50,60],[10,30],[25,40],[60,65]]]);\nlet got;\ntry { got = mod.mergeOutages(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'mergeOutages must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[10,40],[50,65]]);\n\n"
         },
         {
          "name": "mergeOutages([[0,100],[10,20]]) → [[0,100]]",
@@ -2855,30 +2823,17 @@
            ]
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\n      const got = mod.mergeOutages(...[[[0,100],[10,20]]]);\n      assert.deepStrictEqual(got, [[0,100]]);\n    "
+         "code": "\nassert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[[0,100],[10,20]]]);\nlet got;\ntry { got = mod.mergeOutages(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'mergeOutages must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[0,100]]);\n\n"
         },
         {
-         "name": "mergeOutages([[5,6],[1,2]]) → [[1,2],[5,6]]",
-         "input": [
-          [
-           [
-            5,
-            6
-           ],
-           [
-            1,
-            2
-           ]
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\n      const got = mod.mergeOutages(...[[[5,6],[1,2]]]);\n      assert.deepStrictEqual(got, [[1,2],[5,6]]);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[[5,6],[1,2]]]);\nlet got;\ntry { got = mod.mergeOutages(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'mergeOutages must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[1,2],[5,6]]);\n\n"
         },
         {
-         "name": "mergeOutages([]) → []",
-         "input": [
-          []
-         ],
-         "code": "\n      assert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\n      const got = mod.mergeOutages(...[[]]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.mergeOutages, 'function', 'export a function named mergeOutages');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[]]);\nlet got;\ntry { got = mod.mergeOutages(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'mergeOutages must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, []);\n\n"
         }
        ],
        "hints": [
@@ -2908,7 +2863,7 @@
          "input": [
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.availability, 'function', 'export a function named availability');\n      const got = mod.availability(...[0.999]);\n      assert.deepStrictEqual(got, 0.999);\n    "
+         "code": "\nassert.equal(typeof mod.availability, 'function', 'export a function named availability');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([0.999]);\nlet got;\ntry { got = mod.availability(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'availability must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0.999);\n\n"
         },
         {
          "name": "availability({\"serial\":[0.999,0.999]}) → 0.998001",
@@ -2920,46 +2875,22 @@
            ]
           }
          ],
-         "code": "\n      assert.equal(typeof mod.availability, 'function', 'export a function named availability');\n      const got = mod.availability(...[{\"serial\":[0.999,0.999]}]);\n      assert.deepStrictEqual(got, 0.998001);\n    "
+         "code": "\nassert.equal(typeof mod.availability, 'function', 'export a function named availability');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"serial\":[0.999,0.999]}]);\nlet got;\ntry { got = mod.availability(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'availability must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0.998001);\n\n"
         },
         {
-         "name": "availability({\"parallel\":[0.99,0.99]}) → 0.9999",
-         "input": [
-          {
-           "parallel": [
-            0.99,
-            0.99
-           ]
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.availability, 'function', 'export a function named availability');\n      const got = mod.availability(...[{\"parallel\":[0.99,0.99]}]);\n      assert.deepStrictEqual(got, 0.9999);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.availability, 'function', 'export a function named availability');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"parallel\":[0.99,0.99]}]);\nlet got;\ntry { got = mod.availability(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'availability must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0.9999);\n\n"
         },
         {
-         "name": "availability({\"serial\":[0.9995,{\"parallel\":[0.99,0.99]},0.999]}) → 0.998401",
-         "input": [
-          {
-           "serial": [
-            0.9995,
-            {
-             "parallel": [
-              0.99,
-              0.99
-             ]
-            },
-            0.999
-           ]
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.availability, 'function', 'export a function named availability');\n      const got = mod.availability(...[{\"serial\":[0.9995,{\"parallel\":[0.99,0.99]},0.999]}]);\n      assert.deepStrictEqual(got, 0.998401);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.availability, 'function', 'export a function named availability');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"serial\":[0.9995,{\"parallel\":[0.99,0.99]},0.999]}]);\nlet got;\ntry { got = mod.availability(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'availability must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 0.998401);\n\n"
         },
         {
-         "name": "availability({\"serial\":[]}) → 1",
-         "input": [
-          {
-           "serial": []
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.availability, 'function', 'export a function named availability');\n      const got = mod.availability(...[{\"serial\":[]}]);\n      assert.deepStrictEqual(got, 1);\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.availability, 'function', 'export a function named availability');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"serial\":[]}]);\nlet got;\ntry { got = mod.availability(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'availability must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 1);\n\n"
         }
        ],
        "hints": [
@@ -2994,7 +2925,7 @@
            "spares": 0
           }
          ],
-         "code": "\n      assert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\n      const got = mod.instancesNeeded(...[{\"peakQps\":1000,\"perInstanceQps\":250,\"headroomPct\":0,\"spares\":0}]);\n      assert.deepStrictEqual(got, 4);\n    "
+         "code": "\nassert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"peakQps\":1000,\"perInstanceQps\":250,\"headroomPct\":0,\"spares\":0}]);\nlet got;\ntry { got = mod.instancesNeeded(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'instancesNeeded must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 4);\n\n"
         },
         {
          "name": "instancesNeeded({\"peakQps\":1000,\"perInstanceQps\":250,\"headroomPct\":30,\"spares\":1}) → 7",
@@ -3006,31 +2937,17 @@
            "spares": 1
           }
          ],
-         "code": "\n      assert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\n      const got = mod.instancesNeeded(...[{\"peakQps\":1000,\"perInstanceQps\":250,\"headroomPct\":30,\"spares\":1}]);\n      assert.deepStrictEqual(got, 7);\n    "
+         "code": "\nassert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"peakQps\":1000,\"perInstanceQps\":250,\"headroomPct\":30,\"spares\":1}]);\nlet got;\ntry { got = mod.instancesNeeded(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'instancesNeeded must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 7);\n\n"
         },
         {
-         "name": "instancesNeeded({\"peakQps\":1200,\"perInstanceQps\":400,\"headroomPct\":50,\"spares\":1}) → 6",
-         "input": [
-          {
-           "peakQps": 1200,
-           "perInstanceQps": 400,
-           "headroomPct": 50,
-           "spares": 1
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\n      const got = mod.instancesNeeded(...[{\"peakQps\":1200,\"perInstanceQps\":400,\"headroomPct\":50,\"spares\":1}]);\n      assert.deepStrictEqual(got, 6);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"peakQps\":1200,\"perInstanceQps\":400,\"headroomPct\":50,\"spares\":1}]);\nlet got;\ntry { got = mod.instancesNeeded(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'instancesNeeded must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 6);\n\n"
         },
         {
-         "name": "instancesNeeded({\"peakQps\":1,\"perInstanceQps\":500,\"headroomPct\":100,\"spares\":2}) → 3",
-         "input": [
-          {
-           "peakQps": 1,
-           "perInstanceQps": 500,
-           "headroomPct": 100,
-           "spares": 2
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\n      const got = mod.instancesNeeded(...[{\"peakQps\":1,\"perInstanceQps\":500,\"headroomPct\":100,\"spares\":2}]);\n      assert.deepStrictEqual(got, 3);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.instancesNeeded, 'function', 'export a function named instancesNeeded');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"peakQps\":1,\"perInstanceQps\":500,\"headroomPct\":100,\"spares\":2}]);\nlet got;\ntry { got = mod.instancesNeeded(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'instancesNeeded must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, 3);\n\n"
         }
        ],
        "hints": [
@@ -3063,7 +2980,7 @@
           10,
           80
          ],
-         "code": "\n      assert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\n      const got = mod.daysUntilFull(...[1000,400,10,80]);\n      assert.deepStrictEqual(got, {\"full\":60,\"alert\":40});\n    "
+         "code": "\nassert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([1000,400,10,80]);\nlet got;\ntry { got = mod.daysUntilFull(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'daysUntilFull must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"full\":60,\"alert\":40});\n\n"
         },
         {
          "name": "daysUntilFull(500, 450, 20, 80) → {\"full\":2,\"alert\":0}",
@@ -3073,27 +2990,17 @@
           20,
           80
          ],
-         "code": "\n      assert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\n      const got = mod.daysUntilFull(...[500,450,20,80]);\n      assert.deepStrictEqual(got, {\"full\":2,\"alert\":0});\n    "
+         "code": "\nassert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([500,450,20,80]);\nlet got;\ntry { got = mod.daysUntilFull(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'daysUntilFull must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"full\":2,\"alert\":0});\n\n"
         },
         {
-         "name": "daysUntilFull(100, 10, 0, 90) → {\"full\":null,\"alert\":null}",
-         "input": [
-          100,
-          10,
-          0,
-          90
-         ],
-         "code": "\n      assert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\n      const got = mod.daysUntilFull(...[100,10,0,90]);\n      assert.deepStrictEqual(got, {\"full\":null,\"alert\":null});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([100,10,0,90]);\nlet got;\ntry { got = mod.daysUntilFull(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'daysUntilFull must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"full\":null,\"alert\":null});\n\n"
         },
         {
-         "name": "daysUntilFull(2000, 100, 7, 50) → {\"full\":271,\"alert\":128}",
-         "input": [
-          2000,
-          100,
-          7,
-          50
-         ],
-         "code": "\n      assert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\n      const got = mod.daysUntilFull(...[2000,100,7,50]);\n      assert.deepStrictEqual(got, {\"full\":271,\"alert\":128});\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.daysUntilFull, 'function', 'export a function named daysUntilFull');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([2000,100,7,50]);\nlet got;\ntry { got = mod.daysUntilFull(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'daysUntilFull must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"full\":271,\"alert\":128});\n\n"
         }
        ],
        "hints": [
@@ -3144,55 +3051,17 @@
            }
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\n      const got = mod.timelineMetrics(...[[{\"at\":\"10:20\",\"type\":\"mitigated\"},{\"at\":\"10:00\",\"type\":\"start\"},{\"at\":\"10:07\",\"type\":\"detected\"},{\"at\":\"11:45\",\"type\":\"resolved\"},{\"at\":\"10:10\",\"type\":\"note\"}]]);\n      assert.deepStrictEqual(got, {\"toDetect\":7,\"toMitigate\":20,\"toResolve\":105,\"userImpactMin\":20});\n    "
+         "code": "\nassert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"at\":\"10:20\",\"type\":\"mitigated\"},{\"at\":\"10:00\",\"type\":\"start\"},{\"at\":\"10:07\",\"type\":\"detected\"},{\"at\":\"11:45\",\"type\":\"resolved\"},{\"at\":\"10:10\",\"type\":\"note\"}]]);\nlet got;\ntry { got = mod.timelineMetrics(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'timelineMetrics must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"toDetect\":7,\"toMitigate\":20,\"toResolve\":105,\"userImpactMin\":20});\n\n"
         },
         {
-         "name": "timelineMetrics([{\"at\":\"23:10\",\"type\":\"start\"},{\"at\":\"23:59\",\"type\":\"resolved\"},{\"at\":\"23:15\",\"type\":\"detected\"},{\"at\":\"23:30\",\"type\":\"mitigated\"}]) → {\"toDetect\":5,\"toMitigate\":20,\"toResolve\":49,\"userImpactMin\":20}",
-         "input": [
-          [
-           {
-            "at": "23:10",
-            "type": "start"
-           },
-           {
-            "at": "23:59",
-            "type": "resolved"
-           },
-           {
-            "at": "23:15",
-            "type": "detected"
-           },
-           {
-            "at": "23:30",
-            "type": "mitigated"
-           }
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\n      const got = mod.timelineMetrics(...[[{\"at\":\"23:10\",\"type\":\"start\"},{\"at\":\"23:59\",\"type\":\"resolved\"},{\"at\":\"23:15\",\"type\":\"detected\"},{\"at\":\"23:30\",\"type\":\"mitigated\"}]]);\n      assert.deepStrictEqual(got, {\"toDetect\":5,\"toMitigate\":20,\"toResolve\":49,\"userImpactMin\":20});\n    "
+         "name": "hidden case 2",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"at\":\"23:10\",\"type\":\"start\"},{\"at\":\"23:59\",\"type\":\"resolved\"},{\"at\":\"23:15\",\"type\":\"detected\"},{\"at\":\"23:30\",\"type\":\"mitigated\"}]]);\nlet got;\ntry { got = mod.timelineMetrics(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'timelineMetrics must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"toDetect\":5,\"toMitigate\":20,\"toResolve\":49,\"userImpactMin\":20});\n\n"
         },
         {
-         "name": "timelineMetrics([{\"at\":\"09:05\",\"type\":\"detected\"},{\"at\":\"09:05\",\"type\":\"start\"},{\"at\":\"09:05\",\"type\":\"mitigated\"},{\"at\":\"09:06\",\"type\":\"resolved\"}]) → {\"toDetect\":0,\"toMitigate\":0,\"toResolve\":1,\"userImpactMin\":0}",
-         "input": [
-          [
-           {
-            "at": "09:05",
-            "type": "detected"
-           },
-           {
-            "at": "09:05",
-            "type": "start"
-           },
-           {
-            "at": "09:05",
-            "type": "mitigated"
-           },
-           {
-            "at": "09:06",
-            "type": "resolved"
-           }
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\n      const got = mod.timelineMetrics(...[[{\"at\":\"09:05\",\"type\":\"detected\"},{\"at\":\"09:05\",\"type\":\"start\"},{\"at\":\"09:05\",\"type\":\"mitigated\"},{\"at\":\"09:06\",\"type\":\"resolved\"}]]);\n      assert.deepStrictEqual(got, {\"toDetect\":0,\"toMitigate\":0,\"toResolve\":1,\"userImpactMin\":0});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.timelineMetrics, 'function', 'export a function named timelineMetrics');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"at\":\"09:05\",\"type\":\"detected\"},{\"at\":\"09:05\",\"type\":\"start\"},{\"at\":\"09:05\",\"type\":\"mitigated\"},{\"at\":\"09:06\",\"type\":\"resolved\"}]]);\nlet got;\ntry { got = mod.timelineMetrics(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'timelineMetrics must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"toDetect\":0,\"toMitigate\":0,\"toResolve\":1,\"userImpactMin\":0});\n\n"
         }
        ],
        "hints": [
@@ -3394,7 +3263,7 @@
           ],
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\n      const got = mod.requestSloReport(...[[{\"total\":100000,\"bad\":20},{\"total\":100000,\"bad\":150},{\"total\":100000,\"bad\":30}],0.999]);\n      assert.deepStrictEqual(got, {\"availability\":0.99933,\"budgetUsed\":0.6667,\"breached\":false,\"worstDay\":1});\n    "
+         "code": "\nassert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"total\":100000,\"bad\":20},{\"total\":100000,\"bad\":150},{\"total\":100000,\"bad\":30}],0.999]);\nlet got;\ntry { got = mod.requestSloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"availability\":0.99933,\"budgetUsed\":0.6667,\"breached\":false,\"worstDay\":1});\n\n"
         },
         {
          "name": "requestSloReport([{\"total\":1000,\"bad\":5},{\"total\":1000,\"bad\":0}], 0.999) → {\"availability\":0.9975,\"budgetUsed\":2.5,\"breached\":true,\"worstDay\":0}",
@@ -3411,41 +3280,17 @@
           ],
           0.999
          ],
-         "code": "\n      assert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\n      const got = mod.requestSloReport(...[[{\"total\":1000,\"bad\":5},{\"total\":1000,\"bad\":0}],0.999]);\n      assert.deepStrictEqual(got, {\"availability\":0.9975,\"budgetUsed\":2.5,\"breached\":true,\"worstDay\":0});\n    "
+         "code": "\nassert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"total\":1000,\"bad\":5},{\"total\":1000,\"bad\":0}],0.999]);\nlet got;\ntry { got = mod.requestSloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"availability\":0.9975,\"budgetUsed\":2.5,\"breached\":true,\"worstDay\":0});\n\n"
         },
         {
-         "name": "requestSloReport([{\"total\":0,\"bad\":0}], 0.99) → {\"availability\":1,\"budgetUsed\":0,\"breached\":false,\"worstDay\":null}",
-         "input": [
-          [
-           {
-            "total": 0,
-            "bad": 0
-           }
-          ],
-          0.99
-         ],
-         "code": "\n      assert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\n      const got = mod.requestSloReport(...[[{\"total\":0,\"bad\":0}],0.99]);\n      assert.deepStrictEqual(got, {\"availability\":1,\"budgetUsed\":0,\"breached\":false,\"worstDay\":null});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"total\":0,\"bad\":0}],0.99]);\nlet got;\ntry { got = mod.requestSloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"availability\":1,\"budgetUsed\":0,\"breached\":false,\"worstDay\":null});\n\n"
         },
         {
-         "name": "requestSloReport([{\"total\":0,\"bad\":0},{\"total\":500,\"bad\":5},{\"total\":1000,\"bad\":10}], 0.99) → {\"availability\":0.99,\"budgetUsed\":1,\"breached\":false,\"worstDay\":1}",
-         "input": [
-          [
-           {
-            "total": 0,
-            "bad": 0
-           },
-           {
-            "total": 500,
-            "bad": 5
-           },
-           {
-            "total": 1000,
-            "bad": 10
-           }
-          ],
-          0.99
-         ],
-         "code": "\n      assert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\n      const got = mod.requestSloReport(...[[{\"total\":0,\"bad\":0},{\"total\":500,\"bad\":5},{\"total\":1000,\"bad\":10}],0.99]);\n      assert.deepStrictEqual(got, {\"availability\":0.99,\"budgetUsed\":1,\"breached\":false,\"worstDay\":1});\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.requestSloReport, 'function', 'export a function named requestSloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"total\":0,\"bad\":0},{\"total\":500,\"bad\":5},{\"total\":1000,\"bad\":10}],0.99]);\nlet got;\ntry { got = mod.requestSloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'requestSloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"availability\":0.99,\"budgetUsed\":1,\"breached\":false,\"worstDay\":1});\n\n"
         }
        ],
        "hints": [
@@ -3489,7 +3334,7 @@
            "days": 30
           }
          ],
-         "code": "\n      assert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\n      const got = mod.sloReport(...[[{\"start\":110,\"end\":135},{\"start\":100,\"end\":120}],{\"slo\":0.999,\"days\":30}]);\n      assert.deepStrictEqual(got, {\"outages\":[[100,135]],\"downtime\":35,\"longest\":35,\"availability\":0.99919,\"budget\":43.2,\"budgetUsed\":0.8102,\"breached\":false});\n    "
+         "code": "\nassert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"start\":110,\"end\":135},{\"start\":100,\"end\":120}],{\"slo\":0.999,\"days\":30}]);\nlet got;\ntry { got = mod.sloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'sloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"outages\":[[100,135]],\"downtime\":35,\"longest\":35,\"availability\":0.99919,\"budget\":43.2,\"budgetUsed\":0.8102,\"breached\":false});\n\n"
         },
         {
          "name": "sloReport([{\"start\":5000,\"end\":5030},{\"start\":-20,\"end\":10},{\"start\":43190,\"end\":43300},{\"start\":5030,\"end\":5040}], {\"slo\":0.999,\"days\":30}) → {\"outages\":[[0,10],[5000,5040],[43190,43200]],\"downtime\":60,\"longest\":40,\"availability\":0.99861,\"budget\":43.2,\"budgetUsed\":1.3889,\"breached\":true}",
@@ -3517,47 +3362,17 @@
            "days": 30
           }
          ],
-         "code": "\n      assert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\n      const got = mod.sloReport(...[[{\"start\":5000,\"end\":5030},{\"start\":-20,\"end\":10},{\"start\":43190,\"end\":43300},{\"start\":5030,\"end\":5040}],{\"slo\":0.999,\"days\":30}]);\n      assert.deepStrictEqual(got, {\"outages\":[[0,10],[5000,5040],[43190,43200]],\"downtime\":60,\"longest\":40,\"availability\":0.99861,\"budget\":43.2,\"budgetUsed\":1.3889,\"breached\":true});\n    "
+         "code": "\nassert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"start\":5000,\"end\":5030},{\"start\":-20,\"end\":10},{\"start\":43190,\"end\":43300},{\"start\":5030,\"end\":5040}],{\"slo\":0.999,\"days\":30}]);\nlet got;\ntry { got = mod.sloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'sloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"outages\":[[0,10],[5000,5040],[43190,43200]],\"downtime\":60,\"longest\":40,\"availability\":0.99861,\"budget\":43.2,\"budgetUsed\":1.3889,\"breached\":true});\n\n"
         },
         {
-         "name": "sloReport([{\"start\":50000,\"end\":50100},{\"start\":-100,\"end\":-1}], {\"slo\":0.99,\"days\":7}) → {\"outages\":[],\"downtime\":0,\"longest\":0,\"availability\":1,\"budget\":100.8,\"budgetUsed\":0,\"breached\":false}",
-         "input": [
-          [
-           {
-            "start": 50000,
-            "end": 50100
-           },
-           {
-            "start": -100,
-            "end": -1
-           }
-          ],
-          {
-           "slo": 0.99,
-           "days": 7
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\n      const got = mod.sloReport(...[[{\"start\":50000,\"end\":50100},{\"start\":-100,\"end\":-1}],{\"slo\":0.99,\"days\":7}]);\n      assert.deepStrictEqual(got, {\"outages\":[],\"downtime\":0,\"longest\":0,\"availability\":1,\"budget\":100.8,\"budgetUsed\":0,\"breached\":false});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"start\":50000,\"end\":50100},{\"start\":-100,\"end\":-1}],{\"slo\":0.99,\"days\":7}]);\nlet got;\ntry { got = mod.sloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'sloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"outages\":[],\"downtime\":0,\"longest\":0,\"availability\":1,\"budget\":100.8,\"budgetUsed\":0,\"breached\":false});\n\n"
         },
         {
-         "name": "sloReport([{\"start\":0,\"end\":1440},{\"start\":600,\"end\":700}], {\"slo\":0.95,\"days\":1}) → {\"outages\":[[0,1440]],\"downtime\":1440,\"longest\":1440,\"availability\":0,\"budget\":72,\"budgetUsed\":20,\"breached\":true}",
-         "input": [
-          [
-           {
-            "start": 0,
-            "end": 1440
-           },
-           {
-            "start": 600,
-            "end": 700
-           }
-          ],
-          {
-           "slo": 0.95,
-           "days": 1
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\n      const got = mod.sloReport(...[[{\"start\":0,\"end\":1440},{\"start\":600,\"end\":700}],{\"slo\":0.95,\"days\":1}]);\n      assert.deepStrictEqual(got, {\"outages\":[[0,1440]],\"downtime\":1440,\"longest\":1440,\"availability\":0,\"budget\":72,\"budgetUsed\":20,\"breached\":true});\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.sloReport, 'function', 'export a function named sloReport');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"start\":0,\"end\":1440},{\"start\":600,\"end\":700}],{\"slo\":0.95,\"days\":1}]);\nlet got;\ntry { got = mod.sloReport(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'sloReport must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"outages\":[[0,1440]],\"downtime\":1440,\"longest\":1440,\"availability\":0,\"budget\":72,\"budgetUsed\":20,\"breached\":true});\n\n"
         }
        ],
        "hints": [

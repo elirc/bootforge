@@ -8,6 +8,7 @@ import practiceLab from './43-git-workflow/practice-lab.mjs';
 export default {
   id: 'git-workflow',
   order: 43,
+  strict: true,
   track: 'tooling',
   title: 'Git & Collaboration',
   description:

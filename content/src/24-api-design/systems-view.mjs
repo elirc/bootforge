@@ -58,9 +58,9 @@ Line by line: authentication runs first, so unauthenticated traffic never reache
       slug: 'quiz-gateway-responsibilities',
       prompt: 'Which responsibility belongs in an API gateway rather than in the individual services behind it?',
       options: [
-        'Verifying API keys, applying per-tenant rate limits and assigning request ids',
+        'Verifying API keys, applying per-tenant rate limits and assigning request ids, since every service needs them identically',
         'Checking that an order\'s quantity does not exceed stock',
-        'Deciding which fields of a user record a support agent may edit',
+        'Deciding which fields of a user record a support agent may edit, since every service needs exactly the same permission rules',
         'Validating that a shipping address has a postal code',
       ],
       answer: 0,
@@ -74,10 +74,10 @@ Line by line: authentication runs first, so unauthenticated traffic never reache
       prompt:
         'Orders are spread over 4 shards. A client asks for `?offset=50000&limit=50`, sorted by id. Why is that expensive, and what replaces it?',
       options: [
-        'Each shard must return its first 50,050 rows for the merge; a keyset cursor lets each shard return the next 50',
-        'It is not expensive: each shard skips its 12,500 rows on its own and returns 50, and the gateway only merges 200 rows',
+        'Each shard must return its first 50,050 rows so the gateway can merge and skip 50,000. A keyset cursor that stores the last id seen per shard lets each shard return just the next 50',
+        'It is not expensive, because each shard can skip 12,500 rows on its own',
         'OFFSET fails on sharded data, so the database returns an error',
-        'The gateway should cache every order in memory, sorted by id, so that any offset becomes a cheap slice of one array',
+        'The gateway should cache all orders in memory to make offsets cheap',
       ],
       answer: 0,
       skills: ['system-design', 'pagination'],
@@ -90,9 +90,9 @@ Line by line: authentication runs first, so unauthenticated traffic never reache
       prompt:
         'The gateway times out after 2 s waiting for the payments service and automatically retries `POST /payments`. The first attempt actually succeeded after 2.5 s. What prevents a double charge?',
       options: [
-        'The client\'s Idempotency-Key header: the repeated key is recognized and the stored result is replayed',
-        'POST is idempotent by definition in HTTP, so the payments service ignores the second request by itself',
-        'The gateway\'s timeout closes the connection, which cancels the first request inside the payments service',
+        'The client\'s Idempotency-Key header: the payments service recognizes the repeated key and replays the stored result instead of charging again',
+        'POST is idempotent by definition in HTTP',
+        'The gateway\'s timeout cancels the first request inside the payments service, so the retry is the only charge that actually runs and nothing is duplicated',
         'Returning 504 to the client after the retry',
       ],
       answer: 0,
@@ -106,9 +106,9 @@ Line by line: authentication runs first, so unauthenticated traffic never reache
       prompt:
         'Mobile apps in the field still call the public v1 user API (`full_name`). The users service has moved to an internal model with `name`. Which approach keeps old apps working without freezing the service?',
       options: [
-        'Keep v1 as a stable public contract and translate to the internal model at the gateway',
+        'Keep v1 as a stable public contract and translate at the gateway or an adapter layer: map v1 requests to the internal model and responses back',
         'Change v1 to return `name` and ask users to update their apps',
-        'Make the users service keep both field names in its database forever',
+        'Make the users service keep both field names in its database forever, writing every change to both columns so v1 and v2 readers each find their own field',
         'Remove v1 the day v2 ships',
       ],
       answer: 0,

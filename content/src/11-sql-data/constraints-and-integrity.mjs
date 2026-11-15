@@ -1,6 +1,10 @@
-import { lesson, quiz, variants } from '../_lib.mjs';
+import { lesson, quiz, variants, codeEx } from '../_lib.mjs';
 import { ddlEx } from './_sql.mjs';
 import { outputConstraintErrors } from './outputs.mjs';
+
+const CI_USERS = "process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL); INSERT INTO users (id, email) VALUES (1, 'ada@example.com'), (2, 'Grace@Example.com');\");";
+
+const SUBS = "process.removeAllListeners('warning'); const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec(\"CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL); INSERT INTO subscriptions VALUES (1, 7, 'basic', 'cancelled'), (2, 7, 'pro', 'active'), (3, 8, 'basic', 'cancelled'), (4, 8, 'pro', 'cancelled');\");";
 
 export default lesson(
   'constraints-and-integrity',
@@ -28,6 +32,8 @@ user_id INTEGER REFERENCES users(id) ON DELETE CASCADE    -- children are delete
 user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphaned gracefully (column must be nullable)
 \`\`\`
 
+Every UNIQUE constraint is enforced by an index, and you can add one to an existing table without rebuilding it: \`CREATE UNIQUE INDEX users_email_ci ON users (lower(email));\`. Because it indexes the *expression* \`lower(email)\`, \`Ada@x.io\` and \`ada@X.IO\` collide, and a lookup written as \`WHERE lower(email) = ?\` can search that index. A lookup on plain \`email = ?\` cannot: an index serves only queries that use the same column or expression.
+
 ### Common mistakes
 
 - Testing the happy path only. These exercises *require* \`assert.throws\`-style failures — your schema must make the bad writes die.
@@ -40,7 +46,7 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         'You declared `REFERENCES users(id)` in SQLite, yet inserts with a bogus user_id succeed. Most likely cause?',
       options: [
-        'The connection never ran `PRAGMA foreign_keys = ON` — SQLite ignores FK constraints by default',
+        'The connection never ran `PRAGMA foreign_keys = ON`',
         'REFERENCES only documents intent; no database enforces it',
         'Foreign keys only apply to TEXT columns',
         'The constraint only activates after the table has 100+ rows',
@@ -54,7 +60,7 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         'A multi-row `INSERT INTO t VALUES (...), (...), (...)` hits a UNIQUE violation on the second tuple. What is the state afterwards (no explicit transaction)?',
       options: [
-        'The statement throws and none of the three rows are in the table — statements are atomic',
+        'The statement throws, and none of the three rows are stored',
         'Row one is kept, rows two and three are lost',
         'Rows one and three are kept, only the duplicate is skipped',
         'All three rows are inserted but flagged invalid',
@@ -67,7 +73,7 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       slug: 'quiz-unique-vs-pk',
       prompt: 'What distinguishes PRIMARY KEY from a UNIQUE constraint?',
       options: [
-        "The primary key is the table's one official row identity (and rejects NULLs in proper databases); UNIQUE constraints can be numerous and merely forbid duplicates",
+        "The primary key is the one row identity; UNIQUE only forbids duplicates",
         'Nothing — they are synonyms',
         'UNIQUE is faster because it skips the index',
         'PRIMARY KEY allows duplicates as long as the rest of the row differs',
@@ -81,7 +87,7 @@ user_id INTEGER REFERENCES users(id) ON DELETE SET NULL   -- children are orphan
       prompt:
         '`comments.post_id REFERENCES posts(id) ON DELETE CASCADE`. What happens when a post with 12 comments is deleted?',
       options: [
-        'The post and all 12 of its comments are deleted in one atomic operation',
+        'The post and its 12 comments are deleted together',
         'The delete throws because comments still reference the post',
         'The comments survive with post_id set to NULL',
         'The comments survive and keep their now-dangling post_id',
@@ -118,6 +124,7 @@ assert.deepStrictEqual(rows, [ { username: 'ada' }, { username: 'grace' } ], 'th
             },
           ],
           hint: 'The same TEXT NOT NULL UNIQUE declaration covers both cases — constraints check every write path.',
+          hint2: "CREATE TABLE users (id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE)",
           why: 'Constraints guard the *table state*, not a particular statement type: any write that would produce two "ada" rows dies, whether it arrives via INSERT or UPDATE. The failed UPDATE also demonstrates atomicity — grace\'s row is exactly as it was.',
         },
         {
@@ -142,6 +149,7 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM contacts").get().n, 1);
             },
           ],
           hint: 'Each required column carries its own NOT NULL.',
+          hint2: "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, email TEXT NOT NULL)",
           why: 'Each NOT NULL is checked independently and the error message names the offending column (`NOT NULL constraint failed: contacts.email`) — read your constraint errors, they are precise diagnostics, not generic failures.',
         },
         {
@@ -165,6 +173,7 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM orders").get().n, 1);
 `,
             },
           ],
+          nudge: "The database should refuse an order whose customer does not exist.",
           hint: 'REFERENCES customers(id) on the orders.customer_id column.',
           why: 'The FK also dictates write *order*: parents before children. An import script that inserts orders before customers will fail on the very first row — annoying for exactly as long as it takes to realize it just saved you from a table of dangling pointers.',
         },
@@ -226,6 +235,7 @@ assert.deepStrictEqual(rows, [ { body: 'On the keeper' } ]);
 `,
             },
           ],
+          nudge: "Deleting a post must also delete its comments, done by the database itself.",
           hint: 'Append ON DELETE CASCADE to the REFERENCES clause.',
           why: 'CASCADE is the right call when children are meaningless without their parent — comments without a post are noise. The cascade is surgical: only rows referencing the deleted parent go. For data with independent value (orders of a deleted customer), prefer the default or SET NULL.',
         },
@@ -307,6 +317,7 @@ assert.deepStrictEqual(rows, [ { rating: 1 }, { rating: 5 } ]);
             },
           ],
           hint: 'BETWEEN works inside CHECK: CHECK (rating BETWEEN 1 AND 5).',
+          hint2: "rating INTEGER NOT NULL CHECK (rating BETWEEN 1 AND 5)",
           why: 'Range CHECKs are inclusive-boundary business rules in one line. Test your boundaries from both sides — 0/6 must die, 1/5 must live — because off-by-one range constraints ship embarrassingly often.',
         },
         {
@@ -337,6 +348,7 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM bookings").get().n, 1);
             },
           ],
           hint: 'A CHECK that mentions two columns must be written at table level, after the column list.',
+          hint2: "Add CHECK (ends_at > starts_at) as its own item after the last column.",
           why: 'CHECKs can relate columns to each other, not just to constants — "end after start" is the canonical example. ISO text timestamps make the string comparison equal the chronological one. The strict `>` also outlaws zero-length bookings; `>=` would permit them. The operator IS the policy.',
         },
         {
@@ -362,6 +374,7 @@ assert.equal(db.prepare("SELECT COUNT(*) AS n FROM votes").get().n, 2);
 `,
             },
           ],
+          nudge: "A vote is -1 or 1, and one user may vote once per post.",
           hint: 'Two independent constraints: CHECK (value IN (-1, 1)) on the column, UNIQUE (user_id, post_id) at table level.',
           why: 'Two constraints, two separate rules: the CHECK polices what a vote may say, the composite UNIQUE polices who may say it again. Note that even the double-vote attempt with a *different* value throws — the uniqueness is about the pair, not the whole row.',
         },
@@ -441,6 +454,7 @@ assert.equal(db.prepare("SELECT qty FROM inventory WHERE sku = 'KB-01'").get().q
             },
           ],
           hint: 'The CHECK from schema-design, now stress-tested through UPDATE arithmetic.',
+          hint2: "qty INTEGER NOT NULL CHECK (qty >= 0), with sku TEXT NOT NULL UNIQUE.",
           why: 'This is overselling protection with zero application code: the UPDATE computes 3 − 5 = −2, the CHECK vetoes it, the statement rolls back, stock stays 3. Two concurrent buyers cannot both withdraw the last units — whichever statement runs second simply fails.',
         },
       ],
@@ -452,10 +466,113 @@ assert.equal(db.prepare("SELECT qty FROM inventory WHERE sku = 'KB-01'").get().q
           solutionDdl: p.ddl,
           probes: p.probes,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
+    codeEx({
+      slug: 'unique-email-ci-index',
+      title: 'Case-insensitive unique emails with an index',
+      skills: ['indexing', 'schema-design'],
+      prompt: `The \`users\` table already exists and has data, so you cannot rebuild it:
+
+\`\`\`sql
+CREATE TABLE users (id INTEGER PRIMARY KEY, email TEXT NOT NULL);
+-- seeded: (1, 'ada@example.com'), (2, 'Grace@Example.com')
+\`\`\`
+
+Sign-up looks accounts up with \`SELECT id FROM users WHERE lower(email) = ?\`. Export a string \`ddl\` with ONE \`CREATE UNIQUE INDEX\` statement so that:
+
+- inserting an email that differs from an existing one only in letter case fails with a UNIQUE error (\`grace@example.com\` must be rejected);
+- genuinely different emails still insert;
+- \`EXPLAIN QUERY PLAN\` for the sign-up lookup is a \`SEARCH ... USING INDEX\`, not a \`SCAN\`.`,
+      starter: 'export const ddl = `\n  -- your CREATE UNIQUE INDEX statement here\n`;\n',
+      solution: 'export const ddl = `\nCREATE UNIQUE INDEX users_email_ci ON users (lower(email));\n`;\n',
+      tests: [
+        {
+          name: 'an email differing only in case is rejected',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${CI_USERS}
+db.exec(mod.ddl);
+assert.throws(() => db.prepare('INSERT INTO users (email) VALUES (?)').run('grace@example.com'), /UNIQUE/, 'Grace@Example.com exists, so grace@example.com must be rejected');
+assert.throws(() => db.prepare('INSERT INTO users (email) VALUES (?)').run('ADA@EXAMPLE.COM'), /UNIQUE/);`,
+        },
+        {
+          name: 'different emails still insert',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${CI_USERS}
+db.exec(mod.ddl);
+db.prepare('INSERT INTO users (email) VALUES (?)').run('linus@example.com');
+db.prepare('INSERT INTO users (email) VALUES (?)').run('ada@example.org');
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM users').get().n, 4);`,
+        },
+        {
+          name: 'edge: the lower(email) lookup searches the index instead of scanning',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${CI_USERS}
+db.exec(mod.ddl);
+const p = db.prepare('EXPLAIN QUERY PLAN SELECT id FROM users WHERE lower(email) = ?').all().map((r) => r.detail).join(' | ');
+assert.ok(/SEARCH users USING (COVERING )?INDEX/.test(p) && !p.includes('SCAN'), 'an index serves only queries that use the same expression: the lookup uses lower(email), got: ' + p);
+assert.equal(db.prepare('SELECT id FROM users WHERE lower(email) = ?').get('grace@example.com').id, 2);`,
+        },
+      ],
+      hints: ['A plain UNIQUE index on email treats Grace@Example.com and grace@example.com as different strings.', 'SQLite can index an expression: `CREATE UNIQUE INDEX name ON users (lower(email));`'],
+      explanation:
+        'Indexing the expression `lower(email)` makes the uniqueness rule case-insensitive and gives the sign-up lookup an index it can search, in one statement and without rebuilding the table. A unique index on plain `email` lets the case variant in, and a `COLLATE NOCASE` index enforces the rule but cannot serve a query written with `lower(email)`. The constraint lives in the database, so two sign-ups racing each other cannot both succeed.',
+    }),
+    codeEx({
+      slug: 'one-active-subscription',
+      title: 'A partial unique index: one active row per user',
+      skills: ['indexing', 'schema-design'],
+      prompt: `Users may have many subscriptions over time, but at most ONE with \`status = 'active'\`. The table exists and already holds history:
+
+\`\`\`sql
+CREATE TABLE subscriptions (id INTEGER PRIMARY KEY, user_id INTEGER NOT NULL, plan TEXT NOT NULL, status TEXT NOT NULL);
+-- seeded: (1, 7, 'basic', 'cancelled'), (2, 7, 'pro', 'active'), (3, 8, 'basic', 'cancelled'), (4, 8, 'pro', 'cancelled')
+\`\`\`
+
+Export a string \`ddl\` with ONE \`CREATE UNIQUE INDEX\` statement that enforces the rule in the database:
+
+- a second active subscription for a user fails with a UNIQUE error;
+- any number of cancelled (or other non-active) rows per user stay allowed, including new ones;
+- after the active one is cancelled, the user can start a new active subscription.`,
+      starter: 'export const ddl = `\n  -- your CREATE UNIQUE INDEX statement here\n`;\n',
+      solution: "export const ddl = `\nCREATE UNIQUE INDEX subscriptions_one_active ON subscriptions (user_id) WHERE status = 'active';\n`;\n",
+      tests: [
+        {
+          name: 'a second active subscription is rejected',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${SUBS}
+db.exec(mod.ddl);
+assert.throws(() => db.prepare("INSERT INTO subscriptions (user_id, plan, status) VALUES (7, 'team', 'active')").run(), /UNIQUE/);
+db.prepare("INSERT INTO subscriptions (user_id, plan, status) VALUES (8, 'team', 'active')").run();
+assert.throws(() => db.prepare("UPDATE subscriptions SET status = 'active' WHERE id = 3").run(), /UNIQUE/, 'turning an old row active again must also be checked');`,
+        },
+        {
+          name: 'edge: cancelled history rows are not limited',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${SUBS}
+db.exec(mod.ddl);
+db.prepare("INSERT INTO subscriptions (user_id, plan, status) VALUES (8, 'pro', 'cancelled')").run();
+db.prepare("INSERT INTO subscriptions (user_id, plan, status) VALUES (7, 'basic', 'cancelled')").run();
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM subscriptions WHERE user_id = 8').get().n, 3, 'a unique index on user_id alone forbids the history this table keeps');`,
+        },
+        {
+          name: 'cancel, then subscribe again',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${SUBS}
+db.exec(mod.ddl);
+db.prepare("UPDATE subscriptions SET status = 'cancelled' WHERE id = 2").run();
+db.prepare("INSERT INTO subscriptions (user_id, plan, status) VALUES (7, 'team', 'active')").run();
+assert.deepStrictEqual(db.prepare("SELECT plan FROM subscriptions WHERE user_id = 7 AND status = 'active'").all().map((r) => r.plan), ['team']);
+const n = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'subscriptions' AND sql LIKE '%UNIQUE%'").get().n;
+assert.equal(n, 1, 'create exactly one unique index');`,
+        },
+      ],
+      hints: ['A unique index on `user_id` alone would also forbid the cancelled history rows.', "Add a WHERE clause to the index: `CREATE UNIQUE INDEX name ON subscriptions (user_id) WHERE status = 'active';`"],
+      explanation:
+        "A partial index only contains the rows that match its WHERE clause, so uniqueness applies to active subscriptions and the history is untouched. The rule now holds for every code path, including two concurrent sign-ups and a careless UPDATE, which an application-side \"SELECT first\" check cannot promise. The same pattern keeps emails unique among non-deleted users in a soft-delete table.",
+    }),
     ddlEx({
       slug: 'challenge-warehouse-schema',
       title: 'Challenge: a fully-guarded inventory schema',

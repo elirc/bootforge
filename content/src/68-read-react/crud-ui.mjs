@@ -277,7 +277,7 @@ const forms = lesson('edit-forms', 'Edit Forms: Drafts, Dirty State & Submit', f
     prompt: 'Read the original `EditTaskForm`. The parent saves the task and passes the **updated** task back in as the `task` prop. Predict what the form shows.',
     steps: [
       { text: 'After the save, `saving` goes back to false, and the parent re-renders the form with the new `task` (title "Write API docs").',
-        question: 'What is the draft now?', options: ['Still the draft the user typed. `useState` ignores the new prop', 'Reset from the new task prop', 'Empty', 'The old task'], answer: 0 },
+        question: 'What is the draft now?', options: ['Still the draft the user typed. `useState` ignores the new prop', 'Reset from the new task prop, because the component re-renders with it', 'Empty', 'The old task'], answer: 0 },
       { text: '`useState(initial)` uses its argument only on mount, so the draft is unchanged. In this case the draft happens to equal the new task, because the user typed it.',
         question: 'Is the form dirty after the save?', options: ['No: the draft now matches the updated record', 'Yes: dirty never resets', 'Yes, because the version changed', 'It depends on `saving`'], answer: 0 },
       { text: 'Dirty is computed during render from draft vs. **current** prop, so it clears by itself. But if the server **normalized** the record (for example, trimmed the notes), the draft would differ and the form would stay dirty. Many apps remount the form with `key={task.version}` after saving, so the draft always restarts from the server\'s version.' },

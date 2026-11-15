@@ -8,6 +8,7 @@ import practiceLab from './61-design-follow-ups/practice-lab.mjs';
 export default {
   id: 'design-follow-ups',
   order: 61,
+  strict: true,
   track: 'architecture',
   title: 'The Follow-Up Gauntlet',
   description:

@@ -308,7 +308,7 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
       t('nothing to repair', has('readRepair') + `
         assert.deepStrictEqual(mod.readRepair([{ id: 'z', version: 2, value: 'q' }], { version: 2, value: 'q' }), { replicas: [{ id: 'z', version: 2, value: 'q' }], repaired: [] });`),
     ],
-    hints: ['`map` over the replicas and spread `{ ...rep }` for the stale ones.'],
+    hints: ['`map` over the replicas and spread `{ ...rep }` for the stale ones.', "A replica is stale when `rep.version < winner.version`: return `{ ...rep, version: winner.version, value: winner.value }` for it and push its id to `repaired`; return the others as copies."],
     explanation: 'Read repair piggybacks convergence on traffic you already serve: the replies told you who is behind, so you fix them while you are there. Keeping it non-mutating makes it safe to compute the repair set first and send the writes after.',
     skills: ['replication', 'immutability'],
     reviewOf: ref(M, 'quorums-repair', 'simulate-leaderless'),
@@ -348,7 +348,7 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
     ].map((args) => ({ args, expect: antiEntropyDiff(...args) })),
     starter: S('antiEntropyDiff(a, b)'),
     solution: sol(antiEntropyDiff),
-    hints: ['Take the union of keys first.'],
+    hints: ['Take the union of keys first.', "For each key in the union, compare `a[k] ?? 0` with `b[k] ?? 0`: push to `toA` when b is newer and to `toB` when a is newer, then sort both lists."],
     explanation: 'Anti-entropy is the background repair that read repair cannot do: keys nobody reads would otherwise stay stale forever. Real systems compare Merkle-tree hashes of key ranges first so they only exchange the ranges that differ.',
     skills: ['replication'],
   }),
@@ -366,7 +366,7 @@ The replicas, clocks and outages in this lesson's simulator are **deterministic 
     ].map((args) => ({ args, expect: sloppyWrite(...args) })),
     starter: S('sloppyWrite(preference, down, n, w)'),
     solution: sol(sloppyWrite),
-    hints: ['Split the preference list into homes (`slice(0, n)`) and stand-ins (`slice(n)`).'],
+    hints: ['Split the preference list into homes (`slice(0, n)`) and stand-ins (`slice(n)`).', "Walk the down homes in order and give each the next up stand-in; `ok` compares the number of stored nodes with `w`, while `strictOk` counts only the up home nodes."],
     explanation: 'In the first case only `a` of the homes is up, so a strict quorum of 2 would fail, but the sloppy quorum stores on `a`, `d` and `e` and reports success. A later read of `a`, `b`, `c` may miss it until hinted handoff delivers it: availability bought with a weaker overlap guarantee.',
     skills: ['replication', 'reliability'],
   }),
@@ -541,7 +541,7 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
       { text: 'Detection: heartbeats stop. After the timeout (say 10 s), the orchestrator declares the primary dead. A shorter timeout fails over faster but also on GC pauses or network blips.',
         question: 'If the replica is promoted, how many committed transactions\' worth of WAL is lost?', options: ['30 LSN units: everything after 970', 'None: replication covers it', 'All 1,000'], answer: 0 },
       { text: 'Promotion loses the tail: LSN 971 to 1,000 were acknowledged to clients but never replicated. That gap is the RPO of asynchronous replication. A synchronous or semi-sync replica would make it zero, at a write-latency cost.',
-        question: 'The old primary comes back after a network partition and still believes it is primary. What prevents split brain?', options: ['Fencing: storage or proxies reject its stale token, or it is powered off (STONITH)', 'It will notice the new primary on its own', 'Clients will stop sending it writes automatically'], answer: 0 },
+        question: 'The old primary comes back after a network partition and still believes it is primary. What prevents split brain?', options: ['Fencing: storage or proxies reject its stale token, or it is powered off (STONITH)', 'It will notice the new primary on its own', 'Clients will stop sending it writes automatically as soon as the new primary is elected'], answer: 0 },
       { text: 'Fence the old primary: revoke its access, power it off, or have every write path check a fencing token. Never rely on it noticing.',
         question: 'What is the last piece clients need?', options: ['A way to find the new primary (proxy, DNS with a short TTL, or service discovery)', 'A full database restore', 'A schema migration'], answer: 0 },
       { text: 'Redirect clients through a proxy or discovery service, then rebuild a new replica from the new primary. Summary for the interview: detection timeout, promote the most advanced replica, quantify the lost tail, fence the old leader, redirect clients, and rehearse it regularly.' },
@@ -578,6 +578,7 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
         assert.equal(l.holder(108), 'n1');
         assert.equal(l.renew('n1', 109), false, 'expired at 109');
         assert.equal(l.acquire('n1', 109), 2, 'even the same node gets a new token after expiry');`),
+      { name: "renewal edges and fresh tokens after expiry", code: "assert.equal(typeof mod.createLeases, 'function', 'export a function named createLeases');\nconst l = mod.createLeases({ ttl: 5 });\nassert.equal(l.acquire('A', 0), 1);\nassert.equal(l.renew('B', 1), false, 'only the holder may renew');\nassert.equal(l.renew('A', 4), true);\nassert.equal(l.holder(8), 'A', 'renewal moved expiresAt to 9');\nassert.equal(l.holder(9), null);\nassert.equal(l.acquire('A', 9), 2, 'a grant after expiry gets a new token, even for the same node');\nassert.equal(l.acquire('B', 20), 3);\nassert.equal(l.renew('A', 21), false);\nassert.equal(l.renew('B', 25), false, 'a lease is dead at now == expiresAt');" },
     ],
     hints: ['Keep `holder`, `expiresAt` and `token` in the closure.', 'One helper `valid(now)` keeps the three methods consistent.'],
     explanation: 'The token increments on every grant, including a re-grant to the same node after expiry, because the old grant may still have writes in flight. Leases bound how long a dead leader blocks progress; tokens make sure a paused leader cannot do damage when it wakes up.',
@@ -605,8 +606,9 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
         assert.equal(s.write('b', 2, 1), true);
         assert.equal(s.read('b'), 2);
         assert.equal(s.read('missing'), null);`),
+      { name: "equal tokens, rejected writes change nothing, falsy values", code: "assert.equal(typeof mod.createFencedStore, 'function', 'export a function named createFencedStore');\nconst s = mod.createFencedStore();\nassert.equal(s.read('k'), null);\nassert.equal(s.write('k', 'v1', 5), true);\nassert.equal(s.write('k', 'v2', 5), true, 'equal tokens are accepted');\nassert.throws(() => s.write('k', 'old', 4), /stale token/);\nassert.equal(s.read('k'), 'v2', 'a rejected write changes nothing');\nassert.equal(s.write('k', 'v3', 9), true);\nassert.throws(() => s.write('k', 'v4', 5), /stale token/, 'the highest accepted token is remembered');\nassert.equal(s.write('z', 0, 1), true);\nassert.equal(s.read('z'), 0, 'a stored 0 is not missing');" },
     ],
-    hints: ['Store `{ token, value }` per key.'],
+    hints: ['Store `{ token, value }` per key.', "On write, look up the key's stored token: if `token < stored.token`, throw; otherwise replace `{ token, value }`. Use `has` (or `?? null` on the entry) so a stored `0` or `''` still reads back."],
     explanation: 'The storage is the only party that sees every write in order, so it is the right place to enforce "newest leader wins". In real systems this is a conditional write (`WHERE fence_token <= ?`), a lock service\'s sequencer, or an object store precondition.',
     skills: ['failover'],
   }),
@@ -638,7 +640,7 @@ Line 2 is the lease check on an **injected** clock (the simulations never read r
     ].map((args) => ({ args, expect: splitBrainIntervals(...args) })),
     starter: S('splitBrainIntervals(beliefs)'),
     solution: sol(splitBrainIntervals),
-    hints: ['Two half-open intervals overlap when `max(from) < min(to)`.'],
+    hints: ['Two half-open intervals overlap when `max(from) < min(to)`.', "Loop over every pair `i < j`, skip pairs from the same node, and emit `{ nodes: [a.node, b.node].sort(), from: max(from), to: min(to) }` when `from < to`."],
     explanation: 'Reconstructing these windows from logs is the first step of a split-brain postmortem: every write accepted by the stale side during the window needs reconciling. With fencing, the windows can still exist in nodes\' beliefs, but the stale side\'s writes are rejected, so the damage window is zero.',
     skills: ['failover'],
   }),

@@ -8,6 +8,7 @@ import practiceLab from './47-project-task-api/practice-lab.mjs';
 export default {
   id: 'project-task-api',
   order: 47,
+  strict: true,
   track: 'projects',
   title: 'Project: Task Tracker API',
   description:

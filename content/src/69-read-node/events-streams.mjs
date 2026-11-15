@@ -78,7 +78,7 @@ ${await traceViz({
   },
 })}
 
-Because \`emit\` is synchronous, \`run() returned\` prints **last**, after every listener. If any listener threw, the exception would propagate out of \`emit\` into \`run()\`, and here into the \`try\` block of whichever job was running. That is a subtle way for one bad listener to mark a job as failed.
+Because \`emit\` is synchronous, \`run() returned\` prints **last**, after every listener. If a \`done\` listener threw, the exception would propagate out of \`emit\` into \`run()\`, and here into the \`try\` block of the job that just finished. That is a subtle way for one bad listener to mark a job as failed. (The other \`emit\` calls are outside the \`try\`, so a listener that throws there makes \`run()\` itself throw.)
 
 ### Common mistakes
 
@@ -166,7 +166,7 @@ const emitters = lesson('emitters', 'Reading EventEmitter Code', emittersMd, [
   }),
   await spotFix({
     slug: 'spot-listener-per-request', title: 'MaxListenersExceededWarning', skills: ['code-reading', 'debugging', 'event-driven'],
-    prompt: 'After a few hundred requests the process logs `MaxListenersExceededWarning: Possible EventEmitter memory leak detected`, and memory keeps growing. After 3 requests, `config.listenerCount("change")` should be 1, but it is 4. Click the line that causes it.',
+    prompt: 'Soon after startup (on the 10th request) the process logs `MaxListenersExceededWarning: Possible EventEmitter memory leak detected`, and memory keeps growing. After 3 requests, `config.listenerCount("change")` should be 1, but it is 4. Click the line that causes it.',
     code: code`
       import { EventEmitter } from 'node:events';
 
@@ -375,7 +375,7 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
       console.log('total', total);
     `,
     trace: { title: 'three stages', probes: { 8: ['line'], 15: ['order.id', 'order.status'], 24: ['order.id', 'total'], 31: ['total'] } },
-    hints: ['A transform can emit zero or one output per input: `done(null, x)` emits `x`, `push` emits, and `done()` alone emits nothing.', '`await pipeline(...)` resolves after the writable has finished.'],
+    hints: ['A transform can emit any number of outputs per input (here zero or one): `done(null, x)` emits `x`, each `this.push(x)` emits one, and `done()` alone emits nothing.', '`await pipeline(...)` resolves after the writable has finished.'],
     explanation: '`parse` turns each line into an object, `paidOnly` pushes only paid orders, and `sum` adds them up: `add a 500`, `add c 1200`, then `total 1700` after the pipeline resolves. Reading a stream pipeline is reading a list of stages: for each one, how many outputs per input?',
   }),
   fixEx({
@@ -420,7 +420,7 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
   }),
   outputEx({
     slug: 'trace-loop-phases', title: 'nextTick, promises, timers and immediates', difficulty: 2, skills: ['code-reading', 'async-control-flow'],
-    prompt: 'A Node service logs from every kind of callback. Predict the order. (Assume this is the main module.)',
+    prompt: 'A Node service logs from every kind of callback. Predict the order.\n\nThis file is the main module and it is an **ES module** (`.mjs`, like every snippet here). That detail changes the answer: the same lines in a CommonJS file (`.cjs`) print a different order.',
     code: code`
       const out = [];
       setTimeout(() => out.push('timeout'), 0);
@@ -430,8 +430,12 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
       out.push('sync');
       setTimeout(() => console.log(out.join(' ')), 5);
     `,
-    hints: ['Synchronous code first. Then Node drains the `nextTick` queue, then the promise/microtask queue, then moves on to timers.'],
-    explanation: 'Synchronous code runs first (`sync`). Before anything else, Node drains `process.nextTick` callbacks, then promise and microtask callbacks in order (`promise`, then `microtask`), and only then the timer phase (`timeout`). `nextTick` jumping ahead of already-resolved promises surprises many readers, and it is why heavy `nextTick` use can starve I/O.',
+    hints: [
+      'Synchronous code first, timers last. The question is the middle: the `nextTick` queue versus the promise/microtask queue.',
+      'The usual rule is "`nextTick` before promises", and it holds at the top level of a CommonJS file and inside timer and I/O callbacks. The top level of an ES module is an exception: the module body itself runs as a promise job, so Node is already draining the microtask queue when the body ends.',
+      'In an ES main module the already-queued microtasks run first, in the order they were queued (`promise`, then `microtask`), and only then `nextTick`.',
+    ],
+    explanation: 'As an ES module this prints `sync promise microtask nextTick timeout`. Synchronous code runs first (`sync`) and the timer phase comes last (`timeout`). In between, Node evaluates an ES module\'s body from inside a promise job, so when the body finishes Node is already in the middle of draining the microtask queue: `promise` and `microtask` run in the order they were queued, and the `nextTick` queue is processed only after that.\n\nSave the same lines as a CommonJS file (`.cjs`, or `.js` without `"type": "module"`) and you get `sync nextTick promise microtask timeout`. There the main script runs as plain synchronous code, and after it Node drains the whole `nextTick` queue before the microtask queue. That CommonJS order is also what you get in **both** module systems inside a timer or I/O callback: `nextTick` first, then promises. Code that is itself running as a microtask (a `.then` callback, or anything after an `await`) behaves like the ES module top level: already-queued promise callbacks run before `nextTick`. So "`nextTick` beats promises" is the usual rule, the top level of an ES module is the best-known exception, and code whose correctness depends on that order can break when a file is converted from CommonJS to ESM. `nextTick` running before I/O is also why a `nextTick` callback that keeps scheduling another `nextTick` can starve I/O.',
   }),
   stepsEx({
     slug: 'walk-backpressure', title: 'Spot the missing backpressure', skills: ['code-reading', 'streams'],
@@ -448,7 +452,7 @@ const streams = lesson('streams', 'Reading Stream Pipelines', streamsMd, [
     steps: [
       { text: '`db.streamUsers()` yields rows lazily, so memory use should stay flat, and the loop pulls the next row only after handling the previous one.',
         question: 'What does `res.write()` return when the client is slower than the database?', options: ['`false`: the buffer is full, and you should wait for `drain`', 'It throws', 'It blocks until the data is sent', 'Always `true`'], answer: 0 },
-      { text: '`write` returns `false` when the internal buffer is over its high-water mark. That is the signal to stop and wait for `\'drain\'`. This loop ignores it.',
+      { text: '`write` returns `false` once the internal buffer has reached its high-water mark. That is the signal to stop and wait for `\'drain\'`. This loop ignores it.',
         question: 'With a slow client and a million rows, what happens?', options: ['Rows pile up in memory inside `res`', 'Rows are dropped', 'The database slows down automatically', 'Nothing: `for await` handles it'], answer: 0 },
       { text: '`for await` gives backpressure on the **reading** side, but nothing slows the loop for the **writing** side, so the response buffer grows without limit. Fixes: `if (!res.write(line)) await once(res, "drain")`, or build a `Readable` and use `pipeline(source, res)`.' },
     ],

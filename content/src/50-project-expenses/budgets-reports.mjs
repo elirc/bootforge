@@ -1,4 +1,5 @@
 import { lesson, module_, outputEx, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
+import { budgetsExtras, reportsExtras } from './w16-key-ideas.mjs';
 import { ref, S, drill, tested, CENTS_TO_INPUT } from './_kit.mjs';
 
 const M = 'budgets-reports';
@@ -117,7 +118,7 @@ A useful number is "how much can I spend per day for the rest of the month": the
       [[[E('a', 1250, 'food', '2026-10-02'), E('b', 899, 'fun', '2026-10-09'), E('c', 750, 'food', '2026-10-30'), E('d', 9999, 'food', '2026-09-30')], '2026-10'], { food: 2000, fun: 899 }],
       [[[E('a', 100, 'housing', '2026-11-01')], '2026-10'], {}],
     ],
-    hints: ['Skip expenses outside the month, then add into an object.'],
+    hints: ['Skip expenses outside the month, then add into an object.', "Use `e.spentOn.startsWith(month + '-')` (or `slice(0, 7) === month`) to keep the month, then `out[c] = (out[c] ?? 0) + e.amountCents`."],
     explanation: 'One pass groups spending by category for the chosen month. Matching `month + "-"` with `startsWith` keeps the comparison on whole month keys.',
   }),
   drill({
@@ -183,8 +184,9 @@ export function budgetRows(budgets, spent) {
         { category: 'transport', budgetCents: 5000, spentCents: 1000, remainingCents: 4000, percent: 20, state: 'ok' },
         { category: 'housing', budgetCents: 90000, spentCents: 0, remainingCents: 90000, percent: 0, state: 'ok' },
       ]],
+      [[{"other":5000,"food":5000,"fun":20000},{"food":2500}], [{"category":"food","budgetCents":5000,"spentCents":2500,"remainingCents":2500,"percent":50,"state":"ok"},{"category":"fun","budgetCents":20000,"spentCents":0,"remainingCents":20000,"percent":0,"state":"ok"},{"category":"other","budgetCents":5000,"spentCents":0,"remainingCents":5000,"percent":0,"state":"ok"}]],
     ],
-    hints: ['Map over `Object.entries(budgets)`, then sort with a tiebreak.'],
+    hints: ['Map over `Object.entries(budgets)`, then sort with a tiebreak.', "`spentCents = spent[c] ?? 0`; `percent` and `state` come from `budgetStatus`. Sort by `b.percent - a.percent`, then compare category names."],
     explanation: 'Rows are derived from two plain maps. Sorting by percent puts the budgets that need attention at the top, and the category tiebreak keeps the order stable when two budgets are equally used.',
     skills: ['data-transformation'],
   }),
@@ -262,6 +264,7 @@ export function budgetRows(budgets, spent) {
     explanation: '`Date.UTC(y, m, 0)` uses JavaScript\'s month rollover: month `m` is the next month in zero-based terms, and day 0 steps back to the last day of the current one, which handles leap years for free. Flooring makes sure following the advice never exceeds the budget.',
     skills: ['date-math'],
   }),
+  ...budgetsExtras,
   drill({
     slug: 'rollover',
     title: 'Challenge: budget rollover',
@@ -317,7 +320,7 @@ export function newAlerts(budgets, spentBefore, spentAfter) {
       [[{ fun: 10000, food: 40000 }, { fun: 1000, food: 39000 }, { fun: 10001, food: 40001 }], [{ category: 'food', state: 'over' }, { category: 'fun', state: 'over' }]],
       [[{ fun: 10000 }, {}, {}], []],
     ],
-    hints: ['Rank the states so "moved up" is a numeric comparison.'],
+    hints: ['Rank the states so "moved up" is a numeric comparison.', "Use a rank table `{ ok: 0, warning: 1, over: 2 }` and report a category only when the rank after is greater than the rank before."],
     explanation: 'Alerting on transitions, not on states, keeps the app from repeating the same warning after every coffee. Reusing `budgetStatus` means the toast and the progress bar always agree about thresholds.',
     reviewOf: ref(M, 'budgets', 'rollover'),
   }),
@@ -386,7 +389,7 @@ For \`from = '2026-09'\` and \`to = '2026-11'\` with expenses only in September 
       { text: 'Three: `2026-09`, `2026-10` and `2026-11`, all 0. Now loop over expenses. The first has month key `"2026-09-12".slice(0, 7)`.',
         question: 'What is the map after both expenses?', options: ['`09 → 1500, 10 → 0, 11 → 2500`', '`09 → 1500, 11 → 2500`', '`09 → 4000, 10 → 0, 11 → 0`'], answer: 0 },
       { text: 'Each expense adds to its own month, and October stays at 0. Finally the map becomes an array.',
-        question: 'Why is the output in month order without sorting?', options: ['A Map iterates in insertion order, and the keys were inserted in order', 'Map keys are always sorted alphabetically', 'Expenses were already sorted by date'], answer: 0 },
+        question: 'Why is the output in month order without sorting?', options: ['A Map iterates in insertion order, and the keys were inserted in order', 'Map keys are always sorted alphabetically, so the months come out in order', 'Expenses were already sorted by date'], answer: 0 },
       { text: 'Result: `[{ month: "2026-09", totalCents: 1500 }, { month: "2026-10", totalCents: 0 }, { month: "2026-11", totalCents: 2500 }]`. The chart now drops to zero in October instead of drawing a misleading straight line.' },
     ],
     hints: ['Pre-filling the map is what creates the zero.'],
@@ -431,7 +434,7 @@ export function monthlySeries(expenses, from, to) {
       [[[E('a', 100, 'food', '2026-12-31'), E('b', 200, 'food', '2027-01-01'), E('c', 300, 'food', '2027-01-15'), E('d', 999, 'food', '2027-02-01')], '2026-12', '2027-01'], [{ month: '2026-12', totalCents: 100 }, { month: '2027-01', totalCents: 500 }]],
       [[[], '2026-10', '2026-10'], [{ month: '2026-10', totalCents: 0 }]],
     ],
-    hints: ['Seed a `Map` with every month at 0 first.'],
+    hints: ['Seed a `Map` with every month at 0 first.', "Seed the Map from `monthRange(from, to)`, add each expense whose `spentOn.slice(0, 7)` is a key, then map the entries to `{ month, totalCents }`."],
     explanation: 'The series has exactly one point per month, which is what a chart needs to draw time honestly. Slicing the ISO string gives the month key with no `Date` object and no time zone.',
     skills: ['data-transformation'],
   }),
@@ -473,7 +476,7 @@ export function monthlySeries(expenses, from, to) {
       [[{ food: 100, fun: 0, other: 0 }, 1], [{ category: 'food', totalCents: 100 }]],
       [[{}, 3], []],
     ],
-    hints: ['Filter zeros, sort with a tiebreak, then slice.'],
+    hints: ['Filter zeros, sort with a tiebreak, then slice.', "Sort the non-zero entries by `b.totalCents - a.totalCents`, then by name; take `slice(0, n)` and sum the rest for `everything else`."],
     explanation: 'Grouping the long tail into one slice keeps a pie readable while the total still adds up. The name tiebreak makes the order deterministic, and dropping zero slices avoids invisible wedges with labels.',
     skills: ['data-transformation'],
   }),
@@ -549,6 +552,7 @@ export function monthlySeries(expenses, from, to) {
     hints: ['A change from zero has no meaningful percentage.', 'Adding 0 turns `-0` into `0`.'],
     explanation: 'Returning `null` for a zero baseline lets the UI say "new this month" instead of showing infinity. The direction comes from the exact cents, so a one-cent drop still reads as "down" even though the rounded percent is 0.',
   }),
+  ...reportsExtras,
   tested({
     slug: 'csv-export',
     title: 'Challenge: CSV export',
@@ -618,6 +622,7 @@ export function toCsv(expenses) {
         { category: 'total', cells: [1000, 750], totalCents: 1750 },
       ]],
       [[[], ['2026-10']], [{ category: 'total', cells: [0], totalCents: 0 }]],
+      [[[{"id":"a","amountCents":300,"currency":"USD","category":"other","note":"","spentOn":"2026-12-31","version":1},{"id":"b","amountCents":200,"currency":"USD","category":"food","note":"","spentOn":"2026-11-01","version":1},{"id":"c","amountCents":100,"currency":"USD","category":"food","note":"","spentOn":"2026-11-30","version":1}],["2026-12","2026-11"]], [{"category":"food","cells":[0,300],"totalCents":300},{"category":"other","cells":[300,0],"totalCents":300},{"category":"total","cells":[300,300],"totalCents":600}]],
     ],
     hints: ['Map each month key to its column index first.', 'Create a zero-filled row the first time a category appears.'],
     explanation: 'A pivot is grouping on two keys at once. Pre-indexing the month columns makes each expense a single addition, and the totals row is computed from the rows themselves so it always matches them.',

@@ -46,7 +46,7 @@ The price: every INSERT/UPDATE/DELETE must also update every index on the table,
       slug: 'quiz-what-indexes-cost',
       prompt: 'What does an index speed up, and what does it slow down?',
       options: [
-        'Speeds up lookups, range scans and joins on its columns; slows down every write to the table',
+        'Speeds up lookups, range scans, and joins on its columns; slows down every write to the table, which must now maintain the index too',
         'Speeds up everything with no downside',
         'Speeds up writes; reads are unaffected',
         'Only speeds up ORDER BY, nothing else',
@@ -61,8 +61,8 @@ The price: every INSERT/UPDATE/DELETE must also update every index on the table,
       prompt: 'You have `CREATE INDEX ix ON logs (app_id, created_at)`. Which WHERE clauses can use it?',
       options: [
         '`WHERE app_id = ?` and `WHERE app_id = ? AND created_at > ?` — but not `WHERE created_at > ?` alone',
-        '`WHERE app_id = ?`, `WHERE created_at > ?` and `WHERE app_id = ? AND created_at > ?`: all three equally well',
-        'Only the exact two-column equality',
+        'All three equally',
+        'Only the exact two-column equality `WHERE app_id = ? AND created_at = ?`, never a range and never a single-column prefix',
         'Only `WHERE created_at > ?`',
       ],
       answer: 0,
@@ -74,10 +74,10 @@ The price: every INSERT/UPDATE/DELETE must also update every index on the table,
       slug: 'quiz-fk-indexing',
       prompt: 'Why are foreign-key columns (like `orders.customer_id`) the classic first candidates for an index?',
       options: [
-        'Joins match rows through that column, and parent deletes must find the child rows there',
-        'SQLite requires an index on every REFERENCES column and raises an error when one is missing',
-        'Foreign keys are stored as text, and text comparisons are too slow to run without an index',
-        'They are not: primary keys need indexes, but a foreign key is only checked when a row is written',
+        'Every join between the tables matches rows through that column, and parent-side deletes must find child rows there too — both become scans without it',
+        'SQLite requires an index on every REFERENCES column or it errors',
+        'Foreign keys are stored as text and need indexes to compare',
+        'They are not — primary keys need indexes, foreign keys never do',
       ],
       answer: 0,
       skills: ['schema-design'],
@@ -88,8 +88,8 @@ The price: every INSERT/UPDATE/DELETE must also update every index on the table,
       slug: 'quiz-tiny-table',
       prompt: 'On a 40-row lookup table, `EXPLAIN QUERY PLAN` shows a full scan despite your new index. Is something broken?',
       options: [
-        'No — for 40 rows the planner judges a scan cheaper than descending an index',
-        'Yes — SQLite requires `ANALYZE` after every insert or indexes are ignored forever',
+        'No — reading 40 rows is a page or two, and the planner rightly judges a scan cheaper than walking an index',
+        'Yes — SQLite needs `ANALYZE` to be run after every single insert, or the planner ignores the new index forever',
         'Yes — the index must be declared UNIQUE to ever be used',
         'No — but only because 40 is below SQLite\'s hard-coded 64-row limit',
       ],
@@ -102,10 +102,10 @@ The price: every INSERT/UPDATE/DELETE must also update every index on the table,
       slug: 'quiz-unique-index',
       prompt: 'What does `CREATE UNIQUE INDEX ux_users_email ON users (email)` give you that a plain index does not?',
       options: [
-        'The same lookup speed plus an enforced constraint on duplicates',
+        'The same lookup speed plus an enforced rule: any write that creates a duplicate email now throws',
         'Faster reads than a plain index',
-        'Automatic rejection of NULL values in the column, because NULL cannot be compared for uniqueness',
-        'Nothing at run time: UNIQUE on an index is documentation for readers of the schema',
+        'Automatic NULL rejection on the column, as if email had also been declared NOT NULL in the table',
+        'Nothing — UNIQUE is documentation only',
       ],
       answer: 0,
       skills: ['schema-design', 'data-integrity'],
@@ -133,9 +133,18 @@ const n = db.prepare('SELECT COUNT(*) AS n FROM orders o JOIN customers c ON c.i
 assert.equal(n, 6, 'creating an index must not change any rows');
 `,
         },
+        {
+          name: 'a lookup by customer_id now searches the index instead of scanning orders',
+          code: `
+const plan = db.prepare('EXPLAIN QUERY PLAN SELECT id FROM orders WHERE customer_id = 1').all().map((r) => r.detail).join(' | ');
+assert.match(plan, /SEARCH orders USING (COVERING )?INDEX ix_orders_customer/, 'the planner should use ix_orders_customer; plan: ' + plan);
+db.prepare("INSERT INTO orders (id, customer_id, placed_at, status) VALUES (7, 1, '2024-03-01', 'pending')").run();
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM orders WHERE customer_id = 1').get().n, 4, 'a plain index allows many orders per customer');
+`,
+        },
       ],
       difficulty: 2,
-      hints: ['CREATE INDEX <name> ON <table> (<column>);'],
+      hints: ['An index is a separate named object you create on a table and a column list; it does not change the table itself.', 'CREATE INDEX <name> ON <table> (<column>);'],
       explanation:
         'One statement, no data movement — the index is pure acceleration structure. The probes introspect it through pragma_index_info, the same way a DBA would verify a migration landed. With it, every orders-per-customer query and FK check stops scanning all orders.',
       skills: ['schema-design'],
@@ -154,9 +163,25 @@ const cols = db.prepare("SELECT name FROM pragma_index_info('ix_items_order_prod
 assert.deepStrictEqual(cols, ['order_id', 'product_id'], 'column order inside a composite index is significant — order_id must come first');
 `,
         },
+        {
+          name: 'the order_id-only lookup searches the index through its leftmost column',
+          code: `
+const plan = db.prepare('EXPLAIN QUERY PLAN SELECT id FROM order_items WHERE order_id = 3').all().map((r) => r.detail).join(' | ');
+assert.match(plan, /SEARCH order_items USING (COVERING )?INDEX ix_items_order_product \\(order_id=\\?\\)/, 'with order_id first, WHERE order_id = ? can search the index; plan: ' + plan);
+`,
+        },
+        {
+          name: 'item data is untouched and a repeated product line still inserts',
+          code: `
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items').get().n, 9, 'creating an index must not change any rows');
+db.prepare('INSERT INTO order_items (id, order_id, product_id, qty) VALUES (10, 1, 1, 1)').run();
+assert.equal(db.prepare('SELECT COUNT(*) AS n FROM order_items WHERE order_id = 1 AND product_id = 1').get().n, 2, 'this is a lookup index, not a UNIQUE rule');
+`,
+        },
       ],
       difficulty: 2,
       hints: [
+        'Both queries filter on order_id, and an index can only be searched from its first column onward.',
         'CREATE INDEX ix_items_order_product ON order_items (order_id, product_id); — the parenthesized list order is the sort order.',
       ],
       explanation:
@@ -217,6 +242,16 @@ assert.deepStrictEqual(cols, ['placed_at']);
           name: 'order data is unchanged',
           code: `
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM orders').get().n, 6);
+`,
+        },
+        {
+          name: 'the pending dashboard query uses the index and other statuses do not',
+          code: `
+const plan = (q) => db.prepare('EXPLAIN QUERY PLAN ' + q).all().map((r) => r.detail).join(' | ');
+const pending = plan("SELECT id FROM orders WHERE status = 'pending' ORDER BY placed_at");
+assert.match(pending, /ix_orders_pending/, "the index condition must be exactly status = 'pending' so the dashboard query can use it; plan: " + pending);
+const shipped = plan("SELECT id FROM orders WHERE status = 'shipped' ORDER BY placed_at");
+assert.doesNotMatch(shipped, /ix_orders_pending/, 'only pending rows belong in this index; plan: ' + shipped);
 `,
         },
       ],

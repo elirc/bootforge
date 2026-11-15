@@ -112,7 +112,7 @@ In this lesson you model the cache in plain JavaScript: parse Dockerfile text, c
     options: [
       '`COPY . .`, `RUN npm ci`, and `CMD`',
       'Only `COPY . .`',
-      'Every step, starting with `FROM`',
+      'Every step, starting again from `FROM`',
       'Only `RUN npm ci`',
     ],
     answer: 0,
@@ -133,7 +133,7 @@ In this lesson you model the cache in plain JavaScript: parse Dockerfile text, c
     prompt: 'A team complains that every build takes four minutes. Follow the fix.',
     steps: [
       { text: 'Current file: `FROM node:22-slim`, `WORKDIR /app`, `COPY . .`, `RUN npm ci`, `CMD [...]`. Profiling shows `npm ci` takes 3 min 40 s; everything else takes seconds. Most commits change only files in `src/`.',
-        question: 'Why does `npm ci` rerun on a commit that only touched `src/`?', options: ['`COPY . .` above it saw a changed file, so its key changed', '`RUN` steps are never cached', 'The base image is pulled again on every build'], answer: 0 },
+        question: 'Why does `npm ci` rerun on a commit that only touched `src/`?', options: ['`COPY . .` above it saw a changed file, so its key changed', '`RUN` steps are never cached', 'The base image is pulled again on every build, which resets the cache'], answer: 0 },
       { text: 'The `COPY . .` key includes a checksum of every file, so any edit changes it, and `npm ci` inherits the miss. The install only really depends on two files: `package.json` and `package-lock.json`.',
         question: 'What should be copied before `RUN npm ci`?', options: ['Only package.json and package-lock.json', 'The src directory', 'Nothing; run npm ci first'], answer: 0 },
       { text: 'New order: `COPY package.json package-lock.json ./`, then `RUN npm ci`, then `COPY . .`. Now the install step\'s parent depends only on the manifests.',
@@ -382,6 +382,7 @@ In this lesson you model the cache in plain JavaScript: parse Dockerfile text, c
         assert.deepStrictEqual(dep.steps.map((s) => s.cached), [true, true, false, false, false, false]);
         const back = mod.simulateBuild(text, files, dep.cache);
         assert.equal(back.rebuilt, 0, 'switching back to the original files hits the old layers');`),
+      t("a second build reuses the returned cache; a changed file busts later steps", "const text = 'FROM node:22\\nCOPY package.json ./\\nRUN npm ci'; const files = { 'package.json': '{}' }; const empty = new Set(); const first = mod.simulateBuild(text, files, empty); assert.equal(empty.size, 0, 'do not mutate the cache argument'); assert.equal(first.rebuilt, 3); const second = mod.simulateBuild(text, files, first.cache); assert.equal(second.rebuilt, 0); assert.deepStrictEqual(second.steps.map((s) => s.cached), [true, true, true]); const third = mod.simulateBuild(text, { 'package.json': '{\"a\":1}' }, first.cache); assert.deepStrictEqual(third.steps.map((s) => s.cached), [true, false, false]); assert.equal(third.rebuilt, 2);"),
     ],
     hints: ['Reuse the parser, the source matcher, and the key function as private helpers.', 'Copy the cache with `new Set(cache)` before adding keys.'],
     explanation: 'This is the whole cache model in one function: text becomes instructions, instructions plus file contents become chained keys, and keys are looked up in a content-addressed store. Notice the last test: going back to the old files hits the old layers, because the cache stores layers by key, not "the previous build".',
@@ -477,7 +478,7 @@ Requests still running at the deadline are cut off, and the exit code becomes 13
     options: [
       'The final image contains only what is needed to run, not compilers, sources, or dev dependencies',
       'Each stage runs on a different machine, so builds finish faster',
-      'The final image includes every stage, so you can debug the build later',
+      'The final image includes every stage, so you can debug the build later from inside the container',
       'It lets the container run several processes at once',
     ],
     answer: 0,
@@ -518,7 +519,7 @@ Requests still running at the deadline are cut off, and the exit code becomes 13
     prompt: 'Trace a single-stage TypeScript image to a two-stage one.',
     steps: [
       { text: 'Single stage: `FROM node:22`, copy everything, `npm ci`, `npm run build`, run `node dist/server.js`. The image is 1.1 GB: the 1 GB base, 150 MB of dev dependencies (TypeScript, test tools), sources, and 2 MB of compiled output.',
-        question: 'Which of these does the running server actually need?', options: ['dist/ and production dependencies', 'TypeScript and the test runner', 'The src/ folder'], answer: 0 },
+        question: 'Which of these does the running server actually need?', options: ['dist/ and production dependencies', 'TypeScript and the test runner, for debugging', 'The src/ folder'], answer: 0 },
       { text: 'At runtime only the compiled `dist/` folder and production dependencies (about 30 MB) are used. Stage 1 (`AS build`) keeps doing the build. Stage 2 starts `FROM node:22-slim` (about 200 MB).',
         question: 'How does stage 2 get the compiled code?', options: ['COPY --from=build /src/dist ./dist', 'It runs npm run build again', 'It mounts stage 1 as a volume'], answer: 0 },
       { text: '`COPY --from=build` copies files out of the earlier stage\'s file system. Stage 2 then runs `npm ci --omit=dev` to get only production dependencies.',

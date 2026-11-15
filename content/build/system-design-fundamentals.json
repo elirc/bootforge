@@ -1,6 +1,7 @@
 {
  "id": "system-design-fundamentals",
  "order": 29,
+ "strict": true,
  "title": "System Design Fundamentals",
  "description": "Reason about whole systems: turn requirements into back-of-envelope numbers, scale reads with load balancers, replicas and cache tiers, scale writes with partitioning and consistent hashing, decouple work with queues and the outbox pattern, survive failure with timeouts, retries, breakers and SLO math, and see inside it all with logs, metrics, percentiles and traces. Every component is a deterministic in-memory simulation in plain JavaScript that reuses techniques from earlier courses.",
  "modules": [
@@ -69,7 +70,7 @@
        "options": [
         "Add caching and read replicas in front of the primary database",
         "Partition the database by product id to spread writes",
-        "Put every write on a queue so the database is never blocked",
+        "Put every write on a queue so the database is never blocked by reads",
         "Switch from SQL to a write-optimized log store"
        ],
        "answerIndex": 0,
@@ -188,6 +189,10 @@
         {
          "name": "write hotspots sorted",
          "code": "assert.equal(typeof mod.writeHotspots, 'function', 'export writeHotspots'); const w = (path) => ({ method: 'POST', path }); const log = [w('/b'), w('/a'), w('/c'), w('/c'), w('/c'), w('/a'), w('/b'), { method: 'GET', path: '/d' }, w('/e')]; assert.deepStrictEqual(mod.writeHotspots(log, 2), ['/c', '/a', '/b']); assert.deepStrictEqual(mod.writeHotspots(log, 4), []);"
+        },
+        {
+         "name": "other methods are writes; ties sort by path",
+         "code": "const log = [{ method: 'DELETE', path: '/b' }, { method: 'PUT', path: '/a' }, { method: 'OPTIONS', path: '/c' }, { method: 'HEAD', path: '/c' }]; assert.deepStrictEqual(mod.ratioByEndpoint(log), { '/b': { reads: 0, writes: 1 }, '/a': { reads: 0, writes: 1 }, '/c': { reads: 1, writes: 1 } }); assert.deepStrictEqual(mod.writeHotspots(log, 1), ['/a', '/b', '/c']); assert.deepStrictEqual(mod.writeHotspots(log, 2), []);"
         }
        ],
        "hints": [
@@ -474,7 +479,7 @@
     {
      "id": "estimation",
      "title": "Back-of-Envelope Estimation",
-     "explanation": "\n## Numbers before boxes\n\nBefore drawing a single component, estimate the load. Back-of-envelope math answers \"one server or a hundred?\", \"one database or shards?\", \"does it fit in memory?\" in a few lines. The goal is the right **order of magnitude**, not three significant figures.\n\nThe core conversions:\n\n- A day has 86,400 seconds; round to **~100,000 (10^5)** for mental math.\n- **QPS from DAU**: `dau * actionsPerUser / 86400`, then multiply by a **peak factor** (2-3 if unknown).\n- **Storage growth**: `writesPerDay * bytesPerWrite * days * replicationFactor`.\n- **Bandwidth**: `qps * bytesPerResponse * 8` bits per second.\n- **Fan-out cost**: one post to a user with F followers becomes F feed inserts when you fan out on write.\n\n```js\nfunction estimate({ dau, actionsPerUser, peakFactor, bytesPerAction }) {\n  const avgQps = (dau * actionsPerUser) / 86400;\n  const peakQps = avgQps * peakFactor;\n  const bytesPerDay = dau * actionsPerUser * bytesPerAction;\n  return { avgQps: Math.ceil(avgQps), peakQps: Math.ceil(peakQps), gbPerDay: bytesPerDay / 1e9 };\n}\nestimate({ dau: 10_000_000, actionsPerUser: 5, peakFactor: 3, bytesPerAction: 1000 });\n// { avgQps: 579, peakQps: 1737, gbPerDay: 50 }\n```\n\nLine by line: 10M users times 5 actions is 50M actions per day. Dividing by 86,400 gives about 579 per second on average. A peak factor of 3 turns that into about 1,737 per second, the number servers must survive. 50M actions at 1 KB each is 50 GB per day, about 18 TB per year before replication. We round QPS **up**: capacity estimates should err toward surviving.\n\n### Latency numbers worth knowing\n\nRough orders of magnitude: reading memory takes ~100 ns, an SSD random read ~100 us, a round trip inside one data center ~0.5 ms, a disk seek ~10 ms, and a round trip across an ocean ~150 ms. The lesson: **network hops and disks dominate**, so a design that makes five sequential cross-region calls cannot meet a 100 ms target, whatever the code does. In **Performance & Caching** you measured the cost of hidden loops in code; here the same habit applies to hops between machines.\n\nAll functions in this lesson are plain arithmetic on assumed inputs. They do not measure anything real; they model it.\n\n### Common mistakes\n\n- Mixing bits and bytes: network links are quoted in **bits** per second, storage in **bytes**. Multiply by 8.\n- Mixing 1000 and 1024: pick one (this course uses powers of 1000) and say so.\n- Forgetting replication: three copies triple the storage bill.\n- Forgetting the peak factor, or applying it to storage (storage grows with totals, not peaks).\n- False precision: reporting 1,736.11 QPS from inputs that were guesses.\n",
+     "explanation": "\n## Numbers before boxes\n\nBefore drawing a single component, estimate the load. Back-of-envelope math answers \"one server or a hundred?\", \"one database or shards?\", \"does it fit in memory?\" in a few lines. The goal is the right **order of magnitude**, not three significant figures.\n\nThe core conversions:\n\n- A day has 86,400 seconds; round to **~100,000 (10^5)** for mental math.\n- **QPS from DAU**: `dau * actionsPerUser / 86400`, then multiply by a **peak factor** (2-3 if unknown).\n- **Storage growth**: `writesPerDay * bytesPerWrite * days * replicationFactor`.\n- **Bandwidth**: `qps * bytesPerResponse * 8` bits per second.\n- **Fan-out cost**: one post to a user with F followers becomes F feed inserts when you fan out on write.\n\n```js\nfunction estimate({ dau, actionsPerUser, peakFactor, bytesPerAction }) {\n  const avgQps = (dau * actionsPerUser) / 86400;\n  const peakQps = avgQps * peakFactor;\n  const bytesPerDay = dau * actionsPerUser * bytesPerAction;\n  return { avgQps: Math.ceil(avgQps), peakQps: Math.ceil(peakQps), gbPerDay: bytesPerDay / 1e9 };\n}\nestimate({ dau: 10_000_000, actionsPerUser: 5, peakFactor: 3, bytesPerAction: 1000 });\n// { avgQps: 579, peakQps: 1737, gbPerDay: 50 }\n```\n\nLine by line: 10M users times 5 actions is 50M actions per day. Dividing by 86,400 gives about 579 per second on average. A peak factor of 3 turns that into about 1,737 per second, the number servers must survive. 50M actions at 1 KB each is 50 GB per day, about 18 TB per year before replication. We round QPS **up**: capacity estimates should err toward surviving.\n\n### Latency numbers worth knowing\n\nRough orders of magnitude: reading memory takes ~100 ns, a SATA SSD random read ~100 us (a local NVMe SSD can read in ~10–20 us), a round trip inside one data center ~0.5 ms (in the cloud, ~0.1–0.3 ms within one availability zone and ~0.5–2 ms between zones), a spinning-disk (HDD) seek ~10 ms, and a round trip across an ocean ~150 ms. The lesson: **network hops and disks dominate**, so a design that makes five sequential cross-region calls cannot meet a 100 ms target, whatever the code does. In **Performance & Caching** you measured the cost of hidden loops in code; here the same habit applies to hops between machines.\n\nAll functions in this lesson are plain arithmetic on assumed inputs. They do not measure anything real; they model it.\n\n### Common mistakes\n\n- Mixing bits and bytes: network links are quoted in **bits** per second, storage in **bytes**. Multiply by 8.\n- Mixing 1000 and 1024: pick one (this course uses powers of 1000) and say so.\n- Forgetting replication: three copies triple the storage bill.\n- Forgetting the peak factor, or applying it to storage (storage grows with totals, not peaks).\n- False precision: reporting 1,736.11 QPS from inputs that were guesses.\n",
      "exercises": [
       {
        "id": "system-design-fundamentals/requirements-estimation/estimation/quiz-latency-order",
@@ -531,7 +536,7 @@
        "xp": 5,
        "options": [
         "200 million",
-        "20 million",
+        "200 thousand",
         "2 million",
         "10"
        ],
@@ -840,6 +845,10 @@
         {
          "name": "small numbers",
          "code": "assert.deepStrictEqual(mod.estimateChat({ dau: 1000, messagesPerUser: 1, bytesPerMessage: 200, peakFactor: 3, retentionDays: 1 }), { sendQps: 1, peakSendQps: 1, storageBytes: 200000, deliveriesPerDay: 2000 });"
+        },
+        {
+         "name": "an exact average is not rounded up again",
+         "code": "assert.deepStrictEqual(mod.estimateChat({ dau: 864000, messagesPerUser: 1, bytesPerMessage: 10, peakFactor: 1.5, retentionDays: 3 }), { sendQps: 10, peakSendQps: 15, storageBytes: 25920000, deliveriesPerDay: 1728000 }); assert.deepStrictEqual(mod.estimateChat({ dau: 100, messagesPerUser: 3, bytesPerMessage: 1.5, peakFactor: 2.5, retentionDays: 2 }), { sendQps: 1, peakSendQps: 1, storageBytes: 900, deliveriesPerDay: 600 });"
         }
        ],
        "hints": [
@@ -980,7 +989,7 @@
        "xp": 5,
        "options": [
         "An API where most requests take 5 ms but some report exports take 30 seconds",
-        "A static file server where every request takes about 2 ms",
+        "A static file server where every request takes about 2 ms, behind one balancer",
         "A service with exactly one backend server",
         "A batch job that sends one request per hour"
        ],
@@ -1060,7 +1069,8 @@
         }
        ],
        "hints": [
-        "Keep a counter in the closure and use the remainder operator to wrap."
+        "Keep a counter in the closure and use the remainder operator to wrap.",
+        "Check for an empty list first and return `null`. Otherwise read `servers[i % servers.length]` and then increment `i`, so the first call returns `servers[0]`."
        ],
        "explanation": "The balancer is a closure with one counter, the same captured-state pattern as the counters in Functions Deep Dive. Each balancer gets its own counter, so two balancers never interfere. Round robin spreads requests evenly by count, which is ideal when requests cost about the same.",
        "skills": [
@@ -1094,7 +1104,8 @@
         }
        ],
        "hints": [
-        "Track the best server so far and only replace it on a strictly smaller count."
+        "Track the best server so far and only replace it on a strictly smaller count.",
+        "Start with `best = null`, replace it when `best === null || s.active < best.active`, and return `best ? best.id : null`. Using `<=` would pick the last of the tied servers."
        ],
        "explanation": "Using a strict less-than comparison makes ties deterministic: the earliest server wins. Least connections reacts to real load, so a server stuck on slow requests stops receiving new ones until it catches up.",
        "skills": [
@@ -1386,7 +1397,7 @@
        "xp": 5,
        "options": [
         "The redirect read came from a read replica that had not applied the write yet",
-        "The browser cached the POST response",
+        "The browser cached the POST response and showed the profile page from before the save",
         "The write was lost and then retried",
         "The load balancer used round robin"
        ],
@@ -1410,7 +1421,7 @@
        "options": [
         "Write to the database, then delete the cached key so the next read reloads it",
         "Write the new value to the cache first, then to the database",
-        "Only write to the cache; the database is updated by the next read",
+        "Only write to the cache; the database is updated later by the next read of that key",
         "Nothing; the TTL will eventually fix it"
        ],
        "answerIndex": 0,
@@ -1852,7 +1863,7 @@
        "xp": 5,
        "options": [
         "About 80% move with mod N; about 20% (1/5) with consistent hashing",
-        "About 20% move with mod N; about 80% with consistent hashing",
+        "About 20% move with mod N; about 80% (4/5) with consistent hashing",
         "About 25% either way",
         "None: the hash function did not change"
        ],
@@ -2270,7 +2281,7 @@
        "xp": 5,
        "options": [
         "A relational database with transactions and CHECK constraints",
-        "A key-value store with one key per account",
+        "A key-value store with one key per account and atomic increments",
         "A cache with write-behind",
         "A message queue"
        ],
@@ -2296,7 +2307,7 @@
         "All 50: a local index only covers its own shard, so this is a scatter-gather",
         "Exactly 1: the shard that owns c7",
         "About 25 on average",
-        "None: the index answers it without touching shards"
+        "None: the local indexes are merged at the router, so it answers without touching shards"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3000,6 +3011,10 @@
         {
          "name": "trace without flapping",
          "code": "const a = mod.createAdmission({ high: 10, low: 5 }); assert.deepStrictEqual([3, 10, 9, 11, 6, 5, 9, 10].map((d) => a.update(d)), ['accepting', 'paused', 'paused', 'paused', 'paused', 'accepting', 'accepting', 'paused']);"
+        },
+        {
+         "name": "state() follows update, and below low while accepting stays accepting",
+         "code": "const a = mod.createAdmission({ high: 50, low: 10 }); assert.equal(a.update(0), 'accepting'); assert.equal(a.update(49), 'accepting'); assert.equal(a.update(50), 'paused'); assert.equal(a.state(), 'paused'); assert.equal(a.update(11), 'paused'); assert.equal(a.update(10), 'accepting'); assert.equal(a.state(), 'accepting');"
         }
        ],
        "hints": [
@@ -3121,7 +3136,7 @@
         "The order is saved but no event is ever published, so downstream services never learn about it",
         "The database automatically rolls back the order",
         "The broker publishes the event when the process restarts",
-        "Nothing is saved, because the two calls form one transaction"
+        "Nothing is saved, because the database and broker calls form one distributed transaction"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3145,7 +3160,7 @@
         "In one transaction, check a processed-messages table for the message id, apply the credit, and insert the id",
         "Ask the broker for exactly-once delivery and credit on every message",
         "Keep processed ids in an in-memory Set in the consumer process",
-        "Apply the credit, then insert the message id in a separate later transaction"
+        "Apply the credit, then insert the message id in a separate, later transaction once the broker has acknowledged the message"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3238,6 +3253,10 @@
         {
          "name": "a failure is retried on redelivery",
          "code": "let calls = 0; const c = mod.createIdempotentConsumer((m) => { calls++; if (calls === 1) throw new Error('db down'); return 'ok'; }); assert.throws(() => c.process({ id: 'x' }), /db down/); assert.deepStrictEqual(c.processedIds(), []); assert.deepStrictEqual(c.process({ id: 'x' }), { status: 'processed', result: 'ok' }); assert.equal(calls, 2);"
+        },
+        {
+         "name": "results pass through and ids keep first-processed order",
+         "code": "const c = mod.createIdempotentConsumer((m) => m.id.toUpperCase()); assert.deepStrictEqual(c.process({ id: 'b' }), { status: 'processed', result: 'B' }); assert.deepStrictEqual(c.process({ id: 'a' }), { status: 'processed', result: 'A' }); assert.deepStrictEqual(c.process({ id: 'b' }), { status: 'duplicate' }); assert.deepStrictEqual(c.processedIds(), ['b', 'a']);"
         }
        ],
        "hints": [
@@ -3542,7 +3561,7 @@
        "options": [
         "400 Bad Request: \"quantity must be a positive integer\"",
         "503 Service Unavailable",
-        "ECONNRESET: the connection dropped mid-request",
+        "ECONNRESET: the connection dropped in the middle of the request",
         "429 Too Many Requests with Retry-After: 2"
        ],
        "answerIndex": 0,
@@ -3565,7 +3584,7 @@
        "xp": 5,
        "options": [
         "The retries arrive in synchronized spikes of 10,000 requests, which can knock the recovering cluster over again",
-        "The retries spread out evenly because each client has a different network latency",
+        "The retries spread out evenly because each client has a different network latency, so no jitter is needed",
         "Nothing bad: exponential backoff alone guarantees the load drops",
         "The clients deadlock waiting for each other"
        ],
@@ -3623,7 +3642,8 @@
         }
        ],
        "hints": [
-        "`2 ** i` doubles each step; wrap it in Math.min with the cap."
+        "`2 ** i` doubles each step; wrap it in Math.min with the cap.",
+        "Loop `i` from 0 to `retries - 1` and push `Math.min(cap, base * 2 ** i)`. Zero retries returns `[]`."
        ],
        "explanation": "Doubling gives a struggling dependency exponentially more breathing room, and the cap stops the wait from growing past the point where the user has long since given up. Keeping the schedule a pure function makes it trivial to test and to log.",
        "skills": [
@@ -3755,10 +3775,15 @@
         {
          "name": "allowance grows with traffic",
          "code": "const b = mod.createRetryBudget({ ratio: 0.2, minRetries: 1 }); for (let i = 0; i < 14; i++) b.request(); assert.equal(b.tryRetry(), true); assert.equal(b.tryRetry(), true); assert.equal(b.tryRetry(), false, \"floor(14 * 0.2) = 2\"); b.request(); assert.equal(b.tryRetry(), true, \"15 requests allow 3\"); assert.deepStrictEqual(b.stats(), { requests: 15, retries: 3 });"
+        },
+        {
+         "name": "a refused retry is not counted",
+         "code": "const b = mod.createRetryBudget({ ratio: 0.5, minRetries: 0 }); assert.equal(b.tryRetry(), false); b.request(); b.request(); b.request(); assert.equal(b.tryRetry(), true); assert.equal(b.tryRetry(), false); assert.deepStrictEqual(b.stats(), { requests: 3, retries: 1 });"
         }
        ],
        "hints": [
-        "Recompute the allowance on every tryRetry call from the current counts."
+        "Recompute the allowance on every tryRetry call from the current counts.",
+        "`allowed = Math.max(minRetries, Math.floor(requests * ratio))`. Only a successful `tryRetry` increments `retries`; a refused one changes nothing."
        ],
        "explanation": "Per-request retry limits still let total load triple during an outage, because every request retries. A budget caps the extra load system-wide: with ratio 0.1, retries can add at most 10% on top of real traffic. Production clients (for example gRPC and Envoy) use exactly this idea, usually over a sliding time window.",
        "skills": [
@@ -4096,7 +4121,8 @@
         }
        ],
        "hints": [
-        "Filter to non-5xx first, then count how many are within the threshold."
+        "Filter to non-5xx first, then count how many are within the threshold.",
+        "Return 1 when no request is left after the filter. Otherwise `Math.round((fast / ok.length) * 10000) / 10000`, where `fast` uses `<=` so a request exactly at the threshold counts."
        ],
        "explanation": "Users experience slowness as failure, so mature services have a latency SLO next to availability (\"99% of requests under 300 ms\"). Excluding 5xx keeps the two SLIs independent: a fast error should not improve your latency number.",
        "skills": [
@@ -4286,6 +4312,10 @@
         {
          "name": "not reachable within the limit",
          "code": "assert.equal(mod.requiredReplicas(0.5, 0.99, 5), null); assert.equal(mod.requiredReplicas(0.5, 0.99, 7), 7);"
+        },
+        {
+         "name": "one replica can be enough; rounding decides the boundary",
+         "code": "assert.equal(mod.requiredReplicas(0.9999, 0.999, 3), 1); assert.equal(mod.requiredReplicas(0.999, 0.999999, 3), 2); assert.equal(mod.requiredReplicas(0.999, 0.999999, 1), null);"
         }
        ],
        "hints": [
@@ -4485,6 +4515,10 @@
         {
          "name": "secrets are redacted case-insensitively",
          "code": "const input = { ts: 1, level: 'warn', msg: 'auth', password: 'hunter2', Token: 'abc', Authorization: 'Bearer x', user: 'u1' }; const line = mod.formatLogLine(input); assert.ok(!line.includes('hunter2') && !line.includes('abc') && !line.includes('Bearer'), 'no secret may appear'); assert.deepStrictEqual(JSON.parse(line), { ts: 1, level: 'warn', msg: 'auth', Authorization: '[REDACTED]', Token: '[REDACTED]', password: '[REDACTED]', user: 'u1' }); assert.equal(input.password, 'hunter2', 'do not mutate the input');"
+        },
+        {
+         "name": "only top-level keys are redacted, and the input is untouched",
+         "code": "const input = { msg: 'm', ts: 5, level: 'error', meta: { token: 'keep' } }; const before = JSON.stringify(input); assert.equal(mod.formatLogLine(input), '{\"ts\":5,\"level\":\"error\",\"msg\":\"m\",\"meta\":{\"token\":\"keep\"}}'); assert.equal(JSON.stringify(input), before);"
         }
        ],
        "hints": [
@@ -4551,6 +4585,10 @@
         {
          "name": "service and since combine",
          "code": "const logs = [{ ts: 10, level: 'info', service: 'api' }, { ts: 20, level: 'error', service: 'api' }, { ts: 30, level: 'info', service: 'db' }, { ts: 40, level: 'warn', service: 'api' }]; assert.deepStrictEqual(mod.filterLogs(logs, { service: 'api', since: 20 }).map((e) => e.ts), [20, 40]); assert.deepStrictEqual(mod.filterLogs(logs, { minLevel: 'info', since: 41 }), []);"
+        },
+        {
+         "name": "defaults keep every known level; unknown levels are dropped",
+         "code": "const logs = [{ ts: 1, level: 'eror', service: 'api' }, { ts: 2, level: 'debug', service: 'api' }, { ts: 3, level: 'info', service: 'db' }]; assert.deepStrictEqual(mod.filterLogs(logs, {}), [logs[1], logs[2]]); assert.deepStrictEqual(mod.filterLogs(logs, { minLevel: 'error' }), []); assert.deepStrictEqual(mod.filterLogs(logs, { since: 3, service: 'db' }), [logs[2]]);"
         }
        ],
        "hints": [
@@ -4582,6 +4620,10 @@
         {
          "name": "no events",
          "code": "assert.deepStrictEqual(mod.bucketCounts([], 1000), []);"
+        },
+        {
+         "name": "unsorted input and the zero bucket",
+         "code": "assert.deepStrictEqual(mod.bucketCounts([{ ts: 2500, name: 'a' }, { ts: 10, name: 'b' }, { ts: 999, name: 'a' }, { ts: 2000, name: 'a' }], 1000), [{ bucket: 0, counts: { b: 1, a: 1 } }, { bucket: 2000, counts: { a: 2 } }]);"
         }
        ],
        "hints": [
@@ -4721,6 +4763,10 @@
         {
          "name": "empty",
          "code": "assert.deepStrictEqual(mod.p95ByRoute([]), {});"
+        },
+        {
+         "name": "unsorted input, nearest rank rounds up",
+         "code": "const reqs = [{ route: '/one', ms: 7 }]; for (let i = 19; i >= 1; i--) reqs.push({ route: '/x', ms: i }); assert.deepStrictEqual(mod.p95ByRoute(reqs), { '/one': 7, '/x': 19 });"
         }
        ],
        "hints": [
@@ -4840,7 +4886,7 @@
         "Speeding up search, because it is on the critical path",
         "Speeding up auth, because it starts first",
         "Speeding up either one equally",
-        "Neither; parallel children never affect the parent"
+        "Neither; parallel children never affect the duration of the parent"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4862,7 +4908,7 @@
        "xp": 5,
        "options": [
         "14.4: at this pace the whole 30-day error budget is gone in about 2 days",
-        "1.44: the service is slightly over budget",
+        "1.44: the service is slightly over budget and runs out near the end of the window",
         "0.0144: the service is well within budget",
         "99.9: the service is meeting its SLO"
        ],
@@ -4987,6 +5033,10 @@
         {
          "name": "same service across spans adds up and clamps at 0",
          "code": "const spans = [{ id: 'a', parentId: null, service: 'api', start: 0, end: 10 }, { id: 'b', parentId: 'a', service: 'db', start: 0, end: 8 }, { id: 'c', parentId: 'a', service: 'db', start: 0, end: 8 }]; assert.deepStrictEqual(mod.serviceTime(spans), [{ service: 'db', ms: 16 }, { service: 'api', ms: 0 }]);"
+        },
+        {
+         "name": "several roots, ties sorted by service",
+         "code": "const spans = [{ id: '1', parentId: null, service: 'b', start: 0, end: 30 }, { id: '2', parentId: null, service: 'a', start: 5, end: 45 }, { id: '3', parentId: '2', service: 'c', start: 5, end: 15 }]; assert.deepStrictEqual(mod.serviceTime(spans), [{ service: 'a', ms: 30 }, { service: 'b', ms: 30 }, { service: 'c', ms: 10 }]);"
         }
        ],
        "hints": [
@@ -7179,7 +7229,7 @@
          "right": "about 100 nanoseconds"
         },
         {
-         "left": "SSD random read",
+         "left": "SATA SSD random read",
          "right": "about 100 microseconds"
         },
         {
@@ -7187,7 +7237,11 @@
          "right": "about half a millisecond"
         },
         {
-         "left": "disk seek",
+         "left": "local NVMe SSD read",
+         "right": "about 10 to 20 microseconds"
+        },
+        {
+         "left": "spinning-disk (HDD) seek",
          "right": "about 10 milliseconds"
         },
         {

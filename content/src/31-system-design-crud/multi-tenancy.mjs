@@ -86,9 +86,9 @@ ${TENANT_DOC}
       slug: 'quiz-shared-schema',
       prompt: 'A startup with 2,000 small tenants chooses a shared schema with a tenant_id column. What is the main risk they accept, and the main thing they gain?',
       options: [
-        'Risk: one missing tenant filter leaks data. Gain: one schema to migrate',
-        'Risk: every migration must run 2,000 times. Gain: perfect isolation between tenants',
-        'Risk: the database cannot hold that many rows in one table. Gain: faster queries',
+        'Risk: one missing tenant filter leaks data across tenants. Gain: one schema to migrate and cheap onboarding',
+        'Risk: migrations must run 2,000 times. Gain: perfect isolation',
+        'Risk: one shared database cannot hold the rows of 2,000 tenants. Gain: faster queries, because each table is smaller',
         'Risk: none. Gain: none; it is equivalent to schema-per-tenant',
       ],
       answer: 0,
@@ -101,9 +101,9 @@ ${TENANT_DOC}
       slug: 'quiz-schema-per-tenant',
       prompt: 'A healthcare customer demands that their data be restorable on its own and never share tables with other customers. The other 900 tenants are small. What design fits?',
       options: [
-        'A hybrid: a dedicated schema or database for this customer, the shared schema for the rest',
+        'A hybrid: shared schema for small tenants, and a dedicated schema or database for this customer, routed in the data layer',
         'Move all 900 tenants to schema-per-tenant',
-        'Tell the customer a tenant_id column is the same as isolation',
+        'Tell the customer that a tenant_id column on every table already gives them the exact same isolation as a separate database',
         'Duplicate the whole application per customer by hand',
       ],
       answer: 0,
@@ -116,9 +116,9 @@ ${TENANT_DOC}
       slug: 'quiz-tenant-source',
       prompt: "POST /projects receives body { tenantId: 'globex', name: 'x' } from a user whose session belongs to tenant 'acme'. Which tenant should the project belong to?",
       options: [
-        "'acme': the tenant comes from the authenticated session",
-        "'globex': the client knows which tenant it is working in right now",
-        'Whichever of the two tenants has fewer projects, to keep usage balanced',
+        "'acme': the tenant comes from the authenticated session; the body field is ignored or rejected",
+        "'globex': the client knows best which tenant it is working in, so the body field takes priority",
+        'Whichever tenant has fewer projects',
         "Both: create one in each tenant",
       ],
       answer: 0,
@@ -131,10 +131,10 @@ ${TENANT_DOC}
       slug: 'quiz-404-cross-tenant',
       prompt: "A user of tenant 'acme' requests GET /projects/3, which belongs to 'globex'. What should the API return?",
       options: [
-        '404 Not Found: the scoped lookup finds nothing',
-        "403 Forbidden with { owner: 'globex' }, so the client can explain",
-        '200 with the project, since numeric ids are not secret',
-        '500, because a request like this should never happen',
+        '404 Not Found: the scoped lookup finds nothing, and the response does not reveal that id 3 exists',
+        "403 Forbidden with { owner: 'globex' }",
+        '200 with the project, since ids are not secret and the caller is already logged in to some tenant',
+        '500, because this should never happen',
       ],
       answer: 0,
       hints: ['What does a 403 tell the caller about the id?'],
@@ -254,6 +254,7 @@ ${TENANT_DOC}
           assert.deepStrictEqual(plain(globex.list()), []);
           assert.throws(() => mod.projectRepo(db, ''), /tenant required/);
           assert.throws(() => mod.projectRepo(db, undefined), /tenant required/);`),
+        t("the tenant id is a bound parameter", `${PROJ} const evil = mod.projectRepo(db, "acme' OR '1'='1"); assert.deepStrictEqual(plain(evil.list()), []); assert.equal(evil.get(3), null); const g = mod.projectRepo(db, 'globex'); const id = g.create('New'); assert.deepStrictEqual(plain(g.list()).map((p) => p.id), [3, id]); assert.equal(mod.projectRepo(db, 'acme').get(id), null); assert.equal(mod.projectRepo(db, 'acme').list().length, 2);`),
       ],
       hints: ['Capture tenantId in the closure and put it in every WHERE clause.', 'For rename/remove, compare .changes to 1.'],
       skills: ['authorization', 'closures'],
@@ -406,6 +407,7 @@ ${TENANT_DOC}
           assert.throws(() => db.exec("INSERT INTO tasks VALUES (3, 'globex', 1, 'cross-tenant')"), /FOREIGN KEY/);
           assert.throws(() => db.exec("UPDATE tasks SET project_id = 2 WHERE id = 1"), /FOREIGN KEY/);
           assert.throws(() => db.exec("INSERT INTO tasks VALUES (4, 'acme', 1, NULL)"), /NOT NULL/);`),
+        t("missing projects, missing tenants and renamed slugs", `${DB} mod.createTenantSchema(db); db.exec("INSERT INTO projects VALUES (1, 'acme', 'web'), (2, 'acme', 'app')"); db.exec("INSERT INTO tasks VALUES (1, 'acme', 1, 'a'), (2, 'acme', 2, 'b')"); assert.throws(() => db.exec("INSERT INTO tasks VALUES (3, 'acme', 7, 'no such project')"), /FOREIGN KEY/); assert.throws(() => db.exec("INSERT INTO tasks(id, project_id, title) VALUES (4, 1, 'no tenant')"), /NOT NULL/); assert.throws(() => db.exec("UPDATE projects SET slug = 'web' WHERE id = 2"), /UNIQUE/);`),
       ],
       hints: ['A composite foreign key must reference columns covered by a UNIQUE constraint, hence UNIQUE(tenant_id, id).', 'FOREIGN KEY(tenant_id, project_id) REFERENCES projects(tenant_id, id)'],
       skills: ['schema-design', 'authorization'],
@@ -446,6 +448,7 @@ ${TENANT_DOC}
           assert.throws(() => mod.deleteTenant(db, 'acme'), /FOREIGN KEY/);
           ${USABLE}
           assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE tenant_id = 'acme'").get().n, 3, 'nothing deleted');`),
+        t("offboarding the other tenant", `${TEN} assert.deepStrictEqual(plain(mod.deleteTenant(db, 'globex')), { tasks: 1, projects: 1 }); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM tasks WHERE tenant_id = 'acme'").get().n, 3); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE tenant_id = 'acme'").get().n, 2); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM projects').get().n, 2); db.exec('BEGIN'); db.exec('ROLLBACK');`),
       ],
       hints: ['Delete children (tasks) before parents (projects).', 'Return the .changes of each DELETE.'],
       skills: ['sql-transactions', 'authorization'],
@@ -644,10 +647,10 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
       slug: 'quiz-rbac-ownership',
       prompt: 'Rule: "editors can edit any task, but only delete tasks they created; admins can do anything". Which model does this combine?',
       options: [
-        'RBAC plus an ownership rule on the resource',
-        'Pure RBAC: the role alone decides every case',
-        'Pure ownership: only the creator of a task can do anything to it',
-        'Tenant isolation only: the rule is enforced by the tenant filter',
+        'RBAC (role grants) plus an ownership rule on the specific resource',
+        'Pure RBAC: roles alone decide',
+        'Pure ownership: only the creator of a resource can do anything with it',
+        'Tenant isolation only',
       ],
       answer: 0,
       hints: ['Part of the rule depends on the role, part on the record.'],
@@ -659,10 +662,10 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
       slug: 'quiz-deny-default',
       prompt: "A new role 'billing' is added to the user table, but nobody updates can(). With a deny-by-default policy, what can billing users do?",
       options: [
-        'Nothing until the policy grants them actions',
-        'Everything, because an unknown role cannot match any rule that denies',
+        'Nothing until the policy grants them actions: safe, if inconvenient',
+        'Everything, because the role is unknown',
         'Whatever viewers can do',
-        'It depends on the order in which the routes were registered',
+        'It depends on the order in which the routes and their policies were registered',
       ],
       answer: 0,
       hints: ['What does the final return statement of the policy say?'],
@@ -674,8 +677,8 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
       slug: 'quiz-noisy-neighbor',
       prompt: 'One tenant starts a 2-million-row CSV import at 9:00. From 9:05, page loads for all other tenants slow from 80 ms to 900 ms. Which change best limits the damage next time?',
       options: [
-        'Run imports as background jobs with per-tenant concurrency limits and fair scheduling',
-        'Buy a bigger database and change nothing else',
+        'Run imports as background jobs with per-tenant concurrency limits and fair scheduling, so one tenant cannot hog the database',
+        'Buy a bigger database server and change nothing else, since the extra capacity absorbs any single tenant\'s large CSV imports',
         'Ask the tenant to import at night',
         'Disable imports for everyone',
       ],
@@ -689,8 +692,8 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
       slug: 'quiz-quota-race',
       prompt: 'Free plans allow 3 projects. The code runs SELECT COUNT(*) and inserts if the count is below 3. A tenant with 2 projects double-clicks "Create". What can happen, and what fixes it?',
       options: [
-        'Both requests see 2 and both insert, giving 4 projects; make the check and the insert one atomic statement',
-        'The second request waits for the first automatically, because SQLite queues every SELECT behind open writes',
+        'Both see 2 and both insert, giving 4 projects; make the check and insert one atomic statement or one serialized transaction',
+        'The second request always waits for the first automatically, so its quota check sees 3 projects and correctly rejects it',
         'SQLite rejects the second insert with a UNIQUE error',
         'Nothing; double-clicks cannot produce two requests',
       ],
@@ -862,6 +865,7 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
           const stale = { exec: (s) => db.exec(s), prepare: (sql) => (/^\\s*select/i.test(sql) ? { get: () => zero, all: () => [] } : db.prepare(sql)) };
           assert.equal(mod.createProject(stale, 'acme', 'a4', 3), null);
           assert.equal(db.prepare("SELECT COUNT(*) AS n FROM projects WHERE tenant_id = 'acme'").get().n, 3);`),
+        t("a limit of 0 and the stored name", `${withSchema(PROJ_SQL)} assert.equal(mod.createProject(db, 'acme', 'x', 0), null); const id = mod.createProject(db, 'acme', "it's", 1); assert.equal(typeof id, 'number'); assert.deepStrictEqual(plain(db.prepare('SELECT tenant_id, name FROM projects WHERE id = ?').get(id)), { tenant_id: 'acme', name: "it's" }); assert.equal(mod.createProject(db, 'acme', 'y', 1), null); assert.equal(typeof mod.createProject(db, 'other', 'y', 1), 'number');`),
       ],
       hints: ['INSERT INTO projects(tenant_id, name) SELECT ?, ? WHERE (...) < ?', 'changes is 0 when the WHERE filtered the row out.'],
       skills: ['rate-limiting', 'sql-transactions'],
@@ -914,6 +918,7 @@ The tenant check comes first and short-circuits everything. Admins pass. Editors
           assert.throws(() => m.record('t', 'gold', 1), /unknown plan/);
           assert.throws(() => m.record('t', 'toString', 1), /unknown plan/);
           for (const u of [0, -1, 1.5, '2']) assert.throws(() => m.record('t', 'free', u), /invalid units/);`),
+        t("exactly the limit is allowed; each tenant resets on its own", `${CLOCK} const clock = makeClock(0); const m = mod.makeUsageMeter({ pro: 5 }, clock); assert.deepStrictEqual(m.record('a', 'pro', 5), { allowed: true, used: 5, remaining: 0 }); assert.deepStrictEqual(m.record('b', 'pro', 6), { allowed: false, used: 0, remaining: 5 }); clock.set(86400000 * 3 + 5); assert.deepStrictEqual(m.record('a', 'pro', 1), { allowed: true, used: 1, remaining: 4 });`),
       ],
       hints: ['Store { day, used } per tenant in a Map.', 'Reset when the stored day differs from today.'],
       skills: ['rate-limiting', 'closures'],

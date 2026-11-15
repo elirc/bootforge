@@ -8,6 +8,7 @@ import practiceLab from './37-react-patterns/practice-lab.mjs';
 export default {
   id: 'react-patterns',
   order: 37,
+  strict: true,
   track: 'frontend',
   title: 'Advanced React Patterns',
   description:

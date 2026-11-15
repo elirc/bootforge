@@ -171,11 +171,11 @@ Line by line: the first event records an assumption you stated out loud. The sec
     prompt: 'Interviewer: "Design Notion for teams." Follow a 90-second scoping move and predict each step.',
     steps: [
       { text: 'Candidate: "Three questions that change the design: how big is the largest workspace, can two people edit one page at the same moment, and does it need to work offline?" Interviewer: "Up to a few thousand people; yes, sometimes; not in v1."',
-        question: 'What should the candidate do with "two people edit one page sometimes"?', options: ['Propose a v1 that handles it simply and defer live co-editing', 'Design full real-time collaborative editing now', 'Ignore it, since it is only sometimes'], answer: 0 },
+        question: 'What should the candidate do with "two people edit one page sometimes"?', options: ['Propose a v1 that handles it simply and defer live co-editing', 'Design full real-time collaborative editing now', 'Ignore it, since it is only sometimes needed and the interviewer did not stress it'], answer: 0 },
       { text: '"Sometimes" means conflicts must be safe, not that co-editing must be live. Proposal: block-level saves with a version per block, last-writer conflict shown to the user. Live cursors and merge go on the v2 list.',
-        question: 'Which assumptions should be said out loud next?', options: ['Workspace size, page size, and read/write ratio, each tied to a decision', 'The programming language and framework', 'The office location of the team'], answer: 0 },
+        question: 'Which assumptions should be said out loud next?', options: ['Workspace size, page size, and read/write ratio, each tied to a decision', 'The programming language and framework the team uses for the editor', 'The office location of the team'], answer: 0 },
       { text: '"I\'ll assume pages under 1 MB, reads about 20x writes, and up to 5k members per workspace. That means pages as rows of blocks, a page cache, and permission checks per workspace at read time." Each assumption is written next to the decision it drives.',
-        question: 'What finishes the scoping move?', options: ['A v1/v2 split with named non-goals, then a check-in', 'Starting the database schema immediately', 'An estimate of storage for ten years'], answer: 0 },
+        question: 'What finishes the scoping move?', options: ['A v1/v2 split with named non-goals, then a check-in', 'Starting the database schema immediately, before any more questions', 'An estimate of storage for ten years'], answer: 0 },
       { text: '"v1: workspaces, pages and blocks, sharing, basic search by title. v2: comments, templates, live co-editing. Non-goals: offline, public publishing. Does that match what you want to focus on?" **Senior extension:** naming *why* co-editing is v2 ("it changes the storage model, so I want the block model right first") shows the phasing is a decision, not a to-do list.' },
     ],
     hints: ['Three questions, then propose; every assumption earns its place by driving a decision.'],
@@ -188,11 +188,11 @@ Line by line: the first event records an assumption you stated out loud. The sec
     prompt: 'At minute 20 of the Notion design, the interviewer says: "Actually, it must work offline on mobile." Follow the re-scope.',
     steps: [
       { text: 'The ledger on the board: *online-only v1* drove *server is the source of truth* and *block versions checked on save*. *Pages under 1 MB* drove *pages as rows of blocks*.',
-        question: 'Which decisions does the new constraint touch?', options: ['Server-as-truth and save-time version checks', 'Pages as rows of blocks', 'Every decision on the board'], answer: 0 },
+        question: 'Which decisions does the new constraint touch?', options: ['Server-as-truth and save-time version checks', 'Pages as rows of blocks', 'Every decision on the board, from the start'], answer: 0 },
       { text: 'Only the decisions that rested on *online-only* change. Blocks as rows still work; in fact they help, because sync can be per block.',
         question: 'What is the right way to say this to the interviewer?', options: ['"Two decisions change; the block model stays. Here is the new sync design."', '"Let me start the design over."', '"Offline is out of scope."'], answer: 0 },
       { text: '"The client keeps a local copy and an outbox of block edits with base versions. On reconnect it pushes edits; the server accepts an edit if the base version matches, otherwise it returns a conflict the client resolves per block."',
-        question: 'What new risk should the candidate name?', options: ['Long-offline clients producing many conflicts, and how they are shown', 'The color of the sync icon', 'That databases cannot store blocks'], answer: 0 },
+        question: 'What new risk should the candidate name?', options: ['Long-offline clients producing many conflicts, and how they are shown', 'The color of the sync icon', 'That databases cannot store blocks, so a file store is needed'], answer: 0 },
       { text: '"The risk is a client offline for days. Conflicts are per block, so most edits merge cleanly; real conflicts show both versions. I\'d move live co-editing earlier now, since the sync protocol is most of it." Re-scope done in about two minutes, and the parts that did not change were said to not change.' },
     ],
     hints: ['Follow the ledger: which decisions rested on the changed assumption?'],
@@ -539,11 +539,11 @@ Line by line: the budget is what is left on the clock, not the original 45. The 
     prompt: 'Your notification design has API, queue, worker, provider. Interviewer: "Do you even need a queue? Seems like extra complexity." Follow the exchange and predict each move.',
     steps: [
       { text: 'Restate: "So the concern is operating a queue for a path that could be one HTTP call." The reasons on the board for the queue: *provider is slow (p99 2 s)*, *provider has outages of up to a minute*, *signup spikes of 900/s against a 100/s provider limit*.',
-        question: 'Interviewer: "Assume the provider is fast and never down." Which reasons are left?', options: ['Only the spike against the provider limit', 'All three reasons still stand', 'No reasons are left'], answer: 0 },
+        question: 'Interviewer: "Assume the provider is fast and never down." Which reasons are left?', options: ['Only the spike against the provider limit', 'All three reasons still stand, so nothing changes', 'No reasons are left'], answer: 0 },
       { text: 'Two of three reasons are gone. The remaining one, 900/s spikes against a 100/s limit, still needs something to buffer and pace sends.',
-        question: 'What stance fits now?', options: ['Refine: keep a buffer, but it can be simpler', 'Defend: the queue stays exactly as drawn', 'Concede: remove all buffering'], answer: 0 },
+        question: 'What stance fits now?', options: ['Refine: keep a buffer, but it can be simpler', 'Defend: the queue stays exactly as drawn, with all its parts', 'Concede: remove all buffering'], answer: 0 },
       { text: '"Then I would refine it: a simple jobs table drained by one paced worker covers the spikes, so we do not need a separate broker. If spikes stay under the provider limit, I would drop the buffer and call directly."',
-        question: 'What makes this a senior response rather than a compromise?', options: ['It weighs each reason, decides, and names a switch condition', 'It avoids disagreeing with the interviewer', 'It keeps every component on the board'], answer: 0 },
+        question: 'What makes this a senior response rather than a compromise?', options: ['It weighs each reason, decides, and names a switch condition', 'It avoids disagreeing with the interviewer, which keeps the session friendly', 'It keeps every component on the board'], answer: 0 },
       { text: 'The candidate neither caved nor dug in. They let the new facts remove reasons, kept the design proportional to the reason that survived, and said what would remove even that. **Senior extension:** "And the jobs table gives us an audit of what was sent, which support will want" adds a reason the interviewer had not considered, without becoming defensive.' },
     ],
     hints: ['Pushback changes the facts; re-weigh your reasons against the new facts.'],
@@ -561,7 +561,7 @@ Line by line: the budget is what is left on the clock, not the original 45. The 
       { text: '"One correction: reading the balance from a replica right after a payment can show the old balance. I\'ll read it from the primary for 10 seconds after a write, keyed by a session flag." That is the whole correction.',
         question: 'What should come right after the correction?', options: ['A one-line re-plan for the remaining time', 'A second apology', 'A request for the interviewer to confirm it is fine'], answer: 0 },
       { text: '"That costs about a minute; I\'ll still cover the ledger deep dive and leave five minutes for wrap-up." The clock is managed and the notes now record *self-corrected a read-your-writes bug*.',
-        question: 'How does a volunteered correction usually read in the notes?', options: ['As a positive signal of ownership and depth', 'As proof the candidate is weak', 'It is not recorded'], answer: 0 },
+        question: 'How does a volunteered correction usually read in the notes?', options: ['As a positive signal of ownership and depth', 'As proof the candidate is weak at the fundamentals', 'It is not recorded'], answer: 0 },
       { text: 'Catching your own bug shows exactly the judgment the round is looking for. The pattern is fixed: **what was wrong, what changes, re-plan**, in two or three sentences, then back to the design.' },
     ],
     hints: ['What was wrong, what changes, re-plan.'],
@@ -659,6 +659,10 @@ Line by line: the budget is what is left on the clock, not the original 45. The 
         const decision = { choice: 'x', reasons: [{ id: 'a', weight: 4 }] };
         assert.equal(mod.pushbackResponse(decision, { invalidates: [], adds: [{ id: 'b', favors: 'alternative', weight: 2 }] }).stance, 'refine');
         assert.equal(mod.pushbackResponse(decision, { invalidates: [], adds: [{ id: 'b', favors: 'alternative', weight: 1 }] }).stance, 'defend');`),
+      t('edge: a tie refines, it does not concede', `${has('pushbackResponse')}
+        const decision = { choice: 'queue', reasons: [{ id: 'spikes', weight: 2 }, { id: 'outages', weight: 3 }] };
+        const r = mod.pushbackResponse(decision, { invalidates: ['outages'], adds: [{ id: 'retries-cheap', favors: 'choice', weight: 1 }, { id: 'ops-cost', favors: 'alternative', weight: 3 }] });
+        assert.deepStrictEqual([r.stance, r.support, r.against], ['refine', 3, 3], 'against equal to support is not "against > support"');`),
     ],
     hints: ['Split the reasons into kept and dropped first.', 'Sum `adds` separately by which side they favor.', 'Check concede first, then refine, then default to defend.'],
     explanation: 'The model encodes the habit interviewers listen for: pushback changes the facts, so you re-weigh each reason instead of reacting to tone. The `unmatched` output matters in practice too: if a challenge hits none of your stated reasons, the right move is to ask what the interviewer means before conceding anything.',

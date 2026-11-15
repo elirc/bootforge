@@ -38,7 +38,7 @@ Every one of these moves a validation from "hopefully every code path remembers"
       prompt:
         'In SQLite, what is special about a column declared `id INTEGER PRIMARY KEY`?',
       options: [
-        'It becomes an alias for the rowid — omit it on INSERT and the database auto-assigns the next integer',
+        'It aliases the rowid, so an INSERT without it gets the next id',
         'Nothing — PRIMARY KEY is documentation only',
         'It makes all queries on the table case-insensitive',
         'It stores the id as text for portability',
@@ -66,10 +66,10 @@ Every one of these moves a validation from "hopefully every code path remembers"
       prompt:
         "SQLite lets you insert the string 'hello' into a column declared INTEGER. What actually protects your data's shape?",
       options: [
-        'Constraints — NOT NULL, UNIQUE, CHECK, FOREIGN KEY — not the declared types',
+        'Constraints such as NOT NULL and CHECK, not the declared types',
         'The declared types; the insert would throw',
         'Nothing can — SQLite has no enforcement at all',
-        'Only the application layer can enforce anything',
+        'Only the application layer can enforce anything about the values that are stored',
       ],
       answer: 0,
       explanation:
@@ -132,8 +132,10 @@ const row = db.prepare("SELECT name, starts_at, capacity, price_cents FROM event
 assert.deepStrictEqual({ ...row }, { name: 'Launch', starts_at: '2024-06-01T18:00', capacity: 100, price_cents: 2500 });
 `,
             },
+            { name: 'id is the INTEGER PRIMARY KEY, so ids are assigned automatically', code: "db.prepare('INSERT INTO events (name) VALUES (?)').run('A'); db.prepare('INSERT INTO events (name) VALUES (?)').run('B'); assert.deepStrictEqual(db.prepare('SELECT id, name FROM events ORDER BY id').all().map((r) => ({ ...r })), [{ id: 1, name: 'A' }, { id: 2, name: 'B' }]); const pk = db.prepare(\"SELECT name FROM pragma_table_info('events') WHERE pk = 1\").all().map((r) => r.name); assert.deepStrictEqual(pk, ['id']);" },
           ],
           hint: 'Five columns, comma-separated, inside one CREATE TABLE.',
+          hint2: "CREATE TABLE events (id INTEGER PRIMARY KEY, name TEXT, starts_at TEXT, capacity INTEGER, price_cents INTEGER)",
           why: 'Two storage conventions worth adopting everywhere: timestamps as ISO-8601 TEXT (sorts chronologically as a string) and money as INTEGER cents (exact arithmetic, no float drift — the same rule you learned in JS).',
         },
         {
@@ -162,6 +164,7 @@ assert.deepStrictEqual({ ...row }, { name: 'Ada', phone: null });
             },
           ],
           hint: 'NOT NULL goes right after the type of the column it protects.',
+          hint2: "CREATE TABLE contacts (id INTEGER PRIMARY KEY, name TEXT NOT NULL, phone TEXT)",
           why: 'NOT NULL encodes "this field is required" at the storage layer: the bad insert throws `NOT NULL constraint failed` and nothing is written. The optional phone shows the contrast — omitted, it simply stores NULL.',
         },
         {
@@ -191,6 +194,7 @@ assert.equal(n.n, 2);
 `,
             },
           ],
+          nudge: "Two rules apply to email: it is required and no two accounts may share it.",
           hint: 'Stack the constraints: TEXT NOT NULL UNIQUE.',
           why: 'UNIQUE builds an index and rejects duplicates atomically — the only duplicate-email check that survives two signup requests arriving in the same millisecond. Application-level "SELECT first, then INSERT" checks have a race window; the constraint does not.',
         },
@@ -219,6 +223,7 @@ assert.equal(row.status, 'closed');
             },
           ],
           hint: "DEFAULT 'open' — single quotes, it is a string literal.",
+          hint2: "status TEXT NOT NULL DEFAULT 'open'",
           why: "DEFAULT supplies the value when the column is omitted; an explicit value always wins. Pairing DEFAULT with NOT NULL is the sweet spot: callers may omit the column, but the stored row is never ambiguous.",
         },
         {
@@ -246,6 +251,7 @@ assert.equal(row.balance_cents, 5000);
             },
           ],
           hint: 'Numeric defaults are written bare: DEFAULT 0.',
+          hint2: "balance_cents INTEGER NOT NULL DEFAULT 0",
           why: 'A numeric DEFAULT removes an entire class of bugs: no code path can ever observe a wallet with a NULL balance, so downstream arithmetic never meets NULL. "Required with a sensible zero" beats "nullable" for almost every counter and amount.',
         },
         {
@@ -275,6 +281,7 @@ assert.deepStrictEqual(rows, [ { name: 'Widget', qty: 0 }, { name: 'Gadget', qty
             },
           ],
           hint: 'CHECK (qty >= 0) rides along after the column type and NOT NULL.',
+          hint2: "qty INTEGER NOT NULL CHECK (qty >= 0)",
           why: 'CHECK turns a business rule — stock can never go negative — into a hard invariant. Note the boundary: 0 passes because the rule is `>=`. Every UPDATE is checked too, so even `SET qty = qty - 5` cannot sneak below zero.',
         },
         {
@@ -303,6 +310,7 @@ assert.deepStrictEqual(rows, [ { title: 'Encode video', status: 'queued' }, { ti
 `,
             },
           ],
+          nudge: "The column has a default and may only hold one of three words; CHECK enforces the list.",
           hint: "CHECK (status IN ('queued', 'running', 'done')) — IN works inside CHECK.",
           why: "CHECK + IN is SQLite's poor-man's enum: typos like 'paused' or 'Queued' die at the database instead of leaking into your status filters. Combined with a DEFAULT, every row is born in a legal state.",
         },
@@ -332,6 +340,7 @@ assert.throws(
 `,
             },
           ],
+          nudge: "books.author_id must point at an existing author: that is a foreign key.",
           hint: 'REFERENCES authors(id) after the author_id column type.',
           why: "The REFERENCES clause makes dangling pointers impossible: a book's author_id must exist in authors at insert time (the tests run with PRAGMA foreign_keys = ON — SQLite ignores FKs without it). This is referential integrity, the structural glue of every relational schema.",
         },
@@ -363,6 +372,7 @@ assert.equal(n.n, 3);
 `,
             },
           ],
+          nudge: "A user may join many projects, but each pair only once: uniqueness is on the pair, not on either column.",
           hint: 'The constraint is its own line after the columns: UNIQUE (user_id, project_id).',
           why: 'A composite UNIQUE constrains the *combination*, not either column alone — user 1 may appear many times, project 10 may appear many times, but the pair (1, 10) only once. Join tables between two entities almost always want exactly this.',
         },
@@ -432,7 +442,7 @@ assert.throws(
           solutionDdl: p.ddl,
           probes: p.probes,
           difficulty: p.d,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

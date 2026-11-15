@@ -51,7 +51,7 @@ read([{ context: 'theme', value: 'dark' }, { context: 'theme', value: 'contrast'
       '`Button` reads "contrast", `Footer` reads "dark"',
       'Both read "contrast"',
       'Both read "dark"',
-      '`Button` reads "dark", `Footer` reads "light"',
+      '`Button` reads "dark", `Footer` reads "contrast"',
     ],
     answer: 0,
     hints: ['Which provider is closest to each consumer?'],
@@ -263,7 +263,7 @@ assert.equal(s.withValue(Theme, 'dark', () => s.read(Other)), 'light');`],
 assert.throws(() => s.withValue(Theme, 'dark', () => { throw new Error('render failed'); }), /render failed/);
 assert.equal(s.read(Theme), 'light', 'the value must be removed after a throw');`],
     ],
-    hints: ['Push before calling `fn`, and pop in a `finally` block.'],
+    hints: ['Push before calling `fn`, and pop in a `finally` block.', "`read` scans the stack from the end (innermost first) and compares `entry.context === context`; when nothing matches it returns `context.defaultValue`."],
     why: 'A renderer that throws halfway through a subtree must not leave a provider value behind, or every later read would be wrong. `try/finally` guarantees the pop while still letting the error reach whoever handles it.',
     skills: ['error-handling'],
   }),
@@ -476,7 +476,7 @@ const value = hooks.useMemo(() => ({ user, setUser }), [user]);
     options: [
       'They all re-render, because the value is a new object and fails the Object.is check',
       'Nothing, because the contents are the same',
-      'Only consumers that read `user` re-render',
+      'Only consumers that read `user` re-render, because React compares the fields inside the value',
       'React throws a warning and keeps the old value',
     ],
     answer: 0,
@@ -560,7 +560,7 @@ const v1 = memo(s1, a);
 memo(s2, a);
 assert.notEqual(memo(s1, a), v1);`],
     ],
-    hints: ['Keep the previous inputs and output in a closure variable.'],
+    hints: ['Keep the previous inputs and output in a closure variable.', "Compare with `Object.is(last.state, state) && Object.is(last.actions, actions)`. On a match return `last.value`; otherwise build a new `{ state, actions }` and remember it as the new `last`."],
     why: 'This is what `useMemo(() => ({ state, actions }), [state, actions])` does for a provider: one cached entry, compared by reference. Consumers then re-render only when `state` or `actions` really changed.',
     skills: ['memoization', 'closures'],
   }),
@@ -628,7 +628,7 @@ assert.notEqual(memo(s1, a), v1);`],
       [[[['App', 'Home'], ['App', 'Admin', 'Users'], ['App', 'Home', 'Feed']]], ['App']],
       [[[]], []],
     ],
-    hints: ['Walk the first path and stop at the first position where some other path differs.'],
+    hints: ['Walk the first path and stop at the first position where some other path differs.', "At each index `i` of the first path, keep going only while `paths.every((p) => p[i] === name)`. An empty list of paths returns `[]`."],
     why: 'A provider must wrap every consumer, and nothing more. Placing it at the lowest common ancestor keeps its re-renders, and the components that can see the value, as small as possible.',
   }),
   spotEx({
@@ -671,6 +671,14 @@ actions.clear();
 assert.deepStrictEqual(sent, [{ type: 'add', item: 'pen' }, { type: 'move', from: 0, to: 2 }, { type: 'clear' }]);`],
       ['only the creator keys are exposed', `const actions = mod.bindActions(() => {}, { a: () => ({}), b: () => ({}) });
 assert.deepStrictEqual(Object.keys(actions), ['a', 'b']);`],
+      ['creators run at call time, once per call', `let built = 0;
+const sent = [];
+const actions = mod.bindActions((a) => { sent.push(a); return sent.length; }, { inc: (n) => { built++; return { type: 'inc', n }; } });
+assert.equal(built, 0, 'binding must not call the creators');
+assert.equal(actions.inc(1), 1);
+assert.equal(actions.inc(2), 2);
+assert.equal(built, 2);
+assert.deepStrictEqual(sent, [{ type: 'inc', n: 1 }, { type: 'inc', n: 2 }]);`],
     ],
     hints: ['Loop over `Object.entries(creators)`.', 'Use rest parameters so creators can take any number of arguments.'],
     why: 'Binding once produces plain functions that components can call without knowing about `dispatch`. Because they only close over `dispatch`, which is stable, the whole object can live in an actions context that never changes.',

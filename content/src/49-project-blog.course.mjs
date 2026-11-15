@@ -8,6 +8,7 @@ import practiceLab from './49-project-blog/practice-lab.mjs';
 export default {
   id: 'project-blog',
   order: 49,
+  strict: true,
   track: 'projects',
   title: 'Project: Blog & CMS',
   description:

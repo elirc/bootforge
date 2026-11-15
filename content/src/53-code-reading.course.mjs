@@ -8,7 +8,8 @@ import practiceLab from './53-code-reading/practice-lab.mjs';
 export default {
   id: 'code-reading',
   order: 53,
-  track: 'interview',
+  strict: true,
+  track: 'code-reading',
   title: 'Reading Unfamiliar Code',
   description:
     'Read code you did not write: find entry points and map call graphs, follow names and data shapes, trace execution by hand (loops, references, closures, async order), summarize what a function really does, state its invariants and contract, learn a module from its tests, add features and refactor while the tests stay green, and review diffs for behavior changes. Every snippet is plain, deterministic JavaScript run in Node.',

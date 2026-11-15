@@ -273,6 +273,7 @@ A consumer can crash halfway through a job. Real queues therefore do not delete 
           tests: [
             t('pauses at high, resumes at low', "assert.equal(typeof mod.createAdmission, 'function', 'export createAdmission'); const a = mod.createAdmission({ high: 100, low: 20 }); assert.equal(a.state(), 'accepting'); assert.equal(a.update(99), 'accepting'); assert.equal(a.update(100), 'paused'); assert.equal(a.update(50), 'paused', 'between the marks: stay paused'); assert.equal(a.update(20), 'accepting'); assert.equal(a.update(50), 'accepting', 'between the marks: stay accepting');"),
             t('trace without flapping', "const a = mod.createAdmission({ high: 10, low: 5 }); assert.deepStrictEqual([3, 10, 9, 11, 6, 5, 9, 10].map((d) => a.update(d)), ['accepting', 'paused', 'paused', 'paused', 'paused', 'accepting', 'accepting', 'paused']);"),
+            t("state() follows update, and below low while accepting stays accepting", "const a = mod.createAdmission({ high: 50, low: 10 }); assert.equal(a.update(0), 'accepting'); assert.equal(a.update(49), 'accepting'); assert.equal(a.update(50), 'paused'); assert.equal(a.state(), 'paused'); assert.equal(a.update(11), 'paused'); assert.equal(a.update(10), 'accepting'); assert.equal(a.state(), 'accepting');"),
           ],
           hints: ['The transition you check depends on the current state.', 'Only two transitions exist: accepting to paused at >= high, paused to accepting at <= low.'],
           why: 'A single threshold makes the producer toggle every tick when the depth hovers around it. Two thresholds (hysteresis) give the consumers room to make real progress before new work is admitted again. Thermostats, TCP congestion control and stream highWaterMark settings all use the same trick.',
@@ -464,7 +465,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
         'The order is saved but no event is ever published, so downstream services never learn about it',
         'The database automatically rolls back the order',
         'The broker publishes the event when the process restarts',
-        'Nothing is saved, because the two calls form one transaction',
+        'Nothing is saved, because the database and broker calls form one distributed transaction',
       ],
       answer: 0,
       hints: ['Is there anything that spans both systems?'],
@@ -479,7 +480,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
         'In one transaction, check a processed-messages table for the message id, apply the credit, and insert the id',
         'Ask the broker for exactly-once delivery and credit on every message',
         'Keep processed ids in an in-memory Set in the consumer process',
-        'Apply the credit, then insert the message id in a separate later transaction',
+        'Apply the credit, then insert the message id in a separate, later transaction once the broker has acknowledged the message',
       ],
       answer: 0,
       difficulty: 2,
@@ -579,6 +580,7 @@ The arithmetic decides: 1,000 posts/day × 300 followers = 300,000 timeline writ
           tests: [
             t('duplicates skip the handler', "assert.equal(typeof mod.createIdempotentConsumer, 'function', 'export createIdempotentConsumer'); let total = 0; const c = mod.createIdempotentConsumer((m) => (total += m.amount)); assert.deepStrictEqual(c.process({ id: 'a', amount: 5 }), { status: 'processed', result: 5 }); assert.deepStrictEqual(c.process({ id: 'a', amount: 5 }), { status: 'duplicate' }); c.process({ id: 'b', amount: 2 }); assert.equal(total, 7); assert.deepStrictEqual(c.processedIds(), ['a', 'b']);"),
             t('a failure is retried on redelivery', "let calls = 0; const c = mod.createIdempotentConsumer((m) => { calls++; if (calls === 1) throw new Error('db down'); return 'ok'; }); assert.throws(() => c.process({ id: 'x' }), /db down/); assert.deepStrictEqual(c.processedIds(), []); assert.deepStrictEqual(c.process({ id: 'x' }), { status: 'processed', result: 'ok' }); assert.equal(calls, 2);"),
+            t("results pass through and ids keep first-processed order", "const c = mod.createIdempotentConsumer((m) => m.id.toUpperCase()); assert.deepStrictEqual(c.process({ id: 'b' }), { status: 'processed', result: 'B' }); assert.deepStrictEqual(c.process({ id: 'a' }), { status: 'processed', result: 'A' }); assert.deepStrictEqual(c.process({ id: 'b' }), { status: 'duplicate' }); assert.deepStrictEqual(c.processedIds(), ['b', 'a']);"),
           ],
           hints: ['Check the Set before calling the handler.', 'Add the id only after the handler returns, so a throw leaves it unrecorded.'],
           why: 'Recording the id after success means failures stay retryable while successes become no-ops on redelivery. The weakness is the in-memory Set: it is lost on restart, and the effect and the record are two separate steps. The challenge fixes both by storing the id in the database inside the same transaction as the effect.',

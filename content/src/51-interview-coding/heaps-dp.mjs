@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
 import { drill, tested } from './_kit.mjs';
+import { heapsExtras, dpExtras } from './w16-key-ideas.mjs';
 
 const C = 'interview-coding/heaps-dp';
 
@@ -76,7 +77,7 @@ For \`[3, 2, 1, 5, 6, 4]\` and k = 2, the heap ends holding \`{5, 6}\`, so the a
       { text: '**Clarify.** "Distance is Euclidean. Ties can be broken any way unless you have a preference. k is at most the number of points." **Brute force:** "Sort all points by distance and take k: O(n log n)."',
         question: 'Do you need the actual square root to compare distances?', options: ['No, comparing x² + y² gives the same order', 'Yes, always', 'Only for negative coordinates'], answer: 0 },
       { text: 'Squared distance preserves order and avoids floating-point roots. **Optimize:** "With n large and k small, keep only k candidates."',
-        question: 'Which heap keeps the k closest points efficiently?', options: ['A max-heap by distance, popping when it exceeds k', 'A min-heap of all points', 'A max-heap of all points'], answer: 0 },
+        question: 'Which heap keeps the k closest points efficiently?', options: ['A max-heap by distance, popping when it exceeds k', 'A min-heap of all points, popped k times at the end', 'A max-heap of all points'], answer: 0 },
       { text: 'A **max**-heap of size k has the farthest of the current candidates on top. A closer point pushes in and the farthest is popped. Cost O(n log k).',
         question: 'For `[[3, 3], [5, -1], [-2, 4]]` with k = 2, which point is dropped?', options: ['[5, -1] (distance² 26)', '[3, 3] (distance² 18)', '[-2, 4] (distance² 20)'], answer: 0 },
       { text: '**Test.** Squared distances 18, 26, 20: keep `[3, 3]` and `[-2, 4]`.\n\n```js\nfunction kClosest(points, k) {\n  const d = ([x, y]) => x * x + y * y;\n  const heap = createHeap((a, b) => d(b) - d(a)); // max-heap by distance\n  for (const p of points) {\n    heap.push(p);\n    if (heap.size() > k) heap.pop();\n  }\n  const out = [];\n  while (heap.size()) out.push(heap.pop());\n  return out.reverse();\n}\n```\n\n**Complexity:** O(n log k) time, O(k) space. Mention quickselect as an average O(n) alternative.' },
@@ -437,6 +438,7 @@ For \`[3, 2, 1, 5, 6, 4]\` and k = 2, the heap ends holding \`{5, 6}\`, so the a
     hints: ['The root is index 0 and its children are 1 and 2.'],
     explanation: 'With the root at 0, node i\'s children are 2i + 1 and 2i + 2, and the parent formula inverts both: `Math.floor((i - 1) / 2)` maps 1 and 2 back to 0.',
   }),
+  ...heapsExtras,
   tested({
     slug: 'median-finder', title: 'Challenge: running median', difficulty: 3,
     prompt: [
@@ -572,7 +574,7 @@ Trace \`[2, 7, 9, 3, 1]\`: the running bests are 2, 7, 11, 11, 12. Answer 12 (ho
     prompt: 'Problem: given coin values (unlimited supply) and an amount, return the fewest coins that sum to the amount, or -1.',
     steps: [
       { text: '**Clarify.** "Amount 0 needs 0 coins. Coins are positive. If no combination works, return -1." **Brute force:** "Recursively try every coin at every step: exponential, and it recomputes the same remaining amounts over and over."',
-        question: 'What should the DP state be?', options: ['`dp[a]` = fewest coins to make amount a', '`dp[i]` = value of the ith coin', '`dp[a]` = number of ways to make a'], answer: 0 },
+        question: 'What should the DP state be?', options: ['`dp[a]` = fewest coins to make amount a', '`dp[i]` = value of the ith coin', '`dp[a]` = number of ways to make amount a'], answer: 0 },
       { text: '**State:** `dp[a]` is the fewest coins for amount `a`. **Base:** `dp[0] = 0`. Every other entry starts at `Infinity` (unknown or impossible).',
         question: 'What is the recurrence?', options: ['`dp[a] = min over coins c ≤ a of dp[a - c] + 1`', '`dp[a] = dp[a - 1] + 1`', '`dp[a] = sum over coins of dp[a - c]`'], answer: 0 },
       { text: 'The last coin used is some `c`, and what remains is `a - c`, which should itself use the fewest coins. Fill `a = 1..amount` in order so `dp[a - c]` is always ready.',
@@ -809,6 +811,7 @@ Trace \`[2, 7, 9, 3, 1]\`: the running bests are 2, 7, 11, 11, 12. Answer 12 (ho
     explanation: 'Overlapping subproblems are why caching helps. Memoization is the top-down form (recursion plus a cache); the bottom-up form fills a table in dependency order.',
     skills: ['memoization'],
   }),
+  ...dpExtras,
   drill({
     slug: 'edit-distance', title: 'Challenge: edit distance', difficulty: 3,
     prompt: 'Export `minDistance(a, b)`. Return the minimum number of single-character operations (insert, delete, or replace) needed to turn string `a` into string `b`.',

@@ -55,7 +55,7 @@ A connection can die **silently**. The TCP socket looks open, but nothing arrive
       prompt: 'A server restart disconnects 50,000 clients at the same instant. All use exponential backoff of 1s, 2s, 4s… with **no jitter**. What happens?',
       options: [
         'All 50,000 reconnect in synchronized waves at 1s, 2s, 4s…, overloading the server each time',
-        'The clients naturally spread out because their networks differ',
+        'The clients naturally spread out because their networks and machines differ, so jitter adds nothing',
         'Exponential backoff alone prevents any spike',
         'Only the first client reconnects',
       ],
@@ -69,7 +69,7 @@ A connection can die **silently**. The TCP socket looks open, but nothing arrive
       prompt: "A phone switches from Wi-Fi to cellular. The client's WebSocket object still reports `OPEN`, but no data arrives. Which mechanism detects this?",
       options: [
         'A heartbeat timeout: no message (or pong) within the expected interval means the connection is treated as dead',
-        'The close event, which always fires when the network changes',
+        'The close event, which always fires as soon as the network changes or the peer disappears completely',
         'Exponential backoff',
         'Sequence numbers on chat messages',
       ],
@@ -136,7 +136,7 @@ A connection can die **silently**. The TCP socket looks open, but nothing arrive
         t('bounds', "const opts = { base: 100, max: 2000 }; assert.equal(mod.fullJitter(4, opts, () => 0), 0); assert.equal(mod.fullJitter(4, opts, () => 0.999999), 1599);"),
         t('calls random exactly once', "let n = 0; mod.fullJitter(2, { base: 10, max: 100 }, () => { n++; return 0.3; }); assert.equal(n, 1);"),
       ],
-      hints: ['Compute the cap first, then multiply by one random() value.'],
+      hints: ['Compute the cap first, then multiply by one random() value.', "`const cap = Math.min(max, base * 2 ** attempt); return Math.floor(random() * cap);` calls `random` exactly once, so a test can inject a fixed value."],
       skills: ['backoff-retry'],
       explanation:
         'Full jitter picks uniformly between 0 and the exponential cap. Experiments show it spreads load best of the common strategies, at the cost of sometimes retrying very quickly. Calling random exactly once keeps the function easy to reason about with a scripted random source.',
@@ -161,7 +161,7 @@ A connection can die **silently**. The TCP socket looks open, but nothing arrive
         t('respects the cap', "assert.equal(mod.equalJitter(10, { base: 100, max: 1000 }, () => 0), 500);"),
         t('odd caps floor correctly', "assert.equal(mod.equalJitter(0, { base: 5, max: 100 }, () => 0), 2);"),
       ],
-      hints: ['half = cap / 2, then half + random() * half, then floor.'],
+      hints: ['half = cap / 2, then half + random() * half, then floor.', "With `random()` returning 0 the result is `Math.floor(cap / 2)`; with values close to 1 it approaches `cap` but never reaches it."],
       skills: ['backoff-retry'],
       explanation:
         'Equal jitter trades a little spreading for a guaranteed minimum wait. That is useful when instant retries are costly, for example when a reconnect triggers an expensive full state sync. Computing in floats and flooring once at the end avoids accumulating rounding errors.',
@@ -247,6 +247,7 @@ A connection can die **silently**. The TCP socket looks open, but nothing arrive
       tests: [
         t('alive until the timeout passes', "assert.equal(typeof mod.createHeartbeatMonitor, 'function', 'export createHeartbeatMonitor'); let clock = 1000; const m = mod.createHeartbeatMonitor({ timeoutMs: 300, now: () => clock }); clock = 1300; assert.equal(m.isAlive(), true, 'exactly at the timeout is still alive'); clock = 1301; assert.equal(m.isAlive(), false); assert.equal(m.msSinceLastBeat(), 301);"),
         t('beats extend life', "let clock = 0; const m = mod.createHeartbeatMonitor({ timeoutMs: 100, now: () => clock }); clock = 90; m.beat(); clock = 180; assert.equal(m.isAlive(), true); assert.equal(m.msSinceLastBeat(), 90); clock = 191; assert.equal(m.isAlive(), false);"),
+        t("exactly at the timeout is alive; one ms later is not", "let t = 1000; const m = mod.createHeartbeatMonitor({ timeoutMs: 50, now: () => t }); t = 1050; assert.equal(m.isAlive(), true); assert.equal(m.msSinceLastBeat(), 50); t = 1051; assert.equal(m.isAlive(), false); m.beat(); assert.equal(m.msSinceLastBeat(), 0); assert.equal(m.isAlive(), true);"),
       ],
       hints: ['Store the time of the last beat in a closure variable, starting at now().', 'Compare now() - last with the timeout.'],
       skills: ['closures'],
@@ -476,7 +477,7 @@ Presence ("who is online") is state that expires: each client heartbeats, and en
       options: [
         'Buffer 43, drop 41 as a duplicate, apply 42 and then the buffered 43',
         'Apply all three in arrival order',
-        'Apply 43 and drop the rest as old',
+        'Apply 43 and drop the rest as old, since 43 is the newest sequence number',
         'Throw an error on 43',
       ],
       answer: 0,
@@ -576,6 +577,7 @@ Presence ("who is online") is state that expires: each client heartbeats, and en
       tests: [
         t('removes stale users', "assert.equal(typeof mod.expirePresence, 'function', 'export expirePresence'); const s = { c: { name: 'C', lastSeen: 0 }, a: { name: 'A', lastSeen: 50 }, b: { name: 'B', lastSeen: 100 } }; const r = mod.expirePresence(s, 130, 30); assert.deepStrictEqual(r.expired, ['a', 'c']); assert.deepStrictEqual(r.state, { b: { name: 'B', lastSeen: 100 } }); assert.equal(Object.keys(s).length, 3);"),
         t('boundary is inclusive and nothing expired keeps reference', "const s = { a: { name: 'A', lastSeen: 100 } }; const r = mod.expirePresence(s, 130, 30); assert.equal(r.state, s); assert.deepStrictEqual(r.expired, []);"),
+        t("several expire, sorted, and the input is untouched", "const state = { zed: { lastSeen: 0 }, amy: { lastSeen: 10 }, bo: { lastSeen: 100 } }; const before = JSON.stringify(state); const r = mod.expirePresence(state, 200, 150); assert.deepStrictEqual(r.expired, ['amy', 'zed']); assert.deepStrictEqual(r.state, { bo: { lastSeen: 100 } }); assert.equal(JSON.stringify(state), before);"),
       ],
       hints: ['Find expired ids first. If none, return the input state.', 'Object.fromEntries with a filtered Object.entries builds the survivor object.'],
       skills: ['immutability', 'data-transformation'],
@@ -669,8 +671,9 @@ Presence ("who is online") is state that expires: each client heartbeats, and en
       tests: [
         t('three outcomes', "assert.equal(typeof mod.classify, 'function', 'export classify'); assert.equal(mod.classify(4, 5), 'apply'); assert.equal(mod.classify(4, 4), 'duplicate'); assert.equal(mod.classify(4, 1), 'duplicate'); assert.equal(mod.classify(4, 7), 'gap'); assert.equal(mod.classify(0, 1), 'apply');"),
         t('invalid', "assert.equal(mod.classify(1, 2.5), 'invalid'); assert.equal(mod.classify(1, '2'), 'invalid'); assert.equal(mod.classify(1, undefined), 'invalid');"),
+        t("from zero, far gaps, and non-numbers", "assert.equal(mod.classify(0, 1), 'apply'); assert.equal(mod.classify(0, 0), 'duplicate'); assert.equal(mod.classify(0, 100), 'gap'); assert.equal(mod.classify(5, -1), 'duplicate'); assert.equal(mod.classify(5, NaN), 'invalid'); assert.equal(mod.classify(5, '6'), 'invalid');"),
       ],
-      hints: ['Check validity first, then duplicate, then next, otherwise gap.'],
+      hints: ['Check validity first, then duplicate, then next, otherwise gap.', "`if (!Number.isInteger(seq)) return 'invalid'; if (seq <= lastSeq) return 'duplicate'; if (seq === lastSeq + 1) return 'apply'; return 'gap';`"],
       explanation:
         'This tiny function is the decision at the heart of ordered delivery. Rejecting non-integers matters because "2" (a string from a sloppy serializer) compared with numbers would silently coerce and could be applied twice.',
     }),

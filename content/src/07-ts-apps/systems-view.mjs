@@ -627,7 +627,7 @@ The broker, queues, and services in this lesson are simulated with arrays and pl
           return best;
         }
       `,
-      hints: ['Put one list in a Set, then scan the other for the largest shared value.'],
+      hints: ["Find the versions both sides support and pick the highest one.", 'Put one list in a Set, then scan the other for the largest shared value.'],
       explanation:
         'Version negotiation lets old and new code coexist: each side lists what it can speak, and they choose the newest common version. Returning `number | null` instead of a default forces the caller to handle "no common version", usually by refusing to connect with a clear error rather than sending messages the other side cannot read.',
     }),

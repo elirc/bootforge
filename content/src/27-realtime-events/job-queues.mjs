@@ -55,7 +55,7 @@ Line by line: the attempt that just failed is counted first. A permanent error, 
       prompt: 'A worker finishes charging a card, then crashes **before** acknowledging the job. The queue redelivers it. What delivery guarantee is this queue giving?',
       options: [
         'At-least-once: jobs are never lost but may run more than once',
-        'Exactly-once: the queue guarantees a single execution',
+        'Exactly-once: the queue guarantees a single execution of every job',
         'At-most-once: jobs may be lost but never repeated',
         'No guarantee at all',
       ],
@@ -447,6 +447,7 @@ Line by line: the attempt that just failed is counted first. A permanent error, 
       tests: [
         t('retries flaky sends inline', "assert.equal(typeof mod.sendOutbox, 'function', 'export sendOutbox'); const tries = {}; const send = async (e) => { tries[e.id] = (tries[e.id] ?? 0) + 1; if (e.id === 1 && tries[1] < 3) throw new Error('421 try later'); }; const r = await mod.sendOutbox([{ id: 1, to: 'a@x' }, { id: 2, to: 'b@x' }], send, { maxAttempts: 3 }); assert.deepStrictEqual(r, { sent: [{ id: 1, attempts: 3 }, { id: 2, attempts: 1 }], failed: [] });"),
         t('gives up after max and on permanent errors', "const send = async (e) => { if (e.to === 'bad') { const err = new Error('550 no such user'); err.permanent = true; throw err; } throw new Error('timeout'); }; const r = await mod.sendOutbox([{ id: 'p', to: 'bad' }, { id: 't', to: 'slow' }], send, { maxAttempts: 2 }); assert.deepStrictEqual(r, { sent: [], failed: [{ id: 'p', attempts: 1, reason: '550 no such user', permanent: true }, { id: 't', attempts: 2, reason: 'timeout', permanent: false }] });"),
+        t("one failing email does not stop the rest; a thrown string is recorded", "const tries = {}; const send = async (e) => { tries[e.id] = (tries[e.id] ?? 0) + 1; if (e.id === 'b') throw 'smtp down'; }; const r = await mod.sendOutbox([{ id: 'a' }, { id: 'b' }, { id: 'c' }], send, { maxAttempts: 2 }); assert.deepStrictEqual(r, { sent: [{ id: 'a', attempts: 1 }, { id: 'c', attempts: 1 }], failed: [{ id: 'b', attempts: 2, reason: 'smtp down', permanent: false }] }); assert.deepStrictEqual(tries, { a: 1, b: 2, c: 1 });"),
       ],
       hints: ['An inner loop per email counts attempts and breaks on success or final failure.', 'Check err.permanent before deciding to loop again.'],
       skills: ['backoff-retry', 'error-handling'],
@@ -503,7 +504,7 @@ Line by line: the **message id** (or an idempotency key supplied by the producer
       prompt: 'A payment worker stores processed message ids. When should it record the id?',
       options: [
         'After the charge succeeds, ideally in the same transaction as the charge record',
-        'As soon as the message is received, before charging',
+        'As soon as the message is received, before charging, so a crash cannot repeat it',
         'Only when the message is a duplicate',
         'Never: the queue guarantees exactly-once delivery',
       ],
@@ -608,7 +609,7 @@ Line by line: the **message id** (or an idempotency key supplied by the producer
         t('duplicate returns same object', "const l = { balance: 10, applied: ['a'] }; assert.equal(mod.applyPayment(l, { id: 'a', amount: 10 }), l);"),
         t('invalid amounts', "const l = { balance: 0, applied: [] }; assert.throws(() => mod.applyPayment(l, { id: 'x', amount: -5 }), RangeError); assert.throws(() => mod.applyPayment(l, { id: 'x', amount: 2.5 }), { message: 'invalid amount' });"),
       ],
-      hints: ['Check for a duplicate first, then validate, then build the new ledger.'],
+      hints: ['Check for a duplicate first, then validate, then build the new ledger.', "`if (ledger.applied.includes(msg.id)) return ledger;` then reject amounts that fail `Number.isInteger(amount) && amount > 0`, and return `{ balance: ledger.balance + msg.amount, applied: [...ledger.applied, msg.id] }`."],
       skills: ['idempotency', 'immutability'],
       explanation:
         'Storing the applied ids next to the balance makes the deduplication atomic with the effect. In SQL this would be a unique constraint on the message id inside the same transaction as the balance update. Reducing over a stream with redeliveries gives the correct balance however many duplicates arrive.',
@@ -760,6 +761,7 @@ Line by line: the **message id** (or an idempotency key supplied by the producer
       tests: [
         t('receive hides, ack deletes', "assert.equal(typeof mod.createVisibilityQueue, 'function', 'export createVisibilityQueue'); let clock = 0; const q = mod.createVisibilityQueue({ timeoutMs: 30, now: () => clock }); q.send('m1', 'a'); q.send('m2', 'b'); assert.deepStrictEqual(q.receive(), { id: 'm1', body: 'a', receiveCount: 1 }); assert.deepStrictEqual(q.receive(), { id: 'm2', body: 'b', receiveCount: 1 }); assert.equal(q.receive(), null); assert.equal(q.ack('m1'), true); assert.equal(q.ack('m1'), false);"),
         t('unacked messages reappear', "let clock = 0; const q = mod.createVisibilityQueue({ timeoutMs: 30, now: () => clock }); q.send('m1', 'a'); q.receive(); clock = 29; assert.equal(q.receive(), null); clock = 30; assert.deepStrictEqual(q.receive(), { id: 'm1', body: 'a', receiveCount: 2 }); q.ack('m1'); clock = 100; assert.equal(q.receive(), null);"),
+        t("empty queue, unknown ack, send order, and the exact timeout", "let t = 0; const q = mod.createVisibilityQueue({ timeoutMs: 10, now: () => t }); assert.equal(q.receive(), null); assert.equal(q.ack('nope'), false); q.send('a', 1); q.send('b', 2); assert.deepStrictEqual(q.receive(), { id: 'a', body: 1, receiveCount: 1 }); assert.deepStrictEqual(q.receive(), { id: 'b', body: 2, receiveCount: 1 }); assert.equal(q.receive(), null); assert.equal(q.ack('a'), true); t = 10; assert.deepStrictEqual(q.receive(), { id: 'b', body: 2, receiveCount: 2 });"),
       ],
       hints: ['Store hiddenUntil per message, starting at -Infinity.', 'receive finds the first message with now() >= hiddenUntil.'],
       skills: ['job-queues', 'idempotency'],

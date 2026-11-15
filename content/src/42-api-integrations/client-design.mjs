@@ -79,7 +79,7 @@ Line by line: the client builds a plain request object, **awaits** the transport
       'Tests can pass a fake that records requests and returns scripted responses, with no network',
       'fetch is not available in Node',
       'A transport function is faster than fetch',
-      'Providers require a custom transport in their terms of service',
+      'Providers require a custom transport layer in their terms of service before they issue production API keys',
     ],
     answer: 0,
     hints: ['Think about what a unit test needs to control.'],
@@ -99,9 +99,9 @@ Line by line: the client builds a plain request object, **awaits** the transport
       { text: 'The fake transport is `async (req) => { calls.push(req); return { status: 200, headers: {}, body: \'{"id":7,"name":"Ana"}\' }; }`. The client is created with `baseUrl: "https://api.test"`.',
         question: 'What URL does the fake record?', options: ['`https://api.test/users/7`', '`/users/7`', '`https://api.test//users/7`'], answer: 0 },
       { text: 'The client concatenates the base URL and the path, so `calls[0].url` is `https://api.test/users/7`. The fake resolves with status 200.',
-        question: 'What does `client.get` return?', options: ['The object `{ id: 7, name: "Ana" }`', 'The string body', 'The whole response object'], answer: 0 },
+        question: 'What does `client.get` return?', options: ['The object `{ id: 7, name: "Ana" }`', 'The string body', 'The whole response object, headers included'], answer: 0 },
       { text: 'The client parses the JSON body and returns the object. Callers never see the status or headers. Now change the fake to return `{ status: 404, headers: {}, body: \'{"error":"not found"}\' }`.',
-        question: 'What happens now?', options: ['`client.get` rejects with an error that mentions 404', 'It returns `{ error: "not found" }`', 'It returns `null`'], answer: 0 },
+        question: 'What happens now?', options: ['`client.get` rejects with an error that mentions 404', 'It returns `{ error: "not found" }` as an ordinary value', 'It returns `null`'], answer: 0 },
       { text: 'A non-2xx status makes the client throw, so the caller gets a rejected Promise instead of a confusing error object posing as data. One fake, three assertions: the request shape, the happy path, and the failure path.' },
     ],
     hints: ['The client is a thin translator between your app and HTTP.'],
@@ -187,7 +187,7 @@ Line by line: the client builds a plain request object, **awaits** the transport
         return out;
       }
     `,
-    hints: ['Normalize the name before you look it up or delete it.'],
+    hints: ['Normalize the name before you look it up or delete it.', "Loop over each source's entries with `const key = name.toLowerCase()`: if the value is `null`, `delete out[key]`; otherwise `out[key] = value`."],
     explanation: 'Layered headers are how real clients stay configurable: defaults, then call options, then auth. A `null` removal lets a single call opt out of a default, such as dropping auth for a public endpoint.',
     skills: ['data-transformation'],
   }),
@@ -352,6 +352,7 @@ Line by line: the client builds a plain request object, **awaits** the transport
         assert.equal(r.status, 404);
         assert.deepStrictEqual(JSON.parse(r.body), { error: 'no route for POST /users/1' });
         assert.deepStrictEqual(tr.calls, ['POST /users/1']);`),
+      { name: "misses are recorded and named by method and pathname", code: "assert.equal(typeof mod.createRouteTransport, 'function', 'export a function named createRouteTransport');\nconst tr = mod.createRouteTransport({ 'POST /items': { status: 201, body: { ok: true } } });\nconst miss = await tr({ method: 'GET', url: 'https://x.test/items?page=2', headers: {} });\nassert.equal(miss.status, 404);\nassert.deepStrictEqual(JSON.parse(miss.body), { error: 'no route for GET /items' });\nconst hit = await tr({ method: 'POST', url: 'http://other.host/items', headers: {} });\nassert.equal(hit.status, 201);\nassert.deepStrictEqual(JSON.parse(hit.body), { ok: true });\nassert.deepStrictEqual(tr.calls, ['GET /items', 'POST /items']);" },
     ],
     hints: ['`new URL(req.url).pathname` drops the host and query string.', 'Functions are objects, so you can attach `calls` to the transport itself.'],
     explanation: 'A fake that explains *why* it did not match (`no route for POST /users/1`) saves debugging time when a test fails. Recording calls lets a test assert that a cached client did **not** make a second request.',
@@ -532,7 +533,7 @@ The clock is injected (a fake in tests), \`expiresIn\` is converted from **secon
     prompt: 'A provider accepts the API key either as `?api_key=...` or as an `x-api-key` header. Why prefer the header?',
     options: [
       'URLs are written to access logs, proxies, and error trackers, so a key in the query leaks easily',
-      'Headers are encrypted by HTTPS but query strings are not',
+      'Headers are encrypted by HTTPS but query strings are sent in plain text, so anyone on the network can read the key',
       'Query strings cannot contain more than 32 characters',
       'Providers rate-limit query-string keys more aggressively',
     ],
@@ -612,7 +613,7 @@ The clock is injected (a fake in tests), \`expiresIn\` is converted from **secon
         return u.href;
       }
     `,
-    hints: ['Only set a parameter that already exists, or you will add new ones.'],
+    hints: ['Only set a parameter that already exists, or you will add new ones.', "`const u = new URL(url)`; for each name, `if (u.searchParams.has(name)) u.searchParams.set(name, 'REDACTED')`; then return `u.href`."],
     explanation: 'Redaction belongs in the one place that logs requests, so no caller can forget it. Checking `has` first keeps the URL unchanged when there is nothing to hide.',
     skills: ['tokens'],
   }),
@@ -695,8 +696,9 @@ The clock is injected (a fake in tests), \`expiresIn\` is converted from **secon
         assert.equal(r.status, 201);
         assert.deepStrictEqual(req.headers, { accept: 'application/json' });
         assert.equal(inner.calls[0].body, '{}');`),
+      { name: "a fresh token per call; frozen requests keep their other headers", code: "assert.equal(typeof mod.withAuth, 'function', 'export a function named withAuth');\nconst seen = [];\nconst inner = async (req) => { seen.push(req); return { status: 200, headers: {}, body: '' }; };\nlet n = 0;\nconst t = mod.withAuth(inner, async () => 'tok' + (++n));\nconst req = Object.freeze({ method: 'GET', url: 'https://api.test/a', headers: Object.freeze({ accept: 'application/json' }) });\nawait t(req);\nawait t(req);\nassert.deepStrictEqual(seen.map((r) => r.headers), [{ accept: 'application/json', authorization: 'Bearer tok1' }, { accept: 'application/json', authorization: 'Bearer tok2' }]);\nassert.equal(seen[0].url, 'https://api.test/a');\nassert.equal(seen[0].method, 'GET');" },
     ],
-    hints: ['Spread the request, then spread its headers into a new headers object.'],
+    hints: ['Spread the request, then spread its headers into a new headers object.', "In the returned async function, `const token = await getToken()`, then return `transport({ ...req, headers: { ...req.headers, authorization: 'Bearer ' + token } })`."],
     explanation: 'A transport wrapper is middleware for outgoing calls: auth, logging, and retries can each be one layer. Copying instead of mutating matters because callers often reuse a request object when retrying.',
     skills: ['higher-order-functions', 'tokens'],
   }),
@@ -776,6 +778,7 @@ The clock is injected (a fake in tests), \`expiresIn\` is converted from **secon
         assert.equal(await p.getToken(), 'x2');
         clock.advance(8000);
         assert.equal(await p.getToken(), 'x3');`),
+      { name: "refreshes exactly at expiresAt - skewMs", code: "assert.equal(typeof mod.createTokenProvider, 'function', 'export a function named createTokenProvider');\nlet now = 0;\nlet calls = 0;\nconst p = mod.createTokenProvider({ fetchToken: async () => ({ accessToken: 't' + (++calls), expiresIn: 120 }), clock: { now: () => now } });\nassert.equal(await p.getToken(), 't1');\nnow = 59999;\nassert.equal(await p.getToken(), 't1');\nnow = 60000;\nassert.equal(await p.getToken(), 't2', 'refresh once now reaches expiresAt - skewMs');\nnow = 100000;\nassert.equal(await p.getToken(), 't2', 'the new expiry counts from the refresh time');\nassert.equal(calls, 2);" },
     ],
     hints: ['Store the absolute expiry time, not the remaining lifetime.', '`invalidate` is for when the provider rejects a token early, for example after a key rotation.'],
     explanation: 'Converting `expiresIn` into an absolute `expiresAt` once makes the freshness check a single comparison against the injected clock. `invalidate` exists because tokens can be revoked before they expire, and the only signal you get is a 401.',
@@ -898,8 +901,9 @@ The clock is injected (a fake in tests), \`expiresIn\` is converted from **secon
         assert.deepStrictEqual(results.map((r) => r.status), ['rejected', 'rejected']);
         assert.equal(calls, 1);
         assert.equal(await load(), 'ok');`),
+      { name: "settled calls are not reused; wrappers are independent", code: "assert.equal(typeof mod.singleFlight, 'function', 'export a function named singleFlight');\nlet calls = 0;\nconst releases = [];\nconst fn = () => { calls++; return new Promise((r) => releases.push(r)); };\nconst tick = () => new Promise((r) => setImmediate(r));\nconst once = mod.singleFlight(fn);\nconst a = once();\nconst b = once();\nassert.equal(a, b, 'the same Promise while pending');\nawait tick();\nassert.equal(calls, 1);\nreleases[0]('x');\nassert.equal(await a, 'x');\nawait tick();\nconst c = once();\nawait tick();\nassert.equal(calls, 2, 'a settled call is not reused');\nreleases[1]('y');\nassert.equal(await c, 'y');\nconst other = mod.singleFlight(fn);\nconst d = other();\nawait tick();\nassert.equal(calls, 3, 'each wrapper has its own pending call');\nreleases[2]('z');\nassert.equal(await d, 'z');" },
     ],
-    hints: ['`finally` runs after both resolve and reject.'],
+    hints: ['`finally` runs after both resolve and reject.', "Keep `let pending = null`. If it is set, return it; otherwise set `pending = fn().finally(() => { pending = null; })` and return `pending`."],
     explanation: 'Single-flight is the general form of the token-refresh trick. It also protects slow config loads and cache fills. Clearing the shared Promise on rejection is what lets the system recover instead of caching a failure forever.',
     skills: ['async-control-flow'],
   }),

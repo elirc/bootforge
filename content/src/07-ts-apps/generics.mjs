@@ -45,7 +45,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
       options: [
         'A runtime variable holding the value',
         'A type placeholder filled in (usually by inference) at each call site',
-        'A special TypeScript class that wraps any value',
+        'A special TypeScript class that wraps whatever value is passed in to it',
         'An alias for `any`',
       ],
       answer: 1,
@@ -65,8 +65,8 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
       prompt: 'What does `function first(arr: any[]): any` lose compared to `function first<T>(arr: T[]): T | null`?',
       options: [
         'It runs slower at runtime',
-        'The link between input element type and return type — callers get back an unchecked `any`',
-        'It cannot accept arrays of objects',
+        'The link between input element type and return type; callers get back an unchecked `any`',
+        'It cannot accept arrays of objects, only arrays of primitives such as numbers or strings',
         'Nothing; they are equivalent',
       ],
       answer: 1,
@@ -169,7 +169,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -182,6 +182,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           cases: [{ args: [[1, 2, 3, 4], 2], expect: [1, 2] }, { args: [['a'], 5], expect: ['a'] }, { args: [[1, 2], 0], expect: [] }],
           starter: 'export function firstN<T>(arr: T[], n: number): T[] {\n  // your code here\n}\n',
           sol: 'export function firstN<T>(arr: T[], n: number): T[] {\n  return arr.slice(0, n);\n}',
+          nudge: "The generic T only says the output holds the same kind of element as the input.",
           hint: 'slice already clamps out-of-range indexes for you.',
           why: '`slice(0, n)` returns a new array and clamps `n` to the length, so the overflow case needs no special code. The element type flows through: `T[]` in, `T[]` out.',
         },
@@ -192,6 +193,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           cases: [{ args: ['x', 3], expect: ['x', 'x', 'x'] }, { args: [7, 1], expect: [7] }, { args: [true, 0], expect: [] }],
           starter: 'export function repeatValue<T>(value: T, n: number): T[] {\n  // your code here\n}\n',
           sol: 'export function repeatValue<T>(value: T, n: number): T[] {\n  return new Array(n).fill(value);\n}',
+          nudge: "The result is an array of length n where every slot holds value.",
           hint: 'new Array(n).fill(value), or a loop that pushes n times.',
           why: '`new Array(n)` makes n empty slots and `fill` writes the value into each. Note this is the *same reference* n times — fine for primitives; for objects you would use `Array.from({ length: n }, () => ({ ...value }))` to clone.',
         },
@@ -225,6 +227,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
               return out;
             }
           `,
+          nudge: "Pair element i of a with element i of b, and stop when either array runs out.",
           hint: 'Loop up to Math.min of the two lengths, pushing [a[i], b[i]].',
           why: 'Computing the stop index with `Math.min` once, up front, is cleaner than checking bounds inside the loop. Two type parameters keep each tuple slot typed: slot 0 is always an A, slot 1 always a B.',
         },
@@ -249,6 +252,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
               return out;
             }
           `,
+          nudge: "Take one from a, then one from b, and keep going until both are used up.",
           hint: 'Loop to the LONGER length and guard each push with a bounds check.',
           why: 'Looping to `Math.max` with per-array bounds checks handles unequal lengths in one pass — once one array runs dry its `if` simply stops firing and the other keeps appending. One type parameter suffices because both arrays share an element type.',
         },
@@ -259,6 +263,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           cases: [{ args: [[1, null, 2, null]], expect: [1, 2] }, { args: [[null, null]], expect: [] }, { args: [[0, null, '']], expect: [0, ''] }],
           starter: 'export function compact<T>(arr: (T | null)[]): T[] {\n  // your code here\n}\n',
           sol: 'export function compact<T>(arr: (T | null)[]): T[] {\n  return arr.filter((v): v is T => v !== null);\n}',
+          nudge: "Only null is removed; every other value, including 0 and empty strings, stays.",
           hint: 'filter with v !== null — NOT truthiness, which would also drop 0 and "".',
           why: 'The strict `!== null` check keeps falsy-but-real values like `0` and `""` — a truthiness filter would silently eat them. The `v is T` type-guard annotation tells the compiler the output array no longer contains null.',
         },
@@ -273,6 +278,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           ],
           starter: 'export function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {\n  // your code here\n}\n',
           sol: 'export function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {\n  return items.map((item) => item[key]);\n}',
+          nudge: "The key parameter is typed as keyof T, so item[key] is always allowed.",
           hint: 'map each item to item[key].',
           why: 'This is the destination of the lesson arc: `K extends keyof T` restricts the key to real properties of the item type, and the indexed-access type `T[K]` makes the return element type *the type of that property* — pluck by "id" returns numbers, by "name" returns strings, checked at compile time.',
         },
@@ -283,6 +289,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           cases: [{ args: [[1, 2, 3]], expect: [2, 3] }, { args: [[]], expect: [] }, { args: [['only']], expect: [] }],
           starter: 'export function tail<T>(arr: T[]): T[] {\n  // your code here\n}\n',
           sol: 'export function tail<T>(arr: T[]): T[] {\n  return arr.slice(1);\n}',
+          nudge: "Everything except the first element, as a new array.",
           hint: 'slice(1) copies from index 1 to the end.',
           why: '`slice(1)` on an empty array just returns another empty array — no guard needed, because slice clamps. head/tail decomposition (firstOrNull + tail) is the functional way to peel a list apart without mutation.',
         },
@@ -306,6 +313,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
               return out;
             }
           `,
+          nudge: "Walk the array in steps of size, taking one slice per step.",
           hint: 'Step the loop index by size, slicing [i, i + size) each time.',
           why: 'Stepping the index by `size` makes each iteration produce exactly one chunk, and slice’s end-clamping handles the short final chunk for free. The nested array type `T[][]` falls straight out of pushing `T[]` slices. You will use chunk for pagination, batch API calls, and grid layouts.',
         },
@@ -328,6 +336,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
               return count;
             }
           `,
+          nudge: "Count the elements that are strictly equal to target.",
           hint: 'A counter, a loop, a strict comparison.',
           why: 'Sharing `T` between the array and the target means you cannot count numbers in a string array — the typo is caught before it runs. `arr.filter(x => x === target).length` is the one-liner version at the cost of building a throwaway array.',
         },
@@ -352,6 +361,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
               return out;
             }
           `,
+          nudge: "Each element is an array; put all of their elements into one result, one level deep.",
           hint: 'Two nested loops — or arr.flat() if you know it.',
           why: 'The signature tells the story: `T[][]` in, `T[]` out — exactly one level removed, which is why the parameter type is nested arrays rather than a vague any[]. The built-in `arr.flat()` does the same; writing it once by hand makes the depth parameter of flat make sense.',
         },
@@ -367,7 +377,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -423,7 +433,7 @@ function pluck<T, K extends keyof T>(items: T[], key: K): T[K][] {
         { name: 'keeps long strings', code: "assert.deepStrictEqual(mod.filterArray(['a', 'abc', 'ab'], (s) => s.length > 1), ['abc', 'ab']);" },
         { name: 'none match', code: 'assert.deepStrictEqual(mod.filterArray([1, 2], () => false), []);' },
       ],
-      hints: ['Loop, test, push only when the predicate says true.'],
+      hints: ["Build a new array and add the items for which pred returns true.", 'Loop, test, push only when the predicate says true.'],
       explanation:
         'Unlike map, filter never changes the element type — one `T` covers input and output. The predicate type `(item: T) => boolean` is a first-class description of "a yes/no question about a T", which is why the compiler can check the callback you pass against the array you pass.',
     }),
@@ -509,7 +519,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
       options: [
         'Change `T` to `any`',
         'Constrain it: `function len<T extends { length: number }>(x: T): number`',
-        'Cast: `return (x as string).length`',
+        'Cast instead: `return (x as string).length` works for every argument type',
         'Add a runtime `if` check',
       ],
       answer: 1,
@@ -534,9 +544,9 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
       prompt: 'In `getProp<T, K extends keyof T>(obj: T, key: K): T[K]`, what does the constraint buy you over `key: string`?',
       options: [
         'The function runs faster',
-        'Misspelled keys become compile-time errors, and the return type is the actual type of that property',
+        'Misspelled keys become compile errors, and the return type is the type of that property',
         'It allows symbol keys',
-        'Nothing — they behave identically',
+        'Nothing — with `key: string` the compiler already checks the key and the return type the same way',
       ],
       answer: 1,
       explanation:
@@ -570,6 +580,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           ],
           starter: 'export function getProp<T, K extends keyof T>(obj: T, key: K): T[K] {\n  // your code here\n}\n',
           sol: 'export function getProp<T, K extends keyof T>(obj: T, key: K): T[K] {\n  return obj[key];\n}',
+          nudge: "K extends keyof T means key is one of the keys of obj, so T[K] is its type.",
           hint: 'The body is one bracket access — the signature is the exercise.',
           why: 'The constraint `K extends keyof T` makes `obj[key]` type-safe: the compiler knows the key exists, and `T[K]` gives back the exact property type instead of a lossy union or `any`.',
         },
@@ -580,9 +591,11 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [{ id: 1, name: 'Ada' }, 'name', 'Grace'], expect: { id: 1, name: 'Grace' } },
             { args: [{ count: 0 }, 'count', 5], expect: { count: 5 } },
+            { args: [{ a: 1, b: 2 }, 'a', 0], expect: { a: 0, b: 2 }, label: 'a falsy new value' },
           ],
           starter: 'export function setProp<T, K extends keyof T>(obj: T, key: K, value: T[K]): T {\n  // your code here\n}\n',
           sol: 'export function setProp<T, K extends keyof T>(obj: T, key: K, value: T[K]): T {\n  return { ...obj, [key]: value };\n}',
+          nudge: "Build a new object that matches obj except at key.",
           hint: 'Spread the original, then override with a computed property: { ...obj, [key]: value }.',
           why: 'Typing `value: T[K]` closes the loop: you cannot set `name` to a number. The spread-then-override literal is the immutable-update idiom — the original object is never mutated, which every reducer and React state update relies on.',
         },
@@ -597,6 +610,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           ],
           starter: 'export function longer<T extends { length: number }>(a: T, b: T): T {\n  // your code here\n}\n',
           sol: 'export function longer<T extends { length: number }>(a: T, b: T): T {\n  return a.length >= b.length ? a : b;\n}',
+          nudge: "Compare the two length values; on a tie the first argument wins.",
           hint: 'Compare the two lengths; >= makes ties return the first.',
           why: 'The constraint is *structural*: anything with a numeric length qualifies — strings, arrays, typed arrays, even `{ length: 5 }`. That is TypeScript duck typing made explicit, and it is why one function serves both test cases.',
         },
@@ -607,9 +621,11 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [{ status: 'open', id: 3 }, 'status', 'open'], expect: true },
             { args: [{ status: 'open', id: 3 }, 'id', 4], expect: false },
+            { args: [{ n: 0 }, 'n', false], expect: false, label: 'strict, not loose, equality' },
           ],
           starter: 'export function propEquals<T, K extends keyof T>(obj: T, key: K, value: T[K]): boolean {\n  // your code here\n}\n',
           sol: 'export function propEquals<T, K extends keyof T>(obj: T, key: K, value: T[K]): boolean {\n  return obj[key] === value;\n}',
+          nudge: "Compare obj[key] with value using strict equality.",
           hint: 'Strict-compare the property to the value and return the result directly.',
           why: 'Because `value` is typed `T[K]`, comparing `status` against a number is a compile error rather than an always-false check — the classic `if (user.id === "3")` bug class disappears.',
         },
@@ -633,6 +649,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return best;
             }
           `,
+          nudge: "An empty array gives null; otherwise keep the item with the smallest key value seen so far.",
           hint: 'Guard the empty case, seed with the first item, then scan.',
           why: 'Seeding `best` with the first element (after the empty guard) avoids sentinel values like Infinity that only work for numbers. The scan keeps the *whole item*, not just the key — callers usually want the record, not the minimum value.',
         },
@@ -678,6 +695,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return total;
             }
           `,
+          nudge: "Add up item[key] for every item, starting from 0.",
           hint: 'Accumulate item[key] into a running total starting at 0.',
           why: 'Starting the accumulator at 0 makes the empty-array answer fall out for free. The `as number` cast is an honest limitation: `T[K]` is not provably a number without fancier constraints — a spot where pragmatic TypeScript accepts one local cast to keep the call sites clean.',
         },
@@ -704,6 +722,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return out;
             }
           `,
+          nudge: "Remember which key values you have seen; keep an item only the first time its value appears.",
           hint: 'Track seen key values in a Set; push only on first sight.',
           why: 'A `Set` gives O(1) membership checks, so deduping stays O(n). Iterating in order and skipping already-seen keys implements first-wins naturally — the common dedupe rule for API results where the first row is the freshest.',
         },
@@ -719,7 +738,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -729,9 +748,10 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           slug: 'keys-of',
           fn: 'keysOf',
           desc: 'returns the object’s own keys as an array (use `Object.keys`). Signature: `keysOf<T extends object>(obj: T): string[]`',
-          cases: [{ args: [{ a: 1, b: 2 }], expect: ['a', 'b'] }, { args: [{}], expect: [] }],
+          cases: [{ args: [{ a: 1, b: 2 }], expect: ['a', 'b'] }, { args: [{}], expect: [] }, { args: [{}], expect: [], label: 'edge: empty object' }],
           starter: 'export function keysOf<T extends object>(obj: T): string[] {\n  // your code here\n}\n',
           sol: 'export function keysOf<T extends object>(obj: T): string[] {\n  return Object.keys(obj);\n}',
+          nudge: "The constraint T extends object rules out primitives; the body is a single call.",
           hint: 'Object.keys does the work; the constraint rules out primitives.',
           why: '`T extends object` rejects calls like `keysOf(5)` at compile time. Note `Object.keys` is deliberately typed `string[]` (not `(keyof T)[]`) by the standard library, because objects can carry extra keys at runtime — a famous soundness compromise worth knowing.',
         },
@@ -746,6 +766,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           ],
           starter: 'export function hasKey(obj: object, key: string): boolean {\n  // your code here\n}\n',
           sol: 'export function hasKey(obj: object, key: string): boolean {\n  return Object.hasOwn(obj, key);\n}',
+          nudge: "Only the object own properties count, not inherited ones.",
           hint: 'Object.hasOwn(obj, key) — not the `in` operator. What does `in` do differently?',
           why: "`'toString' in {}` is true because `in` walks the prototype chain; `Object.hasOwn` checks only the object's own properties, which is what config and JSON validation want. In type-guard code, `in` has narrowing powers, but for data checks hasOwn is the safe default.",
         },
@@ -756,9 +777,11 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [[{ age: 30 }, { age: 10 }, { age: 20 }], 'age'], expect: [{ age: 10 }, { age: 20 }, { age: 30 }] },
             { args: [[], 'age'], expect: [] },
+            { args: [[{ n: 10 }, { n: 9 }, { n: 100 }], 'n'], expect: [{ n: 9 }, { n: 10 }, { n: 100 }], label: 'numeric, not text, order' },
           ],
           starter: 'export function sortBy<T, K extends keyof T>(items: T[], key: K): T[] {\n  // your code here\n}\n',
           sol: 'export function sortBy<T, K extends keyof T>(items: T[], key: K): T[] {\n  return [...items].sort((a, b) => (a[key] as number) - (b[key] as number));\n}',
+          nudge: "Sort a copy so the input order is not changed.",
           hint: 'Copy first ([...items]) — sort mutates. Comparator: subtract the two key values.',
           why: '`sort` mutates in place, so the spread-copy protects the caller’s array. The numeric comparator `(a, b) => a[key] - b[key]` returns negative/zero/positive, which is the contract sort expects — the default (string) comparison would order 10 before 2.',
         },
@@ -769,6 +792,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [[{ role: 'admin' }, { role: 'user' }, { role: 'admin' }], 'role'], expect: { admin: 2, user: 1 } },
             { args: [[], 'role'], expect: {} },
+            { args: [[], 'role'], expect: {}, label: 'edge: no items' },
           ],
           starter: 'export function countBy<T, K extends keyof T>(items: T[], key: K): Record<string, number> {\n  // your code here\n}\n',
           sol: code`
@@ -781,6 +805,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return counts;
             }
           `,
+          nudge: "Keep a count per value of item[key] in an object.",
           hint: 'counts[k] = (counts[k] ?? 0) + 1 handles the first occurrence.',
           why: 'The return type `Record<string, number>` says "any string key, every value a number" — the honest type for a tally built at runtime. `?? 0` turns the undefined of a first-seen key into a starting count, the same pattern as typeCensus back in course 1.',
         },
@@ -791,6 +816,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [{ user_name: 'Ada', id: 1 }, 'user_name', 'userName'], expect: { userName: 'Ada', id: 1 } },
             { args: [{ id: 1 }, 'missing', 'x'], expect: { id: 1 } },
+            { args: [{ id: 1 }, 'missing', 'x'], expect: { id: 1 }, label: 'from is absent' },
           ],
           starter: 'export function renameKey(obj: Record<string, unknown>, from: string, to: string): Record<string, unknown> {\n  // your code here\n}\n',
           sol: code`
@@ -804,6 +830,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return copy;
             }
           `,
+          nudge: "Copy every property, using the new name for from; when from is missing, return a plain copy.",
           hint: 'Copy key by key, substituting the name when it matches. Guard the missing-key case first.',
           why: 'Building the copy key-by-key (instead of spread + delete) keeps it a single pass and avoids the `delete` operator, which deoptimizes objects in V8. `Record<string, unknown>` is the right "any object" type here — unlike `any`, every value you pull out must be checked before use.',
         },
@@ -814,9 +841,11 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [{ id: 1, v: 'x' }, { id: 1, v: 'y' }, 'id'], expect: true },
             { args: [{ id: 1, v: 'x' }, { id: 2, v: 'x' }, 'id'], expect: false },
+            { args: [{ v: 0 }, { v: '0' }, 'v'], expect: false, label: 'strict equality' },
           ],
           starter: 'export function valuesEqualAt<T, K extends keyof T>(a: T, b: T, key: K): boolean {\n  // your code here\n}\n',
           sol: 'export function valuesEqualAt<T, K extends keyof T>(a: T, b: T, key: K): boolean {\n  return a[key] === b[key];\n}',
+          nudge: "Compare a[key] with b[key] using strict equality.",
           hint: 'One strict comparison of the two property accesses.',
           why: 'Because both parameters share `T`, the compiler guarantees the comparison is between values of the *same property type* — comparing `a.id` with `b.name` cannot be expressed. Sharing a type parameter across arguments is a lightweight way to encode "these belong together".',
         },
@@ -840,6 +869,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
               return total / items.length;
             }
           `,
+          nudge: "The mean is the sum divided by the count; an empty array is a special case.",
           hint: 'Guard the empty case FIRST (0/0 is NaN), then sum and divide.',
           why: 'avgBy composes sumBy with a division, but the empty-array guard must come first: without it the function returns NaN — a value that silently poisons every later computation instead of failing loudly. Same guard, same reason, as the average function back in course 1.',
         },
@@ -850,9 +880,11 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           cases: [
             { args: [[{ role: 'admin', id: 1 }, { role: 'user', id: 2 }, { role: 'admin', id: 3 }], 'role', 'admin'], expect: [{ role: 'admin', id: 1 }, { role: 'admin', id: 3 }] },
             { args: [[{ n: 1 }], 'n', 9], expect: [] },
+            { args: [[{ n: 0 }, { n: false }, { n: 0 }], 'n', 0], expect: [{ n: 0 }, { n: 0 }], label: 'strict equality' },
           ],
           starter: 'export function whereEquals<T, K extends keyof T>(items: T[], key: K, value: T[K]): T[] {\n  // your code here\n}\n',
           sol: 'export function whereEquals<T, K extends keyof T>(items: T[], key: K, value: T[K]): T[] {\n  return items.filter((item) => item[key] === value);\n}',
+          nudge: "Keep the items whose key value is strictly equal to value.",
           hint: 'filter with a strict comparison of item[key] against value.',
           why: 'findBy returns the first match; whereEquals returns all of them. The `value: T[K]` typing again prevents the cross-type comparison bug — filtering ids against a string literal is rejected at compile time rather than returning a silent empty array.',
         },
@@ -873,6 +905,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
                 .slice(0, n);
             }
           `,
+          nudge: "Sort a copy from largest to smallest by key, then keep the first n.",
           hint: 'Copy, sort DESCENDING (b − a), slice the first n.',
           why: 'Descending order means flipping the comparator to `b - a` — the single character pair that distinguishes leaderboards from losers. Chaining copy → sort → slice keeps it pure; slice clamps n, so asking for more than exists just returns everything. This is the "top 10" query of every dashboard, minus the SQL.',
         },
@@ -888,7 +921,7 @@ getProp({ id: 1, name: 'Ada' }, 'name');   // string
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1007,7 +1040,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
         'TypeScript marks it `private`',
         '`items` is a closure variable — it is only reachable through the returned methods',
         'It is frozen with Object.freeze',
-        'They can: `s.items` works fine',
+        'They can: `s.items` works fine, since closure variables become properties of the object',
       ],
       answer: 1,
       explanation:
@@ -1018,9 +1051,9 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
       prompt: 'Why is the type argument written explicitly in `createStack<number>()` when `identity(42)` needed none?',
       options: [
         'Factories always require explicit type arguments',
-        'There is no value argument to infer `T` from, so you must state it (or the compiler falls back to `unknown`)',
+        'There is no value argument to infer `T` from, so you must state it, or T falls back to `unknown`',
         'Numbers cannot be inferred',
-        'It is only a style preference; `createStack()` is identical',
+        'It is only a style preference; `createStack()` without the type argument is checked the same way',
       ],
       answer: 1,
       explanation:
@@ -1317,7 +1350,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
         { name: 'toggle flips back and forth', code: "const t = mod.createToggle('on', 'off'); assert.equal(t.toggle(), 'off'); assert.equal(t.toggle(), 'on'); assert.equal(t.toggle(), 'off');" },
         { name: 'reset returns to a', code: "const t = mod.createToggle(1, 2); t.toggle(); t.reset(); assert.equal(t.value(), 1);" },
       ],
-      hints: ['One closure variable holding the current value; toggle compares against a to decide.'],
+      hints: ["Keep the current value in the closure; toggle switches it between a and b.", 'One closure variable holding the current value; toggle compares against a to decide.'],
       explanation:
         'A single mutable closure variable plus a ternary is the whole machine. Generic over `T`, the same factory powers theme toggles ("light"/"dark"), feature switches (true/false), or sort orders ("asc"/"desc") — the payoff of writing the structure once, typed, instead of once per use case.',
     }),
@@ -1340,6 +1373,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return out;
             }
           `,
+          nudge: "Push everything onto the stack, then pop until it is empty.",
           hint: 'LIFO is reversal: what goes in last comes out first.',
           why: 'Push-all-then-pop-all makes the LIFO property do the reversing for you — no index arithmetic. This is the classic first proof that a stack is not just storage but an *ordering machine*.',
         },
@@ -1370,6 +1404,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return expected.length === 0;
             }
           `,
+          nudge: "Every closing bracket must match the most recent unmatched opening bracket.",
           hint: 'On an opener, push the MATCHING closer. On a closer, pop and compare — any mismatch (or empty stack) fails. At the end the stack must be empty.',
           why: 'Pushing the *expected closer* (rather than the opener) makes the check on close a single equality. The three failure modes map to three spots: wrong-order fails the pop-compare, a stray closer pops from an empty stack (`undefined !== ch`), and unclosed openers leave the stack non-empty at the end.',
         },
@@ -1401,6 +1436,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return stack.pop() as number;
             }
           `,
+          nudge: "Numbers go on a stack; an operator takes the top two values and pushes the result.",
           hint: 'The FIRST pop is the right operand, the SECOND is the left — order matters for subtraction.',
           why: 'RPN needs no parentheses because the stack encodes precedence: operands wait on the stack until an operator consumes the top two. The subtle point the test pins down: pops come off in reverse, so for "5 2 -" you pop 2 (right) then 5 (left) and compute 5 − 2.',
         },
@@ -1426,6 +1462,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return queue;
             }
           `,
+          nudge: "Rotating by the array length brings it back to where it started.",
           hint: 'Each step: shift the front off and push it onto the back. Reduce n with % arr.length first.',
           why: 'Treating the copy as a queue makes rotation mechanical: front-to-back, n times. The modulo guard does double duty — it avoids useless full cycles AND prevents the empty-array division-by-zero style bug (guarded separately since `n % 0` is NaN).',
         },
@@ -1450,6 +1487,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return out;
             }
           `,
+          nudge: "Turn i goes to the player at position i modulo the number of players.",
           hint: 'Index with i % names.length — or literally rotate a queue each turn.',
           why: 'Round-robin is "dequeue, use, enqueue again" — and `i % length` is that queue compressed into arithmetic. Both implementations pass; the modulo version is O(1) per turn and shows how a data-structure idea can collapse into an index formula once you see the cycle.',
         },
@@ -1477,6 +1515,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return results;
             }
           `,
+          nudge: "Replay the operations in order; each pop records the value it removed, or null.",
           hint: "startsWith('push:') + slice(5) + Number parses the pushes; pop records the value OR null.",
           why: 'Replaying an operation log against a structure and recording the observable outputs is exactly how property-based and model-based tests exercise real data structures. Parsing `push:5` with slice is deliberately simple — the structure, not the parsing, is the point.',
         },
@@ -1503,6 +1542,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return out;
             }
           `,
+          nudge: "Skip a value when it has already been kept once.",
           hint: 'A Set remembers what you have pushed; only unseen items pass through.',
           why: 'The Set is the third core structure of this lesson (after stack and queue): constant-time membership. `[...new Set(arr)]` is the famous one-liner and also keeps first occurrences — but the explicit loop version is the one you can extend (e.g. into uniqueBy from the previous lesson).',
         },
@@ -1524,6 +1564,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return items[(i + 1) % items.length];
             }
           `,
+          nudge: "Find where current is, then step one forward, wrapping at the end.",
           hint: '(index + 1) % length wraps the last index to 0. Handle indexOf returning -1 first.',
           why: 'This generalizes the traffic-light machine you will meet in the next lesson: any array becomes a cyclic state machine via `(i + 1) % length`. The −1 guard matters because indexOf’s "not found" is an integer, not an error — unguarded, `items[0]` would be silently returned for garbage input.',
         },
@@ -1578,6 +1619,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
               return queue[0];
             }
           `,
+          nudge: "Model the circle as a queue: people move from the front to the back until the k-th one leaves.",
           hint: 'Skipping a person = moving them from the front to the back. The k-th shift is the elimination (no push).',
           why: 'The circle is a queue biting its own tail: "skip" is shift-then-push (the person survives, rejoining at the back), "eliminate" is a shift with no push. The k=1 case is a nice sanity check — everyone at the front dies in order, so the last-numbered person survives. A famous puzzle, solved by choosing the right structure instead of clever math.',
         },
@@ -1593,7 +1635,7 @@ A **queue** is the same idea with FIFO order: \`enqueue\` pushes to the back, \`
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1698,7 +1740,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       prompt: "With `type User = { id: number; name: string; email: string }`, which two types are identical?",
       options: [
         "`Pick<User, 'id' | 'name'>` and `Omit<User, 'email'>`",
-        "`Pick<User, 'id'>` and `Omit<User, 'id'>`",
+        "`Pick<User, 'id'>` and `Omit<User, 'id'>`, since both name the id",
         "`Pick<User, 'email'>` and `Partial<User>`",
         'None — Pick and Omit can never coincide',
       ],
@@ -1712,7 +1754,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       options: [
         'A tuple of a string and a number',
         'An object with any string keys where every value is a number',
-        'An array of `{ key, value }` entries',
+        'An array of `{ key, value }` entries, one for each string key',
         'A Map instance',
       ],
       answer: 1,
@@ -1726,7 +1768,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         'Throws a TypeError at runtime',
         'Fails to compile; but the same line in plain JS at runtime would succeed',
         'Silently does nothing',
-        'Works — Readonly only affects methods',
+        'Works — Readonly only affects methods, so assigning a data property is still allowed',
       ],
       answer: 1,
       explanation:
@@ -1744,8 +1786,8 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
       slug: 'quiz-shallow',
       prompt: 'Is `Partial<{ server: { port: number } }>` allowed to be `{ server: {} }`?',
       options: [
-        'Yes — Partial recurses into nested objects',
-        'No — Partial is shallow: `server` may be absent, but if present it needs a full `{ port: number }`',
+        'Yes — Partial recurses into nested objects, so `server` may also be an empty object here',
+        'No — Partial is shallow: `server` may be absent, but if present it needs a full object',
         'Yes, but only with strictNullChecks off',
         'No — Partial rejects nested objects entirely',
       ],
@@ -1798,6 +1840,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Start with an empty object and copy only the requested keys that the object has.",
           hint: 'Start from {}, copy each requested key that actually exists.',
           why: 'Iterating the *keys* argument (not the object) means the output has at most the requested properties, and the `hasOwn` guard keeps phantom keys from materializing as undefined-valued properties — which would change `"zzz" in result` and JSON output.',
         },
@@ -1823,6 +1866,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out as Partial<T>;
             }
           `,
+          nudge: "Copy every key of the object except the ones listed.",
           hint: 'Iterate the OBJECT keys this time, skipping the excluded set.',
           why: 'omit inverts pick: you walk the object and skip the listed keys. Loading the exclusions into a Set makes each membership test O(1) — with an array you would re-scan `keys` for every property. This is the function that strips password_hash before a row leaves your API.',
         },
@@ -1837,6 +1881,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
           ],
           starter: 'export function fillDefaults<T extends object>(partial: Partial<T>, defaults: T): T {\n  // your code here\n}\n',
           sol: 'export function fillDefaults<T extends object>(partial: Partial<T>, defaults: T): T {\n  return { ...defaults, ...partial };\n}',
+          nudge: "Start from the defaults and let the partial options override them.",
           hint: 'Object spread: later spreads win. Which one must come second?',
           why: 'Spread order encodes precedence: defaults first, caller overrides second. The signature tells the whole story — a Partial<T> plus a full T yields a full T — and the compiler would catch swapping the arguments because the return would no longer be provably complete.',
         },
@@ -1859,6 +1904,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Every key in the list maps to the same initial value.",
           hint: 'Loop the keys, assign the value under each.',
           why: 'This is the initializer for counters, flag maps, and vote tallies — start every key at a known value, then update. Note the same caveat as repeatValue: with an object value, every key shares one reference.',
         },
@@ -1881,6 +1927,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Each pair becomes one property; a repeated key keeps the last value.",
           hint: 'Destructure each pair in the for...of head: for (const [key, value] of pairs).',
           why: 'This is `Object.fromEntries` by hand. Last-one-wins falls out of plain assignment — each later pair simply overwrites. Tuple destructuring in the loop head keeps the body a single line.',
         },
@@ -1903,6 +1950,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Each value becomes a key and each key becomes its value.",
           hint: 'For each key, assign out[value] = key.',
           why: 'Inversion turns a name→id map into an id→name map — constant work in API code. The duplicate-value case is the lurking bug: two keys sharing a value cannot both survive, so the spec (and test) pin down that the later one wins rather than leaving it to chance.',
         },
@@ -1949,6 +1997,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out.sort();
             }
           `,
+          nudge: "Collect the keys where a and b hold different values, then sort them.",
           hint: 'Walk the keys of one object (same shape, so either works), compare, collect, sort.',
           why: 'Diffing objects of a shared type is how audit logs and dirty-checking work: the shared `T` guarantees both sides have the same keys, so one key walk suffices. Sorting the result makes the output deterministic — important for tests and for stable log lines.',
         },
@@ -1971,6 +2020,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Each key becomes a [key, value] pair, in the order of the keys.",
           hint: 'Object.entries(rec) is the built-in; building it with a loop over Object.keys also passes.',
           why: 'Records are great for lookup but arrays are what map/filter/sort speak — entriesOf and toRecord are the two directions of that bridge. The tuple type `[string, V][]` is more precise than `(string | V)[][]`, which is what you would get without the annotation.',
         },
@@ -1993,6 +2043,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
               return out;
             }
           `,
+          nudge: "Merge the records one after another, so later ones win.",
           hint: 'Fold Object.assign (or spread) over the list into one accumulator.',
           why: 'fillDefaults merged exactly two layers; mergeAll generalizes to N — the shape of layered configuration (defaults, then file, then env, then CLI flags). Iterating left to right with Object.assign means each later record overwrites earlier keys: precedence by position, stated in one loop.',
         },
@@ -2007,6 +2058,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
           ],
           starter: 'export function hasAllKeys(obj: object, keys: string[]): boolean {\n  // your code here\n}\n',
           sol: 'export function hasAllKeys(obj: object, keys: string[]): boolean {\n  return keys.every((key) => Object.hasOwn(obj, key));\n}',
+          nudge: "Every listed key must be an own property of the object.",
           hint: 'keys.every with Object.hasOwn.',
           why: 'This is the runtime question behind the `Required<T>` type: "is this Partial actually complete?" `every` on an empty list is true — zero requirements are trivially satisfied — which is why the third case passes. Pair it with fillDefaults: after defaults are applied, hasAllKeys should always say yes.',
         },
@@ -2022,7 +2074,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -2049,7 +2101,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         { name: 'callback receives the key', code: "assert.deepStrictEqual(mod.mapValues({ a: 1 }, (v, k) => k + v), { a: 'a1' });" },
         { name: 'does not mutate the input', code: 'const src = { a: 1 }; mod.mapValues(src, (v) => v + 1); assert.deepStrictEqual(src, { a: 1 });' },
       ],
-      hints: ['Same shape as mapArray, but iterating Object.keys and writing into a fresh record.'],
+      hints: ["Build a new record with the same keys and fn applied to each value.", 'Same shape as mapArray, but iterating Object.keys and writing into a fresh record.'],
       explanation:
         'mapValues is map for records: keys pass through, values transform, and the second type parameter `U` lets the value type change (numbers → labels here). Building into a fresh object keeps it pure — the no-mutation test would catch an in-place version.',
     }),
@@ -2068,7 +2120,7 @@ The types describe shapes; this lesson also builds the matching *runtime* functi
         { name: 'original stays unfrozen', code: 'const src = { n: 1 }; mod.freezeCopy(src); assert.equal(Object.isFrozen(src), false); src.n = 2; assert.equal(src.n, 2);' },
         { name: 'mutating the copy has no effect (sloppy) or throws (strict)', code: 'const f = mod.freezeCopy({ n: 1 }); try { f.n = 99; } catch {} assert.equal(f.n, 1);' },
       ],
-      hints: ['Spread into a new object FIRST — Object.freeze({ ...obj }) — or you freeze the caller’s object.'],
+      hints: ["Freeze a copy, never the object you were given.", 'Spread into a new object FIRST — Object.freeze({ ...obj }) — or you freeze the caller’s object.'],
       explanation:
         'The order of operations is the exercise: freeze the *copy*, never the input — freezing a caller’s object is spooky action at a distance. `Readonly<T>` in the signature and `Object.freeze` in the body are the two halves of immutability: the type stops your teammates at compile time, the freeze stops everyone at runtime.',
     }),

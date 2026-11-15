@@ -74,7 +74,7 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
     options: [
       'Two systems are written without a shared transaction, so one write can succeed while the other fails',
       'Publishing is too slow for a request handler',
-      'The broker might reorder messages from different customers',
+      'The broker might reorder messages from different customers, so the events reach consumers out of sequence',
       'The order id is not known until after the commit',
     ],
     answer: 0,
@@ -112,9 +112,9 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
       { text: 'The outbox holds rows 1 to 4, all unpublished. A runs the claim statement with `limit 2` and a 30 s lease at t=0.',
         question: 'B runs the same claim statement at t=1 s. Which rows does it get?', options: ['Rows 3 and 4', 'Rows 1 and 2', 'All four'], answer: 0 },
       { text: 'Rows 1 and 2 have a lease until t=30 s, so B skips them and claims 3 and 4. A publishes row 1 and marks it published, then crashes before handling row 2.',
-        question: 'What happens to row 2?', options: ['Its lease expires at t=30 s and a relay claims it again', 'It is lost', 'It is marked published'], answer: 0 },
+        question: 'What happens to row 2?', options: ['Its lease expires at t=30 s and a relay claims it again', 'It is lost', 'It is marked published, since the broker may have received it'], answer: 0 },
       { text: 'Row 2 is still unpublished, so after the lease runs out the next claim picks it up. Meanwhile B publishes row 3, but the broker rejects row 4 with a timeout.',
-        question: 'What should B record for row 4?', options: ['attempts + 1, the error, and release the claim', 'published_at = now', 'Delete the row'], answer: 0 },
+        question: 'What should B record for row 4?', options: ['attempts + 1, the error, and release the claim', 'published_at = now, so the relay does not loop on it', 'Delete the row'], answer: 0 },
       { text: 'B increments `attempts`, stores `last_error`, and clears its claim so row 4 is retried soon. Because rows are claimed `ORDER BY id`, row 4 will come before any newer row for the same aggregate. Rows that keep failing can be alerted on by `attempts`.' },
     ],
     hints: ['A lease protects a claim only until its deadline.'],
@@ -157,6 +157,7 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
         assert.equal(db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 0);
         assert.equal(mod.placeOrder(db, { customer: 'linus', total: 10 }, 1000), 1, 'the connection is still usable');
         assert.equal(db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 1);`),
+      t('each order gets exactly one event with its own id and time', `${DB} ${has('placeOrder')} const ids = [mod.placeOrder(db, { customer: 'ada', total: 5 }, 10), mod.placeOrder(db, { customer: 'bob', total: 7 }, 20), mod.placeOrder(db, { customer: 'cy', total: 9 }, 30)]; assert.deepStrictEqual(ids, [1, 2, 3]); const evs = db.prepare('SELECT * FROM outbox ORDER BY id').all(); assert.equal(evs.length, 3); assert.deepStrictEqual(evs.map((e) => [e.aggregate, e.created_at, e.attempts, e.claimed_by]), [['order:1', 10, 0, null], ['order:2', 20, 0, null], ['order:3', 30, 0, null]]); assert.deepStrictEqual(JSON.parse(evs[2].payload), { orderId: 3, customer: 'cy', total: 9 });`),
     ],
     hints: ['`run()` returns `{ changes, lastInsertRowid }`.', 'BEGIN, two inserts, COMMIT; ROLLBACK in the `catch`.'],
     explanation: 'Because the event row lives in the same database as the order, one transaction covers both, and the dual-write problem disappears. The broker is not involved at all in the request path; the relay deals with it later.',
@@ -198,6 +199,7 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
         assert.deepStrictEqual(mod.claimBatch(db, { workerId: 'C', now: 1000, leaseMs: 1000, limit: 5 }).map((r) => r.id), [1], 'A expired at 1000; B holds row 2 until 1500');
         assert.equal(row(1).claimed_by, 'C'); assert.equal(row(1).claimed_until, 2000);
         assert.deepStrictEqual(mod.claimBatch(db, { workerId: 'C', now: 1500, leaseMs: 1000, limit: 5 }).map((r) => r.id), [2]);`),
+      t('the limit counts only claimable rows; a lease ending exactly now is free', `${DB} ${has('claimBatch')} addEvent('order:1', 'order.placed', { n: 1 }); addEvent('order:2', 'order.placed', { n: 2, tags: ['a'] }); addEvent('order:3', 'order.paid', { n: 3 }); addEvent('order:4', 'order.paid', { n: 4 }); db.prepare('UPDATE outbox SET published_at = 5 WHERE id = 1').run(); db.prepare("UPDATE outbox SET claimed_by = 'X', claimed_until = 100 WHERE id = 2").run(); assert.deepStrictEqual(mod.claimBatch(db, { workerId: 'W', now: 100, leaseMs: 50, limit: 2 }), [{ id: 2, aggregate: 'order:2', type: 'order.placed', payload: { n: 2, tags: ['a'] } }, { id: 3, aggregate: 'order:3', type: 'order.paid', payload: { n: 3 } }]); assert.equal(row(2).claimed_by, 'W'); assert.equal(row(2).claimed_until, 150); assert.equal(row(4).claimed_by, null); assert.equal(row(1).claimed_by, null);`),
     ],
     hints: ['Put the lease filter and `ORDER BY id LIMIT ?` in the inner `SELECT`.', 'Use `.all(...)` to read the `RETURNING` rows, then parse each payload.', 'Sort in JavaScript: SQLite does not promise the order of `RETURNING` rows.'],
     explanation: 'A single `UPDATE ... RETURNING` both chooses and stamps the rows, so two relays can never claim the same row. The lease makes a crashed relay\'s rows come back automatically once `claimed_until` passes.',
@@ -230,6 +232,7 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
         assert.equal(mod.markPublished(db, [1], 'A', 1100), 0);
         assert.equal(row(1).published_at, null);
         assert.equal(mod.markPublished(db, [1, 99], 'B', 1200), 1);`),
+      t('only the listed ids change, and each at most once', `${DB} ${has('markPublished')} addEvent('order:1', 'order.placed', {}); addEvent('order:2', 'order.placed', {}); addEvent('order:3', 'order.placed', {}); db.prepare("UPDATE outbox SET claimed_by = 'A', claimed_until = 1000").run(); assert.equal(mod.markPublished(db, [1, 3], 'A', 7), 2); assert.equal(row(2).published_at, null); assert.equal(row(2).claimed_by, 'A'); assert.equal(row(3).published_at, 7); assert.equal(mod.markPublished(db, [2, 2], 'A', 8), 1); assert.equal(row(2).published_at, 8); assert.equal(mod.markPublished(db, [], 'A', 9), 0);`),
     ],
     hints: ['Put `claimed_by = ?` and `published_at IS NULL` in the `WHERE` clause.', 'Sum `.changes` from each run.'],
     explanation: 'The `claimed_by` condition is a fencing check: it ensures only the current holder finalizes a row. Without it, a slow relay could mark a row published while a second relay is still deciding what to do with it.',
@@ -387,6 +390,7 @@ Events for one aggregate (\`order:12\`) must reach consumers in order: \`placed\
         assert.equal(row(1).claimed_by, 'B', 'B still holds row 1');
         assert.deepStrictEqual(await mod.relayOnce(db, async () => {}, { workerId: 'A', now: 1000, leaseMs: 1000, limit: 5 }), { published: [4], failed: [], skipped: [] });
         assert.deepStrictEqual(await mod.relayOnce(db, async () => {}, { workerId: 'A', now: 1000, leaseMs: 1000, limit: 5 }), { published: [], failed: [], skipped: [] });`),
+      t('attempts accumulate across runs while the aggregate stays blocked', `${DB} ${has('relayOnce')} addEvent('order:1', 'order.placed', { n: 1 }); addEvent('order:2', 'order.placed', { n: 2 }); addEvent('order:1', 'order.paid', { n: 3 }); const publish = async (ev) => { if (ev.aggregate === 'order:1') throw new Error('rejected ' + ev.payload.n); }; assert.deepStrictEqual(await mod.relayOnce(db, publish, { workerId: 'A', now: 10, leaseMs: 100, limit: 10 }), { published: [2], failed: [1], skipped: [3] }); assert.deepStrictEqual(await mod.relayOnce(db, publish, { workerId: 'A', now: 20, leaseMs: 100, limit: 10 }), { published: [], failed: [1], skipped: [3] }); assert.equal(row(1).attempts, 2); assert.equal(row(1).last_error, 'rejected 1'); assert.equal(row(3).attempts, 0); assert.equal(row(3).claimed_by, null); assert.equal(row(2).published_at, 10);`),
     ],
     hints: ['Reuse the claim statement, then loop over the rows in id order.', 'Keep a `Set` of blocked aggregates for this run.', 'Prepare the three UPDATE statements (release, success, failure) once, before the loop.'],
     explanation: 'This relay gives at-least-once publishing with per-aggregate ordering: a failed `order.placed` is retried before its `order.paid` can go out. Releasing skipped rows immediately (instead of letting their leases expire) means the next run retries them in the right order without waiting.',
@@ -484,7 +488,7 @@ Log one line when a job starts and one when it finishes, as objects rather than 
       'The age of the oldest waiting job (queue lag)',
       'The number of jobs in the queue (depth)',
       'The number of worker processes',
-      'The total number of jobs ever completed',
+      'The total number of jobs completed since the last deploy',
     ],
     answer: 0,
     hints: ['10,000 jobs that are 2 seconds old vs 5 jobs that are 2 hours old.'],
@@ -586,6 +590,7 @@ Log one line when a job starts and one when it finishes, as objects rather than 
         email: { count: 1, waitP50: 0, waitP95: 0, runP50: 50, runP95: 50 },
       } },
       { args: [[]], expect: {} },
+      { args: [[{"name":"thumb","enqueuedAt":0,"startedAt":40,"finishedAt":45},{"name":"thumb","enqueuedAt":0,"startedAt":10,"finishedAt":25},{"name":"pdf","enqueuedAt":100,"startedAt":100,"finishedAt":400},{"name":"thumb","enqueuedAt":5,"startedAt":35,"finishedAt":60},{"name":"thumb","enqueuedAt":0,"startedAt":20,"finishedAt":55}]], expect: {"thumb":{"count":4,"waitP50":20,"waitP95":40,"runP50":15,"runP95":35},"pdf":{"count":1,"waitP50":0,"waitP95":0,"runP50":300,"runP95":300}}, label: "edge: an even count uses nearest rank, not interpolation" },
     ],
     starter: S('latencyReport(runs)', PCTL.replace('function percentile', '// Provided\nfunction percentile')),
     solution: code`
@@ -657,6 +662,7 @@ Log one line when a job starts and one when it finishes, as objects rather than 
         await assert.rejects(run({ id: 'j2', attempt: 3, payload: {} }), /card declined/);
         assert.deepStrictEqual(lines[1], { event: 'job.finish', job: 'j2', name: 'charge', attempt: 3, outcome: 'error', error: 'card declined', durationMs: 40 });
         assert.equal(lines.length, 2);`),
+      t('the handler gets the whole job after start is logged; each call has its own timing', `${CLOCK} ${has('instrument')} const clock = makeClock(50); const lines = []; let seen = null; const run = mod.instrument('sync', async (job) => { seen = job; if (lines.length !== 1) throw new Error('start must be logged first'); clock.advance(5); return 'done'; }, { clock, log: (l) => lines.push(l) }); const job = { id: 'k', attempt: 2, payload: { a: 1 } }; assert.equal(await run(job), 'done'); assert.equal(seen, job); clock.advance(100); lines.length = 0; await run({ id: 'k2', attempt: 1, payload: {} }); assert.deepStrictEqual(lines, [{ event: 'job.start', job: 'k2', name: 'sync', attempt: 1, at: 155 }, { event: 'job.finish', job: 'k2', name: 'sync', attempt: 1, outcome: 'ok', durationMs: 5 }]);`),
     ],
     hints: ['Read the clock once at the start and once in each finish branch.', 'Log inside `try` after the await, and inside `catch` before rethrowing.'],
     explanation: 'Wrapping handlers keeps logging consistent across every job type, and the injected clock makes durations exact in tests. Rethrowing matters: the wrapper observes failures, it must not swallow them, or the worker would ack a failed job.',
@@ -668,9 +674,9 @@ Log one line when a job starts and one when it finishes, as objects rather than 
     prompt: 'At 14:05 an alert fires: `email` queue lag is 12 minutes (normally under 10 seconds). Work through the dashboards.',
     steps: [
       { text: 'Depth is 9,000 and rising. Throughput is flat at 300 per minute, the same as yesterday.',
-        question: 'Flat throughput with rising depth suggests what?', options: ['More work is arriving than the workers can finish', 'Workers have crashed completely', 'The alert is wrong'], answer: 0 },
+        question: 'Flat throughput with rising depth suggests what?', options: ['More work is arriving than the workers can finish', 'Workers have crashed completely and nothing is being processed', 'The alert is wrong'], answer: 0 },
       { text: 'Arrivals jumped to 900 per minute at 14:00. Throughput did not change, so the backlog grows by about 600 per minute. Next, the latency report: wait p95 is 11 minutes, run p95 is 180 ms, same as yesterday.',
-        question: 'What do normal run times tell you?', options: ['Handlers are healthy; this is a capacity problem', 'The email provider is slow', 'The queue is corrupted'], answer: 0 },
+        question: 'What do normal run times tell you?', options: ['Handlers are healthy; this is a capacity problem', 'The email provider is slow, so every handler is timing out', 'The queue is corrupted'], answer: 0 },
       { text: 'Run time is normal, so the provider is fine and the handlers are not slower. The logs show the 14:00 spike is a marketing batch of 36,000 newsletters on the same queue as password resets.',
         question: 'What is the best fix?', options: ['Move bulk newsletters to their own lower-priority queue and scale that separately', 'Delete the queued newsletters', 'Raise the alert threshold'], answer: 0 },
       { text: 'Separate queues (or priorities) stop a bulk batch from delaying urgent mail, and the lag alert now distinguishes the two. Wait time vs run time, plus throughput vs arrivals, pinned this down in minutes.' },
@@ -853,6 +859,7 @@ Log one line when a job starts and one when it finishes, as objects rather than 
         assert.equal(m.snapshot().q.depth, 1, 'a retry is waiting again');
         assert.throws(() => m.completed('x'), Error);
         assert.throws(() => m.started('nope'), Error);`),
+      t('lag uses the oldest waiting job; stuck is strict and in start order', `${CLOCK} ${has('createJobMonitor')} const clock = makeClock(0); const m = mod.createJobMonitor({ clock, windowMs: 1000, stuckAfterMs: 100 }); const idle = { completed: 0, failed: 0, errorRate: 0, p95RunMs: null }; m.enqueued('a', 'q'); clock.advance(10); m.enqueued('b', 'q'); m.enqueued('c', 'r'); clock.advance(10); m.started('c'); assert.deepStrictEqual(m.snapshot(), { q: { depth: 2, inFlight: 0, lagMs: 20, ...idle, stuck: [] }, r: { depth: 0, inFlight: 1, lagMs: 0, ...idle, stuck: [] } }); clock.set(120); assert.deepStrictEqual(m.snapshot().r.stuck, [], 'exactly stuckAfterMs is not stuck yet'); m.started('b'); clock.set(121); m.started('a'); clock.set(321); assert.deepStrictEqual(m.snapshot(), { q: { depth: 0, inFlight: 2, lagMs: 0, ...idle, stuck: ['b', 'a'] }, r: { depth: 0, inFlight: 1, lagMs: 0, ...idle, stuck: ['c'] } });`),
     ],
     hints: ['Keep three structures: waiting jobs, in-flight jobs, and a list of finishes.', 'Compute everything in `snapshot()` from those structures at `clock.now()`.', 'A `Map` preserves insertion order, which gives the "order they started" for `stuck`.'],
     explanation: 'This monitor computes the core queue health signals from four lifecycle events: depth and lag for backlog, windowed error rate and p95 for quality and speed, and stuck jobs for dead workers. Feeding it from the worker loop gives you a dashboard and alert input with no extra infrastructure.',

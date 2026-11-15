@@ -102,8 +102,8 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       skills: [SD, 'caching'],
       prompt: 'A cache entry is stale but not expired. Stale-while-revalidate returns the stale value AND starts a refetch. What tradeoff is it making?',
       options: [
-        'It gives up a little freshness to get instant responses, then converges in the background',
-        'It gives up correctness forever to save bandwidth',
+        'It trades a little freshness for instant answers, then catches up',
+        'It gives up correctness forever to save bandwidth on repeated requests',
         'It blocks rendering until the fresh value arrives',
         'It avoids network requests entirely',
       ],
@@ -121,8 +121,8 @@ inverse (\`likes - 1\`), because other ops may have landed in between.
       options: [
         'Subtract one like from the current view',
         'Reload the whole page',
-        'Drop op #1 from the pending list and recompute the view from confirmed data plus the remaining pending ops',
-        'Ignore the rejection; the next poll will fix it',
+        'Drop op #1 and recompute from confirmed data plus remaining ops',
+        'Ignore the rejection; the next poll will fix it, since the server is the truth',
       ],
       answer: 2,
       hints: ['The view is a projection: confirmed state plus pending ops.'],

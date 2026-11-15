@@ -111,7 +111,7 @@ Line by line: the order and its contribution to the day's totals commit together
       options: [
         'Every load scans hundreds of millions of rows, competing with checkout for the same database',
         'SUM is not supported on large tables',
-        'The index on created_at makes the query return wrong results',
+        'The index on created_at makes the query return wrong totals once the table grows past a million rows',
         'There is no problem as long as the query is parameterized',
       ],
       answer: 0,
@@ -135,7 +135,7 @@ Line by line: the order and its contribution to the day's totals commit together
       prompt: "Each order upserts today's daily_sales row inside its transaction. At 500 orders per second, what new risk appears?",
       options: [
         "Every order contends for the same summary row, so writes serialize on it and checkout latency grows",
-        'The summary becomes eventually consistent',
+        'The summary becomes eventually consistent, so the dashboard can show totals that are a few seconds old',
         'The orders table stops using its index',
         'Refunds can no longer be recorded',
       ],
@@ -184,6 +184,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('groups paid orders by day', `${RP} assert.equal(typeof mod.dailyRevenue, 'function', 'export dailyRevenue'); assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 0, to: 100 * ${D} })), [{ day: 10, orders: 2, revenue: 3500 }, { day: 11, orders: 2, revenue: 4300 }, { day: 12, orders: 1, revenue: 1200 }]); assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 11 * ${D}, to: 12 * ${D} })), [{ day: 11, orders: 2, revenue: 4300 }]); assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 0, to: 10 * ${D} })), []);`),
+        t("from is inclusive and to is exclusive, to the millisecond", `${RP} assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 864000005, to: 950400000 })), [{ day: 10, orders: 2, revenue: 3500 }]); assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 864000006, to: 950400001 })), [{ day: 10, orders: 1, revenue: 2500 }, { day: 11, orders: 1, revenue: 4000 }]);`),
+        t("a day whose only order was refunded disappears", `${RP} db.exec("UPDATE orders SET status = 'refunded' WHERE id = 6; INSERT INTO orders VALUES (7, 'dan', 50, 'paid', 1123200000)"); assert.deepStrictEqual(plain(mod.dailyRevenue(db, { from: 1036800000, to: 1209600000 })), [{ day: 13, orders: 1, revenue: 50 }]);`),
       ],
       hints: ['created_at / 86400000 AS day, then GROUP BY day.', "Filter status = 'paid' and the half-open time range in WHERE."],
       skills: ['sql-aggregation'],
@@ -216,6 +218,7 @@ Line by line: the order and its contribution to the day's totals commit together
       tests: [
         t('keeps the summary in step', `${RP_EMPTY} ${SUMMARY} assert.equal(typeof mod.recordOrder, 'function', 'export recordOrder'); mod.recordOrder(db, { id: 1, customer: 'ana', amount: 1000, at: 10 * ${D} + 1 }); mod.recordOrder(db, { id: 2, customer: 'ben', amount: 500, at: 11 * ${D} - 1 }); mod.recordOrder(db, { id: 3, customer: 'cat', amount: 200, at: 11 * ${D} }); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 1500 }, { day: 11, orders: 1, revenue_cents: 200 }]); assert.equal(count('orders'), 3);`),
         t('failures change neither table', `${RP_EMPTY} ${SUMMARY} mod.recordOrder(db, { id: 1, customer: 'ana', amount: 1000, at: 5 }); assert.throws(() => mod.recordOrder(db, { id: 1, customer: 'ben', amount: 50, at: 6 }), /UNIQUE|PRIMARY/); assert.throws(() => mod.recordOrder(db, { id: 2, customer: 'ben', amount: -50, at: 6 }), /CHECK/); ${USABLE} assert.deepStrictEqual(summary(), [{ day: 0, orders: 1, revenue_cents: 1000 }]); assert.equal(count('orders'), 1);`),
+        t("many orders on one day add up, and an amount of 0 is allowed", `${RP_EMPTY} ${SUMMARY} for (let i = 1; i <= 4; i++) mod.recordOrder(db, { id: i, customer: 'c' + i, amount: i * 100, at: 172800000 + i }); mod.recordOrder(db, { id: 5, customer: 'z', amount: 0, at: 0 }); assert.deepStrictEqual(summary(), [{ day: 0, orders: 1, revenue_cents: 0 }, { day: 2, orders: 4, revenue_cents: 1000 }]); assert.deepStrictEqual(plain(db.prepare('SELECT id, status, created_at FROM orders WHERE id = 3').get()), { id: 3, status: 'paid', created_at: 172800003 });`),
       ],
       hints: ['Follow the worked example.', 'Math.floor(at / 86400000) is the day.'],
       skills: ['sql-transactions', 'sql-aggregation'],
@@ -252,6 +255,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('adjusts the original day once', `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); assert.equal(typeof mod.refundOrder, 'function', 'export refundOrder'); assert.equal(mod.refundOrder(db, 4), true); assert.equal(mod.refundOrder(db, 4), false); assert.equal(mod.refundOrder(db, 3), false, 'already refunded in the seed'); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 3500 }, { day: 11, orders: 1, revenue_cents: 300 }, { day: 12, orders: 1, revenue_cents: 1200 }]); assert.equal(db.prepare('SELECT status FROM orders WHERE id = 4').get().status, 'refunded'); assert.throws(() => mod.refundOrder(db, 99), /not found/); ${USABLE}`),
+        t("each refund adjusts its own day only", `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); assert.equal(mod.refundOrder(db, 6), true); assert.equal(mod.refundOrder(db, 1), true); assert.deepStrictEqual(summary(), [{ day: 10, orders: 1, revenue_cents: 2500 }, { day: 11, orders: 2, revenue_cents: 4300 }, { day: 12, orders: 0, revenue_cents: 0 }]);`),
+        t("a failed summary update rolls back the status change", `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); db.exec("CREATE TRIGGER no_sum BEFORE UPDATE ON daily_sales BEGIN SELECT RAISE(ABORT, 'summary locked'); END"); assert.throws(() => mod.refundOrder(db, 2), /summary locked/); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.equal(db.prepare('SELECT status FROM orders WHERE id = 2').get().status, 'paid'); db.exec('DROP TRIGGER no_sum'); assert.equal(mod.refundOrder(db, 2), true); assert.deepStrictEqual(summary()[0], { day: 10, orders: 1, revenue_cents: 1000 });`),
       ],
       hints: ['Compute the day from the order\'s created_at, not from "now".', 'CAS on status = \'paid\'; only adjust the summary when it changed a row.'],
       skills: ['sql-transactions', 'consistency'],
@@ -285,6 +290,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('replaces drifted rows', `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 99, 99), (13, 1, 5)'); assert.equal(typeof mod.rebuildSummary, 'function', 'export rebuildSummary'); assert.equal(mod.rebuildSummary(db), 3); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 3500 }, { day: 11, orders: 2, revenue_cents: 4300 }, { day: 12, orders: 1, revenue_cents: 1200 }]); db.exec("UPDATE orders SET status = 'refunded'"); assert.equal(mod.rebuildSummary(db), 0); assert.deepStrictEqual(summary(), []);`),
+        t("new orders and refunds since the last build are reflected", `${RP} ${SUMMARY} db.exec("INSERT INTO orders VALUES (7, 'dan', 50, 'paid', 1123200000); UPDATE orders SET status = 'refunded' WHERE id = 4"); assert.equal(mod.rebuildSummary(db), 4); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 3500 }, { day: 11, orders: 1, revenue_cents: 300 }, { day: 12, orders: 1, revenue_cents: 1200 }, { day: 13, orders: 1, revenue_cents: 50 }]);`),
+        t("a failed refill keeps the old rows", `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 9, 9)'); db.exec("CREATE TRIGGER no_fill BEFORE INSERT ON daily_sales BEGIN SELECT RAISE(ABORT, 'fill blocked'); END"); assert.throws(() => mod.rebuildSummary(db), /fill blocked/); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.deepStrictEqual(summary(), [{ day: 10, orders: 9, revenue_cents: 9 }]);`),
       ],
       hints: ['DELETE then INSERT ... SELECT inside one transaction.', 'run().changes reports how many rows the INSERT wrote.'],
       skills: ['sql-aggregation', 'sql-transactions'],
@@ -316,6 +323,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('reports mismatches on both sides', `${RP} assert.equal(typeof mod.summaryDrift, 'function', 'export summaryDrift'); db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4000), (13, 1, 50)'); assert.deepStrictEqual(plain(mod.summaryDrift(db)), [{ day: 11, summary: 4000, actual: 4300 }, { day: 12, summary: 0, actual: 1200 }, { day: 13, summary: 50, actual: 0 }]); db.exec('DELETE FROM daily_sales; INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); assert.deepStrictEqual(plain(mod.summaryDrift(db)), []);`),
+        t("a refund the summary missed shows as drift on its day", `${RP} db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); db.exec("UPDATE orders SET status = 'refunded' WHERE id = 5"); assert.deepStrictEqual(plain(mod.summaryDrift(db)), [{ day: 11, summary: 4300, actual: 4000 }]);`),
+        t("with an empty summary every paid day drifts, sorted as numbers", `${RP} db.exec("INSERT INTO orders VALUES (7, 'dan', 5, 'paid', 172800000)"); assert.deepStrictEqual(plain(mod.summaryDrift(db)), [{ day: 2, summary: 0, actual: 5 }, { day: 10, summary: 0, actual: 3500 }, { day: 11, summary: 0, actual: 4300 }, { day: 12, summary: 0, actual: 1200 }]);`),
       ],
       hints: ['Two queries into two Maps keyed by day.', 'Walk the union of days; missing means 0.'],
       skills: ['consistency', 'observability'],
@@ -363,6 +372,7 @@ Line by line: the order and its contribution to the day's totals commit together
       tests: [
         t('folds in only new orders', `${RP} ${SUMMARY} assert.equal(typeof mod.refreshIncremental, 'function', 'export refreshIncremental'); assert.equal(mod.refreshIncremental(db), 5); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 3500 }, { day: 11, orders: 2, revenue_cents: 4300 }, { day: 12, orders: 1, revenue_cents: 1200 }]); assert.equal(db.prepare("SELECT value FROM report_meta WHERE key = 'last_order_id'").get().value, 6); assert.equal(mod.refreshIncremental(db), 0, 'nothing new'); db.exec("INSERT INTO orders(id, customer, amount_cents, created_at) VALUES (7, 'dan', 800, ${12 * D + 99}), (8, 'eve', 100, ${13 * D})"); assert.equal(mod.refreshIncremental(db), 2); assert.deepStrictEqual(summary().slice(2), [{ day: 12, orders: 2, revenue_cents: 2000 }, { day: 13, orders: 1, revenue_cents: 100 }]); assert.equal(db.prepare("SELECT value FROM report_meta WHERE key = 'last_order_id'").get().value, 8);`),
         t('watermark advances past unpaid rows', `${RP_EMPTY} ${SUMMARY} db.exec("INSERT INTO orders VALUES (1, 'a', 10, 'refunded', 0)"); assert.equal(mod.refreshIncremental(db), 0); assert.equal(db.prepare("SELECT value FROM report_meta WHERE key = 'last_order_id'").get().value, 1); assert.deepStrictEqual(summary(), []); ${USABLE}`),
+        t("an existing watermark is respected and existing rows are added to", `${RP} ${SUMMARY} db.exec("INSERT INTO report_meta VALUES ('last_order_id', 4); INSERT INTO daily_sales VALUES (11, 1, 4000)"); assert.equal(mod.refreshIncremental(db), 2); assert.deepStrictEqual(summary(), [{ day: 11, orders: 2, revenue_cents: 4300 }, { day: 12, orders: 1, revenue_cents: 1200 }]); assert.equal(db.prepare("SELECT value FROM report_meta WHERE key = 'last_order_id'").get().value, 6);`),
       ],
       hints: ['Read the watermark and MAX(id) first, then aggregate WHERE id > mark AND id <= maxId.', 'Upsert with orders = orders + excluded.orders.', 'Store maxId even if none of the new orders were paid.'],
       skills: ['sql-aggregation', 'consistency'],
@@ -423,6 +433,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('ranks by revenue with a tiebreak', `${RP} assert.equal(typeof mod.topCustomers, 'function', 'export topCustomers'); assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 0, to: 100 * ${D}, limit: 10 })), [{ customer: 'cat', orders: 1, revenue: 4000 }, { customer: 'ben', orders: 2, revenue: 2800 }, { customer: 'ana', orders: 2, revenue: 2200 }]); assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 10 * ${D}, to: 11 * ${D}, limit: 1 })), [{ customer: 'ben', orders: 1, revenue: 2500 }]); db.exec("INSERT INTO orders VALUES (9, 'abe', 4000, 'paid', ${11 * D + 1})"); assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 11 * ${D}, to: 12 * ${D}, limit: 2 })).map((r) => r.customer), ['abe', 'cat']);`),
+        t("refunded orders do not count, and limit 0 returns nothing", `${RP} assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 0, to: 2000000000, limit: 0 })), []); db.exec("UPDATE orders SET status = 'refunded' WHERE customer = 'cat'"); assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 0, to: 2000000000, limit: 2 })), [{ customer: 'ben', orders: 2, revenue: 2800 }, { customer: 'ana', orders: 2, revenue: 2200 }]);`),
+        t("a revenue tie goes to the alphabetically first customer", `${RP} db.exec("INSERT INTO orders VALUES (7, 'aaron', 2200, 'paid', 1036800000)"); assert.deepStrictEqual(plain(mod.topCustomers(db, { from: 0, to: 2000000000, limit: 4 })).map((r) => [r.customer, r.revenue]), [['cat', 4000], ['ben', 2800], ['aaron', 2200], ['ana', 2200]]);`),
       ],
       hints: ['GROUP BY customer, then ORDER BY revenue DESC, customer ASC.', 'LIMIT takes a parameter too.'],
       skills: ['sql-aggregation'],
@@ -455,6 +467,8 @@ Line by line: the order and its contribution to the day's totals commit together
       `,
       tests: [
         t('stitches summary and live data', `${RP} assert.equal(typeof mod.revenueHybrid, 'function', 'export revenueHybrid'); db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 9, 9999)'); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 10, toDay: 12, now: 12 * ${D} + 500 })), [{ day: 10, revenue: 3500, source: 'summary' }, { day: 11, revenue: 4300, source: 'summary' }, { day: 12, revenue: 1200, source: 'raw' }]); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 11, toDay: 11, now: 12 * ${D} })), [{ day: 11, revenue: 4300, source: 'summary' }]); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 12, toDay: 20, now: 15 * ${D} })), [{ day: 12, revenue: 9999, source: 'summary' }]); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 14, toDay: 20, now: 15 * ${D} })), []);`),
+        t("today without paid orders is omitted, and a summary row for today is ignored", `${RP} db.exec('INSERT INTO daily_sales VALUES (10, 2, 3500), (11, 2, 4300), (12, 1, 1200)'); db.exec("UPDATE orders SET status = 'refunded' WHERE id = 6"); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 11, toDay: 12, now: 1036800099 })), [{ day: 11, revenue: 4300, source: 'summary' }]);`),
+        t("today is summed from every paid order of the day", `${RP} db.exec('INSERT INTO daily_sales VALUES (10, 1, 111), (11, 1, 222)'); db.exec("INSERT INTO orders VALUES (7, 'dan', 50, 'paid', 1036799999)"); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 10, toDay: 11, now: 950400001 })), [{ day: 10, revenue: 111, source: 'summary' }, { day: 11, revenue: 4350, source: 'raw' }]); assert.deepStrictEqual(plain(mod.revenueHybrid(db, { fromDay: 10, toDay: 10, now: 2000000000 })), [{ day: 10, revenue: 111, source: 'summary' }]);`),
       ],
       hints: ['Summary rows only for day < today.', 'Today\'s revenue: SUM over [today * D, (today + 1) * D).'],
       skills: ['sql-aggregation', 'caching'],
@@ -594,6 +608,7 @@ The database or the app logs statements slower than a threshold. Grouping them b
           expect: 'Order,Customer,"Amount, cents"\n1,ana,1000\n2,"Acme, Inc.",250\n3,\'=1+1,',
         },
         { args: [[{ key: 'a', header: 'A' }], []], expect: 'A' },
+        { args: [[{ key: 'note', header: 'Note "x"' }, { key: 'n', header: 'n' }], [{ note: 'say "hi"', n: -5 }, { note: 'line1\nline2', n: null }, { note: '-2', n: 0 }]], expect: '"Note ""x""",n\n"say ""hi""",-5\n"line1\nline2",\n\'-2,0', label: 'inner quotes, newlines, null cells, and only strings get the formula prefix' },
       ],
       starter: S('toCsv(columns, rows)'),
       solution: code`
@@ -632,6 +647,8 @@ The database or the app logs statements slower than a threshold. Grouping them b
       `,
       tests: [
         t('walks the table in chunks', `${RP} assert.equal(typeof mod.exportChunk, 'function', 'export exportChunk'); const a = plain(mod.exportChunk(db, { afterId: 0, limit: 4 })); assert.deepStrictEqual(a.rows.map((r) => r.id), [1, 2, 3, 4]); assert.equal(a.nextAfterId, 4); assert.deepStrictEqual(a.rows[2], { id: 3, customer: 'ana', amount_cents: 700, status: 'refunded' }); const b = plain(mod.exportChunk(db, { afterId: 4, limit: 4 })); assert.deepStrictEqual(b.rows.map((r) => r.id), [5, 6]); assert.equal(b.nextAfterId, null); assert.deepStrictEqual(plain(mod.exportChunk(db, { afterId: 3, limit: 3 })).nextAfterId, 6); assert.deepStrictEqual(plain(mod.exportChunk(db, { afterId: 6, limit: 3 })), { rows: [], nextAfterId: null });`),
+        t("limit 1 walks one row at a time across id gaps", `${RP} db.exec('DELETE FROM orders WHERE id IN (2, 4)'); let c = plain(mod.exportChunk(db, { afterId: 0, limit: 1 })); assert.deepStrictEqual(c, { rows: [{ id: 1, customer: 'ana', amount_cents: 1000, status: 'paid' }], nextAfterId: 1 }); c = plain(mod.exportChunk(db, { afterId: c.nextAfterId, limit: 1 })); assert.equal(c.rows[0].id, 3); const d = plain(mod.exportChunk(db, { afterId: 3, limit: 2 })); assert.deepStrictEqual(d.rows.map((r) => r.id), [5, 6]); assert.equal(d.nextAfterId, 6, 'a full chunk always reports a cursor');`),
+        t("a big limit finishes the export; a new high id is picked up", `${RP} const a = plain(mod.exportChunk(db, { afterId: 2, limit: 100 })); assert.deepStrictEqual(a.rows.map((r) => r.id), [3, 4, 5, 6]); assert.equal(a.nextAfterId, null); db.exec("INSERT INTO orders VALUES (100, 'zed', 1, 'paid', 0)"); assert.deepStrictEqual(plain(mod.exportChunk(db, { afterId: 6, limit: 1 })), { rows: [{ id: 100, customer: 'zed', amount_cents: 1, status: 'paid' }], nextAfterId: 100 });`),
       ],
       hints: ['WHERE id > ? ORDER BY id LIMIT ?', 'A short chunk means there is nothing after it.'],
       skills: ['pagination'],
@@ -677,6 +694,7 @@ The database or the app logs statements slower than a threshold. Grouping them b
       tests: [
         t('resumes chunk by chunk', `${EX} assert.equal(typeof mod.runExportJob, 'function', 'export runExportJob'); db.exec("UPDATE orders SET customer = 'Acme, Inc.' WHERE id = 5; INSERT INTO export_jobs(id) VALUES ('j1')"); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j1', chunkSize: 2, maxChunks: 1 }), { status: 'running', rowsWritten: 2 }); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j1', chunkSize: 2, maxChunks: 1 }), { status: 'running', rowsWritten: 4 }); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j1', chunkSize: 2, maxChunks: 5 }), { status: 'done', rowsWritten: 6 }); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j1', chunkSize: 2, maxChunks: 5 }), { status: 'done', rowsWritten: 6 }); const job = db.prepare("SELECT output, cursor FROM export_jobs WHERE id = 'j1'").get(); assert.equal(job.cursor, 6); assert.equal(job.output, 'id,customer,amount_cents,status\\n1,ana,1000,paid\\n2,ben,2500,paid\\n3,ana,700,refunded\\n4,cat,4000,paid\\n5,\"Acme, Inc.\",300,paid\\n6,ana,1200,paid\\n');`),
         t('short tables and missing jobs', `${EX} db.exec("INSERT INTO export_jobs(id) VALUES ('j2')"); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j2', chunkSize: 10, maxChunks: 1 }), { status: 'done', rowsWritten: 6 }); assert.equal(db.prepare("SELECT output FROM export_jobs WHERE id = 'j2'").get().output.split('\\n').length, 8); assert.throws(() => mod.runExportJob(db, { jobId: 'nope', chunkSize: 1, maxChunks: 1 }), /not found/); ${USABLE}`),
+        t("inner quotes are doubled and resuming never repeats the header", `${EX} db.prepare('UPDATE orders SET customer = ? WHERE id = 2').run('say "hi"'); db.exec("DELETE FROM orders WHERE id > 3; INSERT INTO export_jobs(id) VALUES ('j3')"); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j3', chunkSize: 1, maxChunks: 2 }), { status: 'running', rowsWritten: 2 }); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j3', chunkSize: 1, maxChunks: 1 }), { status: 'running', rowsWritten: 3 }); assert.deepStrictEqual(mod.runExportJob(db, { jobId: 'j3', chunkSize: 1, maxChunks: 2 }), { status: 'done', rowsWritten: 3 }); assert.equal(db.prepare("SELECT output FROM export_jobs WHERE id = 'j3'").get().output, ['id,customer,amount_cents,status', '1,ana,1000,paid', '2,"say ""hi""",2500,paid', '3,ana,700,refunded', ''].join('\\n'));`),
       ],
       hints: ['Reload the job row after each chunk; it is the checkpoint.', 'Each chunk: BEGIN, read chunk, append text, update cursor/rows/status, COMMIT.', 'output = output || ? appends in SQL.'],
       skills: ['reliability', 'pagination'],
@@ -707,6 +725,7 @@ The database or the app logs statements slower than a threshold. Grouping them b
           ],
         },
         { args: [[]], expect: [] },
+        { args: [['2026-10-02T00:00:00Z duration_ms=5 rows=0 sql=""', '2026-10-02T00:00:04Z duration_ms=3 sql="SELECT 2"', '2026-10-02T00:00:03Z duration_ms=12 rows=40 sql="SELECT "x" FROM t"']], expect: [{ at: '2026-10-02T00:00:00Z', durationMs: 5, rows: 0, sql: '' }, { at: '2026-10-02T00:00:03Z', durationMs: 12, rows: 40, sql: 'SELECT "x" FROM t' }], label: 'an empty sql, a line without rows=, and quotes inside the sql' },
       ],
       starter: S('parseSlowLog(lines)'),
       solution: code`
@@ -827,6 +846,8 @@ The database or the app logs statements slower than a threshold. Grouping them b
       `,
       tests: [
         t('scan before, index search after', `${RP} assert.equal(typeof mod.queryPlan, 'function', 'export queryPlan'); const q = 'SELECT SUM(amount_cents) FROM orders WHERE customer = ?'; const before = mod.queryPlan(db, q, ['ana']); assert.ok(Array.isArray(before) && before.length > 0, 'returns detail strings'); assert.match(before.join(' | '), /SCAN orders/); db.exec('CREATE INDEX orders_customer ON orders(customer)'); const after = mod.queryPlan(db, q, ['ana']); assert.match(after.join(' | '), /SEARCH orders USING INDEX orders_customer/); assert.match(mod.queryPlan(db, 'SELECT * FROM orders WHERE created_at >= ?', [5]).join(' | '), /orders_created/);`),
+        t("returns every detail string in order, with params defaulting to none", `${RP} assert.deepStrictEqual(mod.queryPlan(db, 'SELECT * FROM orders'), ['SCAN orders']); const q = 'SELECT id FROM orders WHERE created_at >= ? ORDER BY customer'; const p = mod.queryPlan(db, q, [0]); assert.deepStrictEqual(p, db.prepare('EXPLAIN QUERY PLAN ' + q).all(0).map((r) => r.detail)); assert.equal(p.length, 2, 'the index search and the sort step');`),
+        t("a join has one line per table", `${RP} const d = mod.queryPlan(db, 'SELECT o.id FROM orders o JOIN daily_sales s ON s.day = o.created_at / 86400000 WHERE o.customer = ?', ['ana']); assert.deepStrictEqual(d, ['SCAN o', 'SEARCH s USING INTEGER PRIMARY KEY (rowid=?)']); assert.deepStrictEqual(mod.queryPlan(db, 'SELECT * FROM orders WHERE id = ?', [3]), ['SEARCH orders USING INTEGER PRIMARY KEY (rowid=?)']);`),
       ],
       hints: ["db.prepare('EXPLAIN QUERY PLAN ' + sql).all(...params)", 'Each row has a detail column.'],
       skills: ['observability', 'scalability'],
@@ -943,6 +964,7 @@ The database or the app logs statements slower than a threshold. Grouping them b
       tests: [
         t('summary stays exact through refunds', `${DB} assert.equal(typeof mod.createReportingService, 'function', 'export createReportingService'); let clock = 10 * ${D}; const r = mod.createReportingService(db, { now: () => clock, chunkSize: 2 }); r.init(); r.recordOrder({ id: 1, customer: 'ana', amount: 1000 }); r.recordOrder({ id: 2, customer: 'ben', amount: 500 }); clock = 11 * ${D} + 5; r.recordOrder({ id: 3, customer: 'cat', amount: 700 }); assert.deepStrictEqual(plain(r.revenue(0, 99)), [{ day: 10, orders: 2, revenue: 1500 }, { day: 11, orders: 1, revenue: 700 }]); assert.equal(r.refund(1), true); assert.equal(r.refund(1), false); assert.throws(() => r.refund(9), /not found/); assert.deepStrictEqual(plain(r.revenue(10, 10)), [{ day: 10, orders: 1, revenue: 500 }]); assert.deepStrictEqual(r.verify(), []); assert.throws(() => r.recordOrder({ id: 3, customer: 'dup', amount: 1 }), /UNIQUE|PRIMARY/); ${USABLE} assert.deepStrictEqual(r.verify(), []); db.exec('UPDATE daily_sales SET revenue_cents = 1 WHERE day = 11'); assert.deepStrictEqual(r.verify(), [11]);`),
         t('chunked, resumable export', `${DB} let clock = 0; const r = mod.createReportingService(db, { now: () => clock, chunkSize: 2 }); r.init(); for (const [id, c] of [[1, 'ana'], [2, 'Acme, "the" Co'], [3, 'ben']]) r.recordOrder({ id, customer: c, amount: id * 100 }); r.refund(3); r.startExport('e1'); assert.equal(r.download('e1'), null); assert.deepStrictEqual(r.work('e1', 1), { status: 'running', rowsWritten: 2 }); assert.equal(r.download('e1'), null); assert.deepStrictEqual(r.work('e1', 10), { status: 'done', rowsWritten: 3 }); assert.equal(r.download('e1'), 'id,customer,amount_cents,status\\n1,ana,100,paid\\n2,\"Acme, \"\"the\"\" Co\",200,paid\\n3,ben,300,refunded\\n'); assert.throws(() => r.download('zz'), /not found/); assert.throws(() => r.work('zz', 1), /not found/);`),
+        t("revenue ranges, a refund on an earlier day, and verify after drift", `${DB} let clock = 432000000; const r = mod.createReportingService(db, { now: () => clock, chunkSize: 10 }); r.init(); r.recordOrder({ id: 1, customer: 'a', amount: 100 }); clock = 518400000; r.recordOrder({ id: 2, customer: 'b', amount: 200 }); r.recordOrder({ id: 3, customer: 'c', amount: 300 }); clock = 604800000; assert.equal(r.refund(1), true); assert.deepStrictEqual(plain(r.revenue(5, 6)), [{ day: 5, orders: 0, revenue: 0 }, { day: 6, orders: 2, revenue: 500 }]); assert.deepStrictEqual(plain(r.revenue(6, 6)), [{ day: 6, orders: 2, revenue: 500 }]); assert.deepStrictEqual(r.verify(), []); db.exec("UPDATE orders SET status = 'refunded' WHERE id = 3; INSERT INTO daily_sales VALUES (2, 1, 1)"); assert.deepStrictEqual(r.verify(), [2, 6]); r.startExport('x'); assert.deepStrictEqual(r.work('x', 1), { status: 'done', rowsWritten: 3 }); assert.equal(r.download('x').split('\\n').length, 5);`),
       ],
       hints: [
         'A tx(fn) helper again; recordOrder and refund are the lesson 1 exercises inside it.',
@@ -989,6 +1011,8 @@ The database or the app logs statements slower than a threshold. Grouping them b
       `,
       tests: [
         t('fixes, creates and removes rows', `${RP} ${SUMMARY} assert.equal(typeof mod.repairDay, 'function', 'export repairDay'); db.exec('INSERT INTO daily_sales VALUES (10, 3, 4200), (11, 2, 4300), (13, 1, 99)'); assert.deepStrictEqual(mod.repairDay(db, 10), { before: { orders: 3, revenue: 4200 }, after: { orders: 2, revenue: 3500 } }); assert.deepStrictEqual(mod.repairDay(db, 12), { before: null, after: { orders: 1, revenue: 1200 } }); assert.deepStrictEqual(mod.repairDay(db, 13), { before: { orders: 1, revenue: 99 }, after: null }); assert.deepStrictEqual(mod.repairDay(db, 50), { before: null, after: null }); assert.deepStrictEqual(summary(), [{ day: 10, orders: 2, revenue_cents: 3500 }, { day: 11, orders: 2, revenue_cents: 4300 }, { day: 12, orders: 1, revenue_cents: 1200 }]); ${USABLE}`),
+        t("refunded orders are left out and other days are untouched", `${RP} ${SUMMARY} db.exec('INSERT INTO daily_sales VALUES (10, 3, 4200), (11, 7, 7)'); db.exec("UPDATE orders SET status = 'refunded' WHERE id = 2"); assert.deepStrictEqual(mod.repairDay(db, 10), { before: { orders: 3, revenue: 4200 }, after: { orders: 1, revenue: 1000 } }); assert.deepStrictEqual(summary(), [{ day: 10, orders: 1, revenue_cents: 1000 }, { day: 11, orders: 7, revenue_cents: 7 }]);`),
+        t("a day runs from its first millisecond up to the next day", `${RP} db.exec("INSERT INTO orders VALUES (7, 'x', 1, 'paid', 950399999), (8, 'y', 2, 'paid', 1036800000)"); assert.deepStrictEqual(mod.repairDay(db, 10), { before: null, after: { orders: 3, revenue: 3501 } }); assert.deepStrictEqual(mod.repairDay(db, 11), { before: null, after: { orders: 2, revenue: 4300 } });`),
       ],
       hints: ['Read the current row, aggregate the day\'s paid orders, then upsert or delete.', 'COUNT(*) = 0 means the row should not exist.'],
       skills: ['consistency', 'sql-aggregation'],

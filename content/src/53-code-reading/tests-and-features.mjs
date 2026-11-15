@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { t, has, ref, S, fence } from './_cr.mjs';
+import { readingTestsExtras, extendingExtras } from './w16-key-ideas.mjs';
 
 const M = 'tests-and-features';
 
@@ -134,7 +135,7 @@ Test 1, line 2: the input has spaces, a dollar sign, and a comma, and the output
       'It trims, lowercases, drops punctuation, and joins words with a hyphen',
       'It replaces every character with a hyphen',
       'It removes all vowels',
-      'It only works on strings without spaces',
+      'It only works on strings without spaces, and throws a TypeError otherwise',
     ],
     answer: 0,
     hints: ['Compare the input and output character by character.'],
@@ -190,7 +191,7 @@ Test 1, line 2: the input has spaces, a dollar sign, and a comma, and the output
       { text: 'Attempt 1 gives 100 and each attempt doubles (200, then 800 at attempt 4), so the delay is `100 * 2^(attempt - 1)`.',
         question: 'What does `nextDelay(20)` return?', options: ['10000', '52428800', 'It throws'], answer: 0 },
       { text: 'The cap test says 10000 is the default maximum, and `max` can lower it. Now look for missing promises.',
-        question: 'Which behavior does **no** test pin down?', options: ['Whether the delay includes random jitter', 'What attempt 0 returns', 'What a non-integer attempt does'], answer: 0 },
+        question: 'Which behavior does **no** test pin down?', options: ['Whether the delay includes random jitter', 'What attempt 0 returns', 'What a non-integer attempt such as 1.5 does'], answer: 0 },
       { text: 'Attempt 0 and non-integers are covered. Jitter is not mentioned, and every expected value is exact, so the current code has none. If your job runner needs jitter to avoid many clients retrying at once, add it in your code or add a test-backed option here. Tests told you the contract **and** its limits.' },
     ],
     hints: ['Treat each assertion as a worked example of a formula.'],
@@ -365,6 +366,7 @@ Test 1, line 2: the input has spaces, a dollar sign, and a comma, and the output
     explanation: 'The tests settle every judgment call: lines may be exactly `width` long (`<=`), long words are never split, and all whitespace, including newlines, collapses to single spaces. Without the "long word" test you could not know whether to split words or overflow.',
     skills: ['testing'],
   }),
+  ...readingTestsExtras,
   codeEx({
     slug: 'from-tests-parse-duration', title: 'Challenge: implement parseDuration from its tests', difficulty: 3,
     prompt: 'Export `parseDuration(text)`, which converts a duration string to milliseconds. Every rule is in the tests, including the error cases.\n\n' + DURATION.shown,
@@ -743,7 +745,7 @@ It reuses \`subtotal\`, rounds down like \`HALFSHIP\`, and appears in \`listCode
       { text: 'Listed first wins, so putting BULK at the start would change the result for existing tie cases from TENOFF to BULK. That is a behavior change nobody asked for.',
         question: 'Where should BULK go to keep every old result the same?', options: ['At the end of `RULES`', 'At the start of `RULES`', 'In a separate array checked first'], answer: 0 },
       { text: 'Appending keeps every existing tie resolving the same way, and `listCodes()` will show BULK last. Next, decide how to round 10%.',
-        question: 'How should the amount be rounded to match the existing rules?', options: ['Down with `Math.floor`, like HALFSHIP', 'Up with `Math.ceil`', 'Not at all; return fractional cents'], answer: 0 },
+        question: 'How should the amount be rounded to match the existing rules?', options: ['Down with `Math.floor`, like HALFSHIP', 'Up with `Math.ceil`', 'Not at all; return the fractional cents'], answer: 0 },
       { text: 'HALFSHIP rounds down, and amounts are integer cents, so BULK uses `Math.floor(subtotal(cart) / 10)`. Finally, add tests: BULK applies at exactly 10 items, not at 9, and the old TENOFF tie case still picks TENOFF.' },
     ],
     hints: ['Read the tie-breaking comment before you choose where the new entry goes.'],
@@ -1000,6 +1002,7 @@ It reuses \`subtotal\`, rounds down like \`HALFSHIP\`, and appears in \`listCode
     explanation: 'The feature slots into the existing pipeline: filter, then page, then summarize. Using the last id as the cursor works because the orders are sorted by id, an invariant stated in the module comment. Without that invariant, an id cursor would skip or repeat orders.',
     skills: ['pagination'],
   }),
+  ...extendingExtras,
   codeEx({
     slug: 'extend-editor-undo', title: 'Challenge: add undo and redo', difficulty: 3,
     prompt: 'Add `undo()` and `redo()` to the editor returned by `createEditor`.\n\n- `undo()` reverts the most recent applied (not yet undone) command and returns the text. With nothing to undo, it returns the text unchanged.\n- `redo()` re-applies the most recently undone command and returns the text. With nothing to redo, it returns the text unchanged.\n- Applying a new command clears the redo history.\n\nKeep `apply` and `text` working as before, including the error for unknown commands (which must not touch the history).',

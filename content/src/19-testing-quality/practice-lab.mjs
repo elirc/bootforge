@@ -956,7 +956,7 @@ When a checkpoint asks what a test reports, run it in your head the way the test
     prompt: 'Goal: write `verify(candidate)` for `clamp(n, min, max)`: it returns `min` below the range, `max` above it, and `n` itself inside (inclusive). It must reject defective versions.',
     steps: [
       { text: 'List the classes: below the range, inside it, above it. Start with one representative each, using the range 0 to 10: `clamp(-5, 0, 10)` is 0, `clamp(5, 0, 10)` is 5, `clamp(15, 0, 10)` is 10.',
-        question: 'A version writes `n >= max` where the contract says `n > max`. What does it return for `clamp(10, 0, 10)`?', options: ['10, the same as the contract', '0', 'undefined'], answer: 0 },
+        question: 'A version writes `n >= max` where the contract says `n > max`. What does it return for `clamp(10, 0, 10)`?', options: ['10, the same as the contract', '0', 'undefined, since min is exclusive'], answer: 0 },
       { text: 'It returns `max`, which is 10, the same value as `n`. At clamp\'s edges the "inside" and "outside" answers coincide, so that slip is harmless. Still add `clamp(0, 0, 10)` and `clamp(10, 0, 10)`: they pin the inclusive edges and catch defects such as an inside check written with `<` that falls through and returns `undefined` at the edges.',
         question: 'Another defect swaps the arguments: it returns `max` when `n < min`. Which existing case catches it?', options: ['`clamp(-5, 0, 10)` should be 0 but gives 10', '`clamp(5, 0, 10)`'], answer: 0 },
       { text: 'The below-range representative catches the swap. Finally, a defect might ignore `min` and `max` and always use 0 and 10. Add a case with a different range, such as `clamp(1, 2, 4)` which is 2.',
@@ -972,7 +972,7 @@ When a checkpoint asks what a test reports, run it in your head the way the test
     prompt: 'Goal: build `verify(candidate)` for `truncate(s, max)`: when `s.length <= max` return `s`; otherwise return the first `max - 1` characters plus `"…"` (so the result has length `max`).',
     steps: [
       { text: 'Start with one case per class: short text `truncate("hi", 5)` is `"hi"`, long text `truncate("hello world", 5)` is `"hell…"`.',
-        question: 'A defect uses `s.length < max` instead of `<=`. Which input exposes it?', options: ['A string of exactly `max` characters', 'A very long string', 'An empty string'], answer: 0 },
+        question: 'A defect uses `s.length < max` instead of `<=`. Which input exposes it?', options: ['A string of exactly `max` characters', 'A very long string of 10,000 characters', 'An empty string'], answer: 0 },
       { text: 'At exactly `max` characters, the contract returns `s` unchanged but the defect truncates it. Add `truncate("hello", 5)` is `"hello"`.',
         question: 'Another defect keeps `max` characters and then adds `"…"`, so the result is too long. Does `truncate("hello world", 5)` catch it?', options: ['Yes, it would return "hello…", not "hell…"', 'No'], answer: 0 },
       { text: 'The long case already catches the off-by-one in the slice. A stronger check also asserts the length: `assert.equal(candidate("hello world", 5).length, 5)`.',
@@ -1004,7 +1004,7 @@ When a checkpoint asks what a test reports, run it in your head the way the test
     prompt: 'Goal: test `stampRecord(record, deps)`, which returns `{ ...record, savedAt: deps.now() }` and calls `deps.log("saved " + record.id)`.',
     steps: [
       { text: 'Arrange the fakes: a clock that always returns 1700, and a spy logger that pushes into an array.\n\n```js\nconst calls = [];\nconst deps = { now: () => 1700, log: (m) => calls.push(m) };\n```',
-        question: 'Act: `const out = stampRecord({ id: "r1" }, deps);`. What should `out` equal?', options: ['`{ id: "r1", savedAt: 1700 }`', '`{ id: "r1" }`', 'It depends on the real time'], answer: 0 },
+        question: 'Act: `const out = stampRecord({ id: "r1" }, deps);`. What should `out` equal?', options: ['`{ id: "r1", savedAt: 1700 }`', '`{ id: "r1" }`', 'It depends on the real clock time'], answer: 0 },
       { text: 'Because the clock is fixed, `savedAt` is exactly 1700, so the test can use `deepStrictEqual`. Next, check the side effect.',
         question: 'What should `calls` contain after the act step?', options: ['`["saved r1"]`', '`[]`', '`["saved r1", "saved r1"]`'], answer: 0 },
       { text: 'Asserting the whole array checks the message **and** that it was logged exactly once. One more property: the input should not be mutated.',

@@ -1,4 +1,5 @@
 import { lesson, module_, quiz, outputEx, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
+import { expenseReducerExtras } from './w16-key-ideas.mjs';
 import { ref, S, drill, tested, FORMAT_USD, H, ELEMENTS, CATEGORIES_JS } from './_kit.mjs';
 
 const M = 'ui-state';
@@ -119,7 +120,7 @@ const total = visible.reduce((s, e) => s + e.amountCents, 0);
       [[[EX('e1', 100), EX('e2', 200)]], { byId: { e1: EX('e1', 100), e2: EX('e2', 200) }, ids: ['e1', 'e2'] }],
       [[[EX('b', 5), EX('a', 7)]], { byId: { b: EX('b', 5), a: EX('a', 7) }, ids: ['b', 'a'] }],
     ],
-    hints: ['One loop fills `byId`; `map` produces `ids`.'],
+    hints: ['One loop fills `byId`; `map` produces `ids`.', "`const byId = {}; for (const e of expenses) byId[e.id] = e;` then `ids = expenses.map((e) => e.id)`."],
     explanation: 'Keeping entities in a map and order in an array gives fast lookups by id and a stable display order. It is the shape every later action in this lesson works on.',
   }),
   tested({
@@ -241,7 +242,7 @@ export function selectTotals(state) {
       [[{ byId: { a: EX('a', 1250, 'food', '2026-10-02'), b: EX('b', 899, 'fun', '2026-10-09') }, ids: ['a', 'b'], filter: { category: 'housing', month: '2026-10' } }], { count: 0, totalCents: 0 }],
       [[{ byId: { a: EX('a', 1, 'food', '2026-10-02'), b: EX('b', 2, 'food', '2026-10-09') }, ids: ['a', 'b'], filter: { category: 'food', month: '2026-10' } }], { count: 2, totalCents: 3 }],
     ],
-    hints: ['Build on the visible list rather than re-implementing the filter.'],
+    hints: ['Build on the visible list rather than re-implementing the filter.', "`const visible = selectVisible(state)`; return `{ count: visible.length, totalCents: visible.reduce((s, e) => s + e.amountCents, 0) }`."],
     explanation: 'Composing selectors keeps the filter rules in one place: the footer total always agrees with the rows on screen because both come from `selectVisible`.',
   }),
   drill({
@@ -257,9 +258,10 @@ export function selectTotals(state) {
       [[{ category: 'food', month: '2026-10' }, { category: 'Food', month: '2026-13' }], { category: 'food', month: '2026-10' }],
       [[{ category: 'fun', month: '2026-10' }, { sort: 'amount' }], { category: 'fun', month: '2026-10' }],
     ],
-    hints: ['Start from a copy of the old filter and override valid fields only.'],
+    hints: ['Start from a copy of the old filter and override valid fields only.', "Validate `patch.category` against `['all', ...CATEGORIES]` and `patch.month` with `/^\\d{4}-(0[1-9]|1[0-2])$/` before copying each one."],
     explanation: 'Filter values often come from the URL or a select box, so the reducer guards them. Ignoring bad values keeps the state valid: a later selector never has to wonder whether `month` might be `"2026-13"`.',
   }),
+  ...expenseReducerExtras,
   tested({
     slug: 'full-reducer',
     title: 'Challenge: the complete expenses reducer',
@@ -496,7 +498,7 @@ export function AmountText({ cents }) {
       [[{ cents: -505 }], { type: 'span', props: { className: 'amount negative' }, children: ['-$5', { type: 'sup', props: {}, children: ['05'] }] }],
       [[{ cents: 0 }], { type: 'span', props: { className: 'amount' }, children: ['$0', { type: 'sup', props: {}, children: ['00'] }] }],
     ],
-    hints: ['Keep parts whose type is `minusSign`, `currency`, `integer` or `group` for the main text.'],
+    hints: ['Keep parts whose type is `minusSign`, `currency`, `integer` or `group` for the main text.', "Split the parts into the main text (minus sign, currency, integer, group) and the cents (the fraction part), then build the span from the two strings."],
     explanation: 'Selecting parts by type lets the component style the fraction separately without splitting on a `.` that another locale might not use. The class name flags negatives so CSS can color refunds.',
   }),
   parsonsEx({
@@ -536,8 +538,9 @@ export function ExpenseList({ expenses }) {
     cases: [
       [[{ expenses: [] }], { type: 'p', props: { className: 'empty' }, children: ['No expenses yet'] }],
       [[{ expenses: [EX('a', 1250, 'food', '2026-10-02', 'Lunch'), EX('b', 899, 'fun')] }], { type: 'ul', props: { className: 'expenses' }, children: [rowEl(EX('a', 1250, 'food', '2026-10-02', 'Lunch'), '$12.50'), rowEl(EX('b', 899, 'fun'), '$8.99'), { type: 'li', props: { key: 'total', className: 'total' }, children: ['Total: $21.49'] }] }],
+      [[{"expenses":[{"id":"a","amountCents":5,"currency":"USD","category":"food","note":"","spentOn":"2026-10-01","version":1},{"id":"b","amountCents":123400,"currency":"USD","category":"fun","note":"Concert","spentOn":"2026-10-02","version":1}]}], {"type":"ul","props":{"className":"expenses"},"children":[{"type":"li","props":{"key":"a","className":"expense food"},"children":[{"type":"span","props":{"className":"note"},"children":["(no note)"]},{"type":"span","props":{"className":"amount"},"children":["$0.05"]}]},{"type":"li","props":{"key":"b","className":"expense fun"},"children":[{"type":"span","props":{"className":"note"},"children":["Concert"]},{"type":"span","props":{"className":"amount"},"children":["$1,234.00"]}]},{"type":"li","props":{"key":"total","className":"total"},"children":["Total: $1,234.05"]}]}],
     ],
-    hints: ['Spread the mapped rows into `children`, then add the total row.'],
+    hints: ['Spread the mapped rows into `children`, then add the total row.', "Return the empty `p` first; otherwise `children: [...expenses.map((e) => ExpenseRow({ expense: e })), totalRow]`, with the total formatted from the summed cents."],
     explanation: 'The list composes `ExpenseRow` and adds a footer whose total is computed from the same props, so it can never disagree with the rows. The footer gets its own stable key so it is never confused with an expense.',
     skills: ['react-rendering'],
   }),
@@ -615,8 +618,9 @@ export function ExpenseList({ expenses }) {
       [[{ categories: [], active: 'all' }], { type: 'nav', props: { className: 'filters' }, children: [
         { type: 'button', props: { type: 'button', 'data-category': 'all', 'aria-pressed': 'true' }, children: ['All'] },
       ] }],
+      [[{"categories":["housing","transport","other"],"active":"all"}], {"type":"nav","props":{"className":"filters"},"children":[{"type":"button","props":{"type":"button","data-category":"all","aria-pressed":"true"},"children":["All"]},{"type":"button","props":{"type":"button","data-category":"housing","aria-pressed":"false"},"children":["Housing"]},{"type":"button","props":{"type":"button","data-category":"transport","aria-pressed":"false"},"children":["Transport"]},{"type":"button","props":{"type":"button","data-category":"other","aria-pressed":"false"},"children":["Other"]}]}],
     ],
-    hints: ['`aria-pressed` takes the strings `"true"` and `"false"`.'],
+    hints: ['`aria-pressed` takes the strings `"true"` and `"false"`.', "Map over `['all', ...categories]`; the label is `'All'` or `c[0].toUpperCase() + c.slice(1)`, and `aria-pressed` is `String(c === active)`."],
     explanation: '`aria-pressed` tells assistive technology which toggle is on, and `type: "button"` stops the buttons from submitting a surrounding form. The `data-category` value is what a click handler would dispatch in a `filterChanged` action.',
     skills: ['react-rendering'],
   }),
@@ -702,7 +706,7 @@ export function MonthView({ month, expenses }) {
         { day: '2026-09-30', totalCents: 1, items: [EX('x', 1, 'food', '2026-09-30')] },
       ]],
     ],
-    hints: ['A `Map` from day to items keeps each day\'s items in input order.'],
+    hints: ['A `Map` from day to items keeps each day\'s items in input order.', "Push each expense into its day's array in a `Map`, then sort the days with a string comparison, newest first, and sum each day's items."],
     explanation: 'This is the data half of the month view, separated from rendering. Keeping it as a plain function makes the grouping easy to test, and the component becomes a simple map over the groups.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'rendering', 'month-view'),

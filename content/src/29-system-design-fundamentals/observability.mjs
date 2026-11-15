@@ -112,6 +112,7 @@ When you only have **histogram buckets** (counts per latency range) you cannot s
           tests: [
             t('fixed field order and sorted extras', `assert.equal(typeof mod.formatLogLine, 'function', 'export formatLogLine'); const line = mod.formatLogLine({ userId: 7, msg: 'login', route: '/login', level: 'info', ts: 1000 }); assert.equal(typeof line, 'string'); assert.ok(!line.includes('\\n')); assert.deepStrictEqual(Object.keys(JSON.parse(line)), ['ts', 'level', 'msg', 'route', 'userId']);`),
             t('secrets are redacted case-insensitively', `const input = { ts: 1, level: 'warn', msg: 'auth', password: 'hunter2', Token: 'abc', Authorization: 'Bearer x', user: 'u1' }; const line = mod.formatLogLine(input); assert.ok(!line.includes('hunter2') && !line.includes('abc') && !line.includes('Bearer'), 'no secret may appear'); assert.deepStrictEqual(JSON.parse(line), { ts: 1, level: 'warn', msg: 'auth', Authorization: '[REDACTED]', Token: '[REDACTED]', password: '[REDACTED]', user: 'u1' }); assert.equal(input.password, 'hunter2', 'do not mutate the input');`),
+            t("only top-level keys are redacted, and the input is untouched", "const input = { msg: 'm', ts: 5, level: 'error', meta: { token: 'keep' } }; const before = JSON.stringify(input); assert.equal(mod.formatLogLine(input), '{\"ts\":5,\"level\":\"error\",\"msg\":\"m\",\"meta\":{\"token\":\"keep\"}}'); assert.equal(JSON.stringify(input), before);"),
           ],
           hints: ['Destructure `{ ts, level, msg, ...rest }`, then build a new object in the order you want.', 'JSON.stringify preserves insertion order for string keys.'],
           why: 'Consistent field order and names make lines easy to scan and to query, and redacting at the moment of writing is the only safe place: once a token is in the log pipeline it is copied to every downstream system. The same rest-destructuring and key sorting from Arrays & Objects does all the work.',
@@ -151,6 +152,7 @@ When you only have **histogram buckets** (counts per latency range) you cannot s
           tests: [
             t('level threshold', `assert.equal(typeof mod.filterLogs, 'function', 'export filterLogs'); const logs = [{ ts: 1, level: 'debug', service: 'api' }, { ts: 2, level: 'warn', service: 'api' }, { ts: 3, level: 'error', service: 'db' }, { ts: 4, level: 'trace', service: 'api' }, { ts: 5, level: 'info', service: 'db' }]; assert.deepStrictEqual(mod.filterLogs(logs, { minLevel: 'warn' }).map((e) => e.ts), [2, 3]); assert.deepStrictEqual(mod.filterLogs(logs, {}).map((e) => e.ts), [1, 2, 3, 5]);`),
             t('service and since combine', `const logs = [{ ts: 10, level: 'info', service: 'api' }, { ts: 20, level: 'error', service: 'api' }, { ts: 30, level: 'info', service: 'db' }, { ts: 40, level: 'warn', service: 'api' }]; assert.deepStrictEqual(mod.filterLogs(logs, { service: 'api', since: 20 }).map((e) => e.ts), [20, 40]); assert.deepStrictEqual(mod.filterLogs(logs, { minLevel: 'info', since: 41 }), []);`),
+            t("defaults keep every known level; unknown levels are dropped", "const logs = [{ ts: 1, level: 'eror', service: 'api' }, { ts: 2, level: 'debug', service: 'api' }, { ts: 3, level: 'info', service: 'db' }]; assert.deepStrictEqual(mod.filterLogs(logs, {}), [logs[1], logs[2]]); assert.deepStrictEqual(mod.filterLogs(logs, { minLevel: 'error' }), []); assert.deepStrictEqual(mod.filterLogs(logs, { since: 3, service: 'db' }), [logs[2]]);"),
           ],
           hints: ['Map level names to numbers so "at or above" is a numeric comparison.', 'An unknown level maps to undefined; reject it explicitly.'],
           why: 'This is the query every log tool runs first: narrow by severity, by service and by time window. Ranking levels as numbers turns a string comparison problem into a numeric one, and dropping unknown levels stops a typo such as "eror" from silently passing every filter.',
@@ -168,6 +170,7 @@ When you only have **histogram buckets** (counts per latency range) you cannot s
           tests: [
             t('groups into one-minute buckets', `assert.equal(typeof mod.bucketCounts, 'function', 'export bucketCounts'); const ev = [{ ts: 125000, name: 'error' }, { ts: 60000, name: 'req' }, { ts: 119999, name: 'req' }, { ts: 120000, name: 'req' }, { ts: 61000, name: 'error' }, { ts: 0, name: 'req' }]; assert.deepStrictEqual(mod.bucketCounts(ev, 60000), [{ bucket: 0, counts: { req: 1 } }, { bucket: 60000, counts: { req: 2, error: 1 } }, { bucket: 120000, counts: { req: 1, error: 1 } }]);`),
             t('no events', `assert.deepStrictEqual(mod.bucketCounts([], 1000), []);`),
+            t("unsorted input and the zero bucket", "assert.deepStrictEqual(mod.bucketCounts([{ ts: 2500, name: 'a' }, { ts: 10, name: 'b' }, { ts: 999, name: 'a' }, { ts: 2000, name: 'a' }], 1000), [{ bucket: 0, counts: { b: 1, a: 1 } }, { bucket: 2000, counts: { a: 2 } }]);"),
           ],
           hints: ['A Map from bucket start to a counts object works well.', 'Sort the buckets numerically at the end.'],
           why: 'Every metrics backend stores pre-aggregated buckets because keeping each raw event forever is too expensive. The bucket boundary rule (119999 is in the 60000 bucket, 120000 starts the next) is the same floor-division trick used to group timestamps by day, and the counting is the reduce-into-object pattern from Arrays & Objects.',
@@ -244,6 +247,7 @@ When you only have **histogram buckets** (counts per latency range) you cannot s
           tests: [
             t('separate tails per route', `assert.equal(typeof mod.p95ByRoute, 'function', 'export p95ByRoute'); const reqs = []; for (let i = 1; i <= 20; i++) reqs.push({ route: '/search', ms: i * 10 }); reqs.push({ route: '/health', ms: 2 }, { route: '/health', ms: 1 }); assert.deepStrictEqual(mod.p95ByRoute(reqs), { '/search': 190, '/health': 2 });`),
             t('empty', `assert.deepStrictEqual(mod.p95ByRoute([]), {});`),
+            t("unsorted input, nearest rank rounds up", "const reqs = [{ route: '/one', ms: 7 }]; for (let i = 19; i >= 1; i--) reqs.push({ route: '/x', ms: i }); assert.deepStrictEqual(mod.p95ByRoute(reqs), { '/one': 7, '/x': 19 });"),
           ],
           hints: ['Group latencies by route first.', 'Then apply the nearest-rank formula to each sorted group.'],
           why: 'A single global p95 blends a fast health check with a slow search and hides which route is in trouble. Grouping before computing percentiles is the same group-then-reduce pattern as the latency-report challenge, without the time buckets and error rates.',
@@ -410,7 +414,7 @@ Dashboards are for humans who are already looking; **alerts** decide when to wak
         'Speeding up search, because it is on the critical path',
         'Speeding up auth, because it starts first',
         'Speeding up either one equally',
-        'Neither; parallel children never affect the parent',
+        'Neither; parallel children never affect the duration of the parent',
       ],
       answer: 0,
       hints: ['Which child finishes last? The parent cannot finish before it.'],
@@ -423,7 +427,7 @@ Dashboards are for humans who are already looking; **alerts** decide when to wak
       prompt: 'A service has a 99.9% availability SLO over 30 days. In the last hour 1.44% of requests failed. What is the burn rate, and what does it mean?',
       options: [
         '14.4: at this pace the whole 30-day error budget is gone in about 2 days',
-        '1.44: the service is slightly over budget',
+        '1.44: the service is slightly over budget and runs out near the end of the window',
         '0.0144: the service is well within budget',
         '99.9: the service is meeting its SLO',
       ],
@@ -506,6 +510,7 @@ Dashboards are for humans who are already looking; **alerts** decide when to wak
           tests: [
             t('ranks services by self time', `assert.equal(typeof mod.serviceTime, 'function', 'export serviceTime'); const spans = [{ id: '1', parentId: null, service: 'gateway', start: 0, end: 200 }, { id: '2', parentId: '1', service: 'orders', start: 10, end: 160 }, { id: '3', parentId: '2', service: 'postgres', start: 20, end: 140 }, { id: '4', parentId: '1', service: 'auth', start: 160, end: 190 }]; assert.deepStrictEqual(mod.serviceTime(spans), [{ service: 'postgres', ms: 120 }, { service: 'auth', ms: 30 }, { service: 'orders', ms: 30 }, { service: 'gateway', ms: 20 }]);`),
             t('same service across spans adds up and clamps at 0', `const spans = [{ id: 'a', parentId: null, service: 'api', start: 0, end: 10 }, { id: 'b', parentId: 'a', service: 'db', start: 0, end: 8 }, { id: 'c', parentId: 'a', service: 'db', start: 0, end: 8 }]; assert.deepStrictEqual(mod.serviceTime(spans), [{ service: 'db', ms: 16 }, { service: 'api', ms: 0 }]);`),
+            t("several roots, ties sorted by service", "const spans = [{ id: '1', parentId: null, service: 'b', start: 0, end: 30 }, { id: '2', parentId: null, service: 'a', start: 5, end: 45 }, { id: '3', parentId: '2', service: 'c', start: 5, end: 15 }]; assert.deepStrictEqual(mod.serviceTime(spans), [{ service: 'a', ms: 30 }, { service: 'b', ms: 30 }, { service: 'c', ms: 10 }]);"),
           ],
           hints: ['First sum child durations per parent id.', 'Then accumulate each span\'s clamped self time into its service.'],
           why: 'Ranking by self time rather than total duration avoids blaming the gateway for everything beneath it: its 200 ms includes the database\'s 120 ms. Under the stated sequential-children assumption the simple subtraction is exact; the clamp guards against reports that violate it.',

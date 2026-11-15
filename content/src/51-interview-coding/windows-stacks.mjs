@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
 import { drill } from './_kit.mjs';
+import { windowExtras, stackExtras } from './w16-key-ideas.mjs';
 
 const C = 'interview-coding/windows-stacks';
 
@@ -48,7 +49,7 @@ Trace \`[1, 1, 0, 0, 1]\` with k = 1: the window grows to \`[1, 1, 0]\` (length 
   quiz({
     slug: 'quiz-window-signal',
     prompt: 'Which problem is the best fit for a **variable** sliding window?',
-    options: ['Longest substring that contains at most two distinct letters', 'Number of pairs anywhere in the array that sum to 10', 'Shortest path between two cells in a maze', 'Sum of every element at an even index'],
+    options: ['Longest substring that contains at most two distinct letters', 'Number of pairs anywhere in the array that sum to 10, counted in one pass', 'Shortest path between two cells in a maze', 'Sum of every element at an even index'],
     answer: 0,
     hints: ['Look for "contiguous" and a rule that a smaller window keeps satisfying.'],
     explanation: 'A substring is contiguous, and "at most two distinct letters" stays true when you shrink a valid window, so grow-then-shrink works. Pairs anywhere are not contiguous (use a hash map), and a maze is a BFS problem.',
@@ -78,9 +79,9 @@ Trace \`[1, 1, 0, 0, 1]\` with k = 1: the window grows to \`[1, 1, 0]\` (length 
     prompt: 'Problem: return the length of the longest substring of `s` containing at most `k` distinct characters.',
     steps: [
       { text: '**Clarify.** "k = 0 means the answer is 0. Empty string gives 0. Characters are case-sensitive." **Brute force:** "Check every substring and count its distinct characters: O(n²) substrings, so O(n²) or worse."',
-        question: 'What makes this a sliding window problem?', options: ['Substrings are contiguous, and shrinking a valid window keeps it valid', 'The string is sorted', 'We need the k most common letters'], answer: 0 },
+        question: 'What makes this a sliding window problem?', options: ['Substrings are contiguous, and shrinking a valid window keeps it valid', 'The string is sorted', 'We need the k most common letters, and a sliding window can count them incrementally'], answer: 0 },
       { text: '**Optimize.** Keep a window `[lo, hi]` and a Map of character counts. Grow `hi` one character at a time.',
-        question: 'When must the window shrink?', options: ['When the Map has more than k keys', 'When the window is longer than k', 'When a character repeats'], answer: 0 },
+        question: 'When must the window shrink?', options: ['When the Map has more than k keys', 'When the window is longer than k chars', 'When a character repeats'], answer: 0 },
       { text: 'While `counts.size > k`, decrement `s[lo]` and move `lo` right. When a count reaches 0, **delete** that key, otherwise `size` never drops.',
         question: 'For `"eceba"` with k = 2, what is the answer?', options: ['3', '4', '2'], answer: 0 },
       { text: '**Test.** `"eceba"`: the window `"ece"` has 2 distinct (length 3). Adding `b` forces shrinking to `"eb"`, then `"ba"`. Answer 3. `"aa"`, k = 1 → 2.\n\n```js\nfunction longestKDistinct(s, k) {\n  const counts = new Map();\n  let lo = 0, best = 0;\n  for (let hi = 0; hi < s.length; hi++) {\n    counts.set(s[hi], (counts.get(s[hi]) ?? 0) + 1);\n    while (counts.size > k) {\n      const c = counts.get(s[lo]) - 1;\n      if (c === 0) counts.delete(s[lo]); else counts.set(s[lo], c);\n      lo++;\n    }\n    best = Math.max(best, hi - lo + 1);\n  }\n  return best;\n}\n```\n\n**Complexity:** O(n) time, O(k) space for the Map.' },
@@ -320,6 +321,7 @@ Trace \`[1, 1, 0, 0, 1]\` with k = 1: the window grows to \`[1, 1, 0]\` (length 
     hints: ['Which index just left the window when index i entered?'],
     explanation: 'When index i enters, index i − k leaves, so the sum updates in O(1). The largest sum gives the largest average, and dividing once at the end avoids repeated floating-point work.',
   }),
+  ...windowExtras,
   drill({
     slug: 'min-window', title: 'Challenge: minimum window substring', difficulty: 3,
     prompt: 'Export `minWindow(s, t)`. Return the shortest substring of `s` that contains every character of `t` (including repeats). If there are several of the same length, return the leftmost. Return `""` if there is none.',
@@ -402,7 +404,7 @@ Trace \`[2, 1, 3]\`: push 0 (value 2), push 1 (value 1, smaller, waits). At 3, p
   quiz({
     slug: 'quiz-stack-signal',
     prompt: 'Which question is a monotonic stack built for?',
-    options: ['For each bar, the index of the next shorter bar to its right', 'The k most frequent words', 'Whether a graph has a cycle', 'The median of a stream of numbers'],
+    options: ['For each bar, the index of the next shorter bar to its right', 'The k most frequent words', 'Whether a graph has a cycle', 'The median of a stream of numbers, updated after each new value'],
     answer: 0,
     hints: ['"Next" plus "shorter/greater" is the signal.'],
     explanation: 'A "next smaller to the right" question is answered by keeping unresolved bars on a stack until a shorter bar pops them. Frequencies use a map and heap, cycles use DFS or topological order, and a running median uses two heaps.',
@@ -435,9 +437,9 @@ Trace \`[2, 1, 3]\`: push 0 (value 2), push 1 (value 1, smaller, waits). At 3, p
     prompt: 'Problem: for each day, return how many days you must wait for a warmer temperature, or 0 if none comes.',
     steps: [
       { text: '**Clarify.** "Strictly warmer, so an equal temperature does not count. Empty input returns an empty array." **Brute force:** "For each day, scan forward. O(n²) when temperatures keep falling."',
-        question: 'What is the repeated work in the brute force?', options: ['Rescanning the same later days for many earlier days', 'Sorting the temperatures', 'Computing averages'], answer: 0 },
+        question: 'What is the repeated work in the brute force?', options: ['Rescanning the same later days for many earlier days', 'Sorting the temperatures again before every comparison', 'Computing averages'], answer: 0 },
       { text: '**Optimize.** "Days that are still waiting for a warmer day can wait together on a stack. When a warm day arrives, it answers every cooler day on top of the stack."',
-        question: 'What should the stack hold so you can compute the wait?', options: ['Indices of the days', 'Temperatures only', 'The answers so far'], answer: 0 },
+        question: 'What should the stack hold so you can compute the wait?', options: ['Indices of the days', 'Temperatures only', 'The answers computed so far'], answer: 0 },
       { text: 'Store **indices**. When day `i` pops day `j`, the answer for `j` is `i - j`. The stack stays in decreasing temperature order.',
         question: 'For `[73, 74, 75, 71, 69, 72, 76, 73]`, what is the answer for day 2 (75)?', options: ['4', '1', '0'], answer: 0 },
       { text: '**Test.** Day 2 (75) waits until day 6 (76): 6 − 2 = 4. The full answer is `[1, 1, 4, 2, 1, 1, 0, 0]`.\n\n```js\nfunction dailyTemperatures(temps) {\n  const out = new Array(temps.length).fill(0);\n  const stack = [];\n  for (let i = 0; i < temps.length; i++) {\n    while (stack.length && temps[stack.at(-1)] < temps[i]) {\n      const j = stack.pop();\n      out[j] = i - j;\n    }\n    stack.push(i);\n  }\n  return out;\n}\n```\n\n**Complexity:** O(n) time (each index pushed and popped once), O(n) space.' },
@@ -495,7 +497,7 @@ Trace \`[2, 1, 3]\`: push 0 (value 2), push 1 (value 1, smaller, waits). At 3, p
       [[[50, 50, 50]], [0, 0, 0]],
       [[[]], []],
     ],
-    hints: ['Same scan as next greater, but store indices and record a distance.'],
+    hints: ['Same scan as next greater, but store indices and record a distance.', "Keep a stack of indices whose answer is still unknown. While `temps[i]` is warmer than the day on top, pop it and set `out[top] = i - top`. Days left on the stack keep 0."],
     why: 'Recognizing this as "next greater, reported as a distance" is the pattern match. Indices on the stack give both the temperature (by lookup) and the distance (by subtraction).',
     skills: ['problem-solving'],
   }),
@@ -662,6 +664,7 @@ Trace \`[2, 1, 3]\`: push 0 (value 2), push 1 (value 1, smaller, waits). At 3, p
     explanation: 'Line 9 pushes temperatures, so `j` is a temperature like 73, and `out[73] = i - 73` writes far outside the array. The stack must hold indices: `stack.push(i)`, with the comparison reading `temps[stack.at(-1)]`. The symptom appears on line 7, but the cause is what was pushed.',
     skills: ['debugging', 'problem-solving'],
   }),
+  ...stackExtras,
   drill({
     slug: 'largest-rectangle', title: 'Challenge: largest rectangle in a histogram', difficulty: 3,
     prompt: 'Export `largestRectangleArea(heights)`. Bars have width 1. Return the area of the largest rectangle that fits entirely under the histogram. Aim for O(n).',

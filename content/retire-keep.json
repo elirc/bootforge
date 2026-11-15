@@ -1,0 +1,4 @@
+{
+  "about": "Explicit keeps for tools/retire-plan.mjs: an id listed here is never retired, and a listed id that content/retired.json pins as retired comes back on the next write run. Map each exercise id to the reason it must stay.",
+  "keep": {}
+}

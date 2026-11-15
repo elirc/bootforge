@@ -35,10 +35,10 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       prompt:
         'An `orders` table stores `customer_email` on every order. The customer changes their email. What is the normalization problem called, and what is the fix?',
       options: [
-        "An update anomaly; store the email once in `customers` and reference it by key",
+        "An update anomaly: one fact lives in many rows that can diverge; store the email once in `customers` and reference it",
         'A deadlock — two rows cannot be updated at once',
         'There is no problem; duplicating data is always faster',
-        'A race condition — fixed by retrying the UPDATE',
+        'A race condition: two concurrent UPDATEs on the same email interleave, which is fixed by retrying the UPDATE in a loop',
       ],
       answer: 0,
       skills: ['schema-design'],
@@ -49,23 +49,23 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       slug: 'quiz-junction-table',
       prompt: 'Students take many courses; courses have many students. How is a many-to-many relationship modeled in SQL?',
       options: [
-        'A junction table of (student_id, course_id) rows',
-        'A `course_ids` TEXT column on students holding a comma-separated list',
+        'A junction table of (student_id, course_id) rows, each foreign-keyed to its side, with the pair unique',
+        'A `course_ids` TEXT column on students holding a comma-separated list of all the course ids each student takes',
         'Repeating columns: course1, course2, course3 on the students table',
         'Two LEFT JOINs with no extra table',
       ],
       answer: 0,
       skills: ['schema-design'],
       explanation:
-        'SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying ("who takes SQL?") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand. Each of the two columns is a foreign key to its side, and the pair is made unique so the same enrolment cannot be stored twice.',
+        'SQL has no array-valued relationship — the junction table *is* the many-to-many, one row per edge. The comma-list and repeated-column designs both break querying ("who takes SQL?") and integrity (no FK can point inside a string). Joins then reassemble either direction of the relationship on demand.',
     }),
     quiz({
       slug: 'quiz-db-vs-app-validation',
       prompt: 'Your Express handler already validates `price > 0`. Why still declare `CHECK (price_cents > 0)` in the schema?',
       options: [
-        'Other services, migrations and admin consoles write to the same table; the constraint guards every path',
+        'The handler is one door among many — other services, migrations, admin consoles, and bugs write to the same table; the constraint guards the data itself, unconditionally',
         'CHECK makes SELECTs faster',
-        'JavaScript compares numbers as floating point, so the handler\'s `price > 0` check can pass for a negative price',
+        'Because JavaScript cannot compare numbers reliably',
         'No reason — it is pure duplication',
       ],
       answer: 0,
@@ -78,10 +78,10 @@ Beyond keys, \`CHECK\` encodes row-level business rules — \`CHECK (price_cents
       prompt:
         'For `comments.post_id REFERENCES posts(id)` and `tasks.assignee_id REFERENCES users(id)`, which ON DELETE choices usually fit?',
       options: [
-        'Comments: CASCADE; assignee: SET NULL',
+        'Comments: CASCADE (a comment means nothing without its post); assignee: SET NULL (the task outlives the departed user)',
         'Both CASCADE — children should always die with parents',
         'Both SET NULL — deleting data is always wrong',
-        'Both the default RESTRICT — never allow deleting referenced rows',
+        'Both the default RESTRICT, so that no post and no user that other rows still reference can ever be deleted from the database',
       ],
       answer: 0,
       skills: ['schema-design', 'data-integrity'],
@@ -116,6 +116,7 @@ assert.throws(() => db.prepare('INSERT INTO enrollments (student_id, course_id) 
             },
           ],
           hint: 'The composite PRIMARY KEY (student_id, course_id) is declared as its own line inside the table, after the columns.',
+          nudge: "A many-to-many link is its own table holding one foreign key to each side.",
           why: 'The pair-as-primary-key does double duty: it is the row\'s identity and a uniqueness guarantee, so "enrolled twice" is not a bug to debug but a state that cannot be stored. The FKs anchor each end — an enrollment of student 99 dies at the engine, not in a support ticket.',
         },
         {
@@ -148,6 +149,7 @@ assert.throws(() => db.prepare('UPDATE products SET qty = -1 WHERE name = ?').ru
             },
           ],
           hint: 'CHECK and DEFAULT sit inline on the column: qty INTEGER NOT NULL DEFAULT 0 CHECK (qty >= 0).',
+          nudge: "Column rules sit right after the column type: NOT NULL, DEFAULT and CHECK can all be chained.",
           why: 'The two checks encode different rules — a free product is a pricing bug (> 0) while an empty shelf is normal (>= 0) — and DEFAULT 0 makes the common case ergonomic. The UPDATE probe matters: constraints guard the table state through every write path, forever.',
         },
         {
@@ -177,6 +179,7 @@ assert.throws(() => db.prepare("INSERT INTO events (title, starts_at, ends_at) V
             },
           ],
           hint: 'A CHECK that mentions two columns must be declared at table level — its own entry after the column list.',
+          nudge: "A rule that compares two columns cannot belong to either column, so it goes at the table level.",
           why: 'Column CHECKs see one column; relationships between columns need a table-level CHECK, written after the columns like the composite PK was. ISO-8601 strings compare correctly as text, so ends_at > starts_at is a real chronological rule. The strict > also rejects zero-duration events — boundaries are where constraint bugs live.',
         },
         {
@@ -210,6 +213,7 @@ assert.throws(() => db.prepare('INSERT INTO reviews (user_id, product_id, rating
             },
           ],
           hint: 'Unlike enrollments, this table keeps a surrogate id — the pair rule becomes UNIQUE (user_id, product_id) instead of the primary key.',
+          nudge: "Keep the id as the primary key and add a separate uniqueness rule over the pair of columns.",
           why: 'When a table wants a convenient single-column id (for URLs, foreign keys from elsewhere) the business rule moves from composite PK to composite UNIQUE — same enforcement, different identity. BETWEEN makes the rating range self-documenting. The anti-pattern this kills: an id-only reviews table where one angry user files 400 one-star reviews.',
         },
       ],
@@ -221,7 +225,7 @@ assert.throws(() => db.prepare('INSERT INTO reviews (user_id, product_id, rating
           solutionDdl: p.ddl,
           probes: p.probes,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint].filter(Boolean),
           explanation: p.why,
           skills: ['schema-design', 'data-integrity'],
         })

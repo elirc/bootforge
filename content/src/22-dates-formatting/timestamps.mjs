@@ -65,6 +65,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: ['2024-01-01T00:00:00Z'], expect: 1704067200000 },
           ],
           sol: "export function isoToMillis(iso) {\n  return Date.parse(iso);\n}",
+          nudge: "Epoch milliseconds are a plain number. Which built-in turns an ISO string into one?",
           hint: 'Date.parse does exactly this.',
           why: 'Date.parse converts any ISO-8601 string to epoch milliseconds in one call. Because the inputs carry an explicit Z, the result is machine-independent — the parse never consults the local timezone.',
         },
@@ -77,6 +78,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: [1704067200000], expect: '2024-01-01T00:00:00.000Z' },
           ],
           sol: "export function millisToIso(ms) {\n  return new Date(ms).toISOString();\n}",
+          nudge: "Go from the number back to a Date object, then ask the Date for its canonical UTC text.",
           hint: 'Wrap the number in a Date, then toISOString.',
           why: 'new Date(ms) stores the number as-is, and toISOString renders it in the one canonical UTC format. This is the inverse of Date.parse; chaining the two is a lossless round trip.',
         },
@@ -89,6 +91,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: [946684800], expect: '2000-01-01T00:00:00.000Z' },
           ],
           sol: "export function secondsToIso(seconds) {\n  return new Date(seconds * 1000).toISOString();\n}",
+          nudge: "Check the unit: JWT-style timestamps count seconds, but Date counts milliseconds.",
           hint: 'JavaScript Dates want milliseconds — multiply by 1000 first.',
           why: 'JavaScript Dates always count milliseconds, while Unix tooling usually counts seconds. The ×1000 conversion at the boundary is tiny but critical: forgetting it lands you in January 1970, and applying it twice overflows into a far-future date.',
         },
@@ -101,6 +104,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: ['2024-01-01T00:00:00.500Z'], expect: 1704067200 },
           ],
           sol: "export function isoToSeconds(iso) {\n  return Math.floor(Date.parse(iso) / 1000);\n}",
+          nudge: "Two steps: get milliseconds, then convert units without keeping a fraction.",
           hint: 'Parse to millis, divide by 1000, floor.',
           why: 'Dividing epoch millis by 1000 gives seconds, but a .500Z timestamp would produce a fraction — Math.floor truncates toward the start of the second, which is the convention Unix timestamps use. Without the floor you would hand an API a non-integer timestamp.',
         },
@@ -113,6 +117,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: ['2024-06-15T08:30:00.000Z'], expect: '2024-06-15T08:30:00.000Z' },
           ],
           sol: "export function canonicalInstant(iso) {\n  return new Date(Date.parse(iso)).toISOString();\n}",
+          nudge: "Different spellings of one instant become the same text once you go through a Date.",
           hint: 'Parse, then re-serialize with toISOString.',
           why: 'Parsing collapses every equivalent spelling — missing milliseconds, explicit offsets — down to one epoch number, and toISOString prints that number one way. The second case shows why this matters: 05:00 at +05:00 offset IS midnight UTC, and canonicalizing makes equal instants compare equal as strings.',
         },
@@ -125,6 +130,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: ['2024-13-01T00:00:00Z'], expect: false },
           ],
           sol: "export function isValidInstant(s) {\n  return !Number.isNaN(Date.parse(s));\n}",
+          nudge: "An unparseable string does not throw; it gives back a special number. Test for that number.",
           hint: 'Date.parse returns NaN for garbage — check with Number.isNaN.',
           why: 'Date.parse signals failure with NaN rather than throwing, so Number.isNaN is the detector. Month 13 fails the ISO grammar outright. Beware the limits of this check, though: a syntactically valid but impossible day like 2024-02-30 can roll over to March instead of failing — strict calendar validation needs explicit range checks.',
         },
@@ -137,6 +143,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
             { args: ['2024-03-10T12:00:00Z', '2024-03-10T12:00:00Z'], expect: 0 },
           ],
           sol: "export function secondsSince(iso, nowIso) {\n  return Math.floor((Date.parse(nowIso) - Date.parse(iso)) / 1000);\n}",
+          nudge: "Do not read the real clock: nowIso is the current time. Parse both strings and compare them.",
           hint: 'Subtract the two parsed values; the difference is already in ms.',
           why: 'Elapsed time is a subtraction of two epoch numbers — no calendar logic required. The key design choice is that now arrives as a parameter: the function is pure, so a test can pin both instants and the answer never changes between runs or machines.',
         },
@@ -146,6 +153,8 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
           cases: [
             { args: ['2024-03-10T12:34:56Z'], expect: { year: 2024, month: 3, day: 10, hour: 12, minute: 34, second: 56 } },
             { args: ['1999-12-31T23:59:59Z'], expect: { year: 1999, month: 12, day: 31, hour: 23, minute: 59, second: 59 } },
+            { args: ['2024-03-10T01:30:00+05:00'], expect: { year: 2024, month: 3, day: 9, hour: 20, minute: 30, second: 0 }, label: 'offset input lands on the previous UTC day' },
+            { args: ['2025-01-01T00:00:00Z'], expect: { year: 2025, month: 1, day: 1, hour: 0, minute: 0, second: 0 }, label: 'January is month 1' },
           ],
           sol: code`
             export function utcParts(iso) {
@@ -160,6 +169,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
               };
             }
           `,
+          nudge: "Build the Date once and read each field with a UTC getter, never a local one.",
           hint: 'getUTCFullYear / getUTCMonth / getUTCDate / getUTCHours / getUTCMinutes / getUTCSeconds — and getUTCMonth is 0-based.',
           why: 'The UTC getter family reads the instant without consulting the machine timezone, which is what keeps results identical everywhere. getUTCMonth is 0-based (March is 2), so the +1 converts to the 1-12 numbering humans and databases use — the single most common off-by-one in date code.',
         },
@@ -176,7 +186,7 @@ Line by line: \`Date.parse\` turns an ISO string into epoch millis. \`new Date(m
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -324,6 +334,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
             { args: ['2024-06-01T00:00:00Z', '2024-05-31T23:59:59Z'], expect: false },
           ],
           sol: "export function isBefore(aIso, bIso) {\n  return Date.parse(aIso) < Date.parse(bIso);\n}",
+          nudge: "Comparing the ISO strings breaks when offsets differ; compare the instants as numbers.",
           hint: 'Parse both and use <.',
           why: 'Once parsed, "before" is simply the < operator on numbers. The second case shows why strictness matters: an instant is not before itself, so equal instants (even spelled with and without milliseconds) return false.',
         },
@@ -336,6 +347,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
             { args: ['2024-01-01T00:00:00Z', '2024-01-01T00:00:01Z'], expect: false },
           ],
           sol: "export function isSameInstant(aIso, bIso) {\n  return Date.parse(aIso) === Date.parse(bIso);\n}",
+          nudge: "'10:00Z' and '12:00+02:00' are different text for the same moment. Compare what they mean, not how they are written.",
           hint: 'Equal instants parse to equal epoch numbers.',
           why: 'String comparison would call the first two pairs different, but both sides parse to identical epoch millis. This is the core reason to normalize to numbers before comparing: the many legal spellings of one instant all collapse to one value.',
         },
@@ -348,6 +360,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
             { args: [['2024-03-10T12:00:00Z', '2024-03-10T06:59:00-05:00']], expect: '2024-03-10T11:59:00.000Z' },
           ],
           sol: "export function earliest(isoList) {\n  const min = Math.min(...isoList.map(Date.parse));\n  return new Date(min).toISOString();\n}",
+          nudge: "Comparing as numbers is reliable; comparing strings is not when offsets vary. Convert, pick, convert back.",
           hint: 'Map to epoch ms, Math.min, convert back.',
           why: 'Math.min over the parsed values finds the smallest epoch number — the earliest instant — regardless of input order or spelling. Returning the canonical form (rather than the original string) gives callers a predictable format; the third case returns a string that appears in neither input spelling.',
         },
@@ -382,6 +395,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
               return [...rows].sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt));
             }
           `,
+          nudge: "sort mutates and compares strings by default; you need a copy and a numeric comparator.",
           hint: 'Copy with [...rows], then sort with a comparator that subtracts parsed timestamps.',
           why: 'Subtracting parsed timestamps inside the comparator gives sort exactly the negative/zero/positive signal it needs. The spread copy matters because sort mutates in place — returning a new array keeps callers holding the original list safe. The last case is subtle: 08:00-05:00 is 13:00Z, so the rows are already in order even though the strings suggest otherwise.',
         },
@@ -401,6 +415,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
               return new Date(Math.min(Math.max(t, lo), hi)).toISOString();
             }
           `,
+          nudge: "Clamping a number into a range is max and min; work in epoch ms and serialise at the end.",
           hint: 'Math.max against the lower bound, then Math.min against the upper.',
           why: 'Clamping is the max-then-min sandwich on epoch numbers: raise anything below the floor, lower anything above the ceiling, pass everything else through. It is how you keep user-supplied report ranges inside the data you actually have.',
         },
@@ -419,6 +434,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
               return t >= Date.parse(startIso) && t < Date.parse(endIso);
             }
           `,
+          nudge: "Half-open means the start counts and the end does not. Work out what an instant equal to endIso should return.",
           hint: 'start <= t && t < end — note which comparison is strict.',
           why: 'Half-open windows use >= on the start and < on the end, so an instant exactly at the boundary belongs to exactly one adjacent window. With inclusive ends, midnight would be counted by both "today" and "tomorrow" — the classic double-count bug in reports.',
         },
@@ -435,6 +451,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
               return Math.abs(Date.parse(aIso) - Date.parse(bIso)) / 60000;
             }
           `,
+          nudge: "Either order must give the same answer, so drop the sign before converting to minutes.",
           hint: 'Subtract, Math.abs, divide by 60000.',
           why: 'Math.abs makes the distance symmetric so argument order cannot flip the sign, and dividing by 60,000 converts ms to minutes. The 1440 case is a useful landmark to memorize: one day is 1440 minutes.',
         },
@@ -451,7 +468,7 @@ Sorting records works the same way: parse inside the comparator, subtract, and \
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // compare epoch numbers, not Date objects\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

@@ -257,7 +257,7 @@ The goal is a text form of the bytes that is safe to put in a JSON body or an HT
     slug: 'fill-env-bool', title: 'An explicit boolean',
     prompt: 'Complete the line so `debug` is `true` only when `DEBUG` is exactly the string `"true"`.',
     template: "const debug = env.DEBUG ___ 'true';",
-    blanks: [['===']],
+    blanks: [['===', '==']],
     hints: ['Compare the string; do not rely on truthiness.'],
     explanation: 'Comparing with `===` against `"true"` makes `DEBUG=false` (and every other value) false. A truthiness check would treat the non-empty string `"false"` as true.',
     skills: ['crud-validation'],

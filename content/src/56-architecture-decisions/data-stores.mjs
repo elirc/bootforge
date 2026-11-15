@@ -201,11 +201,11 @@ Line by line: a store serves a pattern only if it has **every** capability the p
     prompt: 'Interviewer: "Users want to search their workspace\'s 50,000 documents by title and body. Do you add Elasticsearch?" Follow the answer and predict each move.',
     steps: [
       { text: 'Start with the requirement, not the tool: keyword search within one workspace, results under 300 ms, ranked by match quality. No facets or typo tolerance requested yet.',
-        question: 'What should you check first?', options: ['Whether Postgres full-text search covers it: a tsvector column with a GIN index, scoped by workspace', 'Which Elasticsearch version to deploy', 'How many shards the cluster needs'], answer: 0 },
+        question: 'What should you check first?', options: ['Whether Postgres full-text search covers it: a tsvector column with a GIN index, scoped by workspace', 'Which Elasticsearch version to deploy', 'How many shards and replicas the search cluster needs for the expected document count and query rate'], answer: 0 },
       { text: 'A generated `tsvector` column, a GIN index, and `WHERE workspace_id = $1 AND doc @@ plainto_tsquery($2)` with `ts_rank` ordering handle tens of thousands of documents per workspace comfortably. Same transaction, same backups, no sync.',
         question: 'What would a search cluster add that you do not need yet?', options: ['A second system to sync, monitor and rebuild, with lag between a save and its appearance in search', 'Stronger consistency for documents', 'Cheaper storage'], answer: 0 },
       { text: 'A cluster means an indexing pipeline (outbox or CDC), lag, reindex procedures, and another on-call surface. That cost buys relevance tuning, facets, fuzzy matching and very large corpora, none of which are requirements today.',
-        question: 'What makes the decision defensible later?', options: ['Stating the triggers for revisiting: typo tolerance, facets, or search p95 over budget at our data size', 'Promising never to add a cluster', 'Choosing the cluster now to avoid a future migration'], answer: 0 },
+        question: 'What makes the decision defensible later?', options: ['Stating the triggers for revisiting: typo tolerance, facets, or search p95 over budget at our data size', 'Promising never to add a cluster', 'Choosing the dedicated search cluster now, so the team never has to migrate the data out of Postgres later'], answer: 0 },
       { text: 'Close with the triggers and the migration path: "If we need typo tolerance or facets, or p95 search latency passes 300 ms, I add a search cluster fed from an outbox, keep Postgres as the source of truth, and switch reads behind a search interface so the change is contained." That is an ADR in spoken form.' },
     ],
     hints: ['Requirements first, then what the simple tool covers, then the triggers.'],
@@ -290,6 +290,7 @@ Line by line: a store serves a pattern only if it has **every** capability the p
     cases: [
       [SAAS_PATTERNS, STORES.slice(0, 3)],
       [[{ name: 'feed', needs: ['append', 'aggregations'] }, { name: 'profile', needs: ['key-lookup'] }], [STORES[5], STORES[3]]],
+      [[{"name":"feed","needs":["range-scan","ttl"]},{"name":"audit","needs":[]}],[{"name":"kv","caps":["ttl"]},{"name":"sql","caps":["range-scan","ttl","joins"]}]],
     ].map((args) => ({ args, expect: unmetRef(...args) })),
     starter: S('unmetRequirements(patterns, stores)'),
     solution: code`
@@ -304,7 +305,7 @@ Line by line: a store serves a pattern only if it has **every** capability the p
         return out;
       }
     `,
-    hints: ['Three nested loops: stores, then patterns, then needs.'],
+    hints: ['Three nested loops: stores, then patterns, then needs.', "Set `out[store.name] = []` before the inner loops, so a store that meets everything still appears, and push `pattern.name + ':' + need` for each capability it lacks."],
     explanation: 'Postgres misses only sessions\' TTL and the PDFs\' blob storage; Redis misses almost everything; the search engine has no transactions. Laying out the gaps per store is the table you would sketch before choosing the smallest set that covers them.',
     skills: ['architecture-decisions'],
     reviewOf: ref(M, 'sql-or-nosql', 'minimal-store-set'),
@@ -542,7 +543,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
       { text: 'With SK `ORDER#2026-01-15#o2`, pattern (2) is `begins_with(SK, \'ORDER#2026-01\')`, already in date order. Pattern (1) needs the date too, or a small lookup item, because an exact SK match needs the full key. The candidate says so out loud.',
         question: 'How do you serve the customer\'s recent orders?', options: ['A GSI with PK `customerId` and SK `createdAt`', 'Scan the tenant partition and filter by customer', 'Put every customer in its own table'], answer: 0 },
       { text: 'A GSI keyed by customer gives "one PK, newest SKs first". It costs an extra write per order, which is fine for a read-heavy pattern.',
-        question: 'For open orders per tenant, which key avoids a hot partition?', options: ['A GSI with PK `tenantId#status` and SK `createdAt`', 'A GSI with PK `status` alone', 'No index; filter in the application'], answer: 0 },
+        question: 'For open orders per tenant, which key avoids a hot partition?', options: ['A GSI with PK `tenantId#status` and SK `createdAt`', 'A GSI with PK `status` alone', 'No index; read all orders and filter them in the application'], answer: 0 },
       { text: 'PK `status` alone would put every tenant\'s open orders in one partition. Combining tenant and status keeps cardinality high. Close by naming the risk: one tenant with 40% of traffic is still a hot partition, so check the largest tenant\'s write rate against the per-partition limit.' },
     ],
     hints: ['One PK value per query; slices of the SK for ranges.'],
@@ -604,7 +605,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         return 'scan';
       }
     `,
-    hints: ['Put the base table first in the list of indexes, with the name `\'base\'`.'],
+    hints: ['Put the base table first in the list of indexes, with the name `\'base\'`.', "Skip an index when `eq` lacks its `pk`, when some `eq` field is neither its `pk` nor its `sk`, or when `range` is set and is not its `sk`. Return the first index left, or `'scan'`."],
     explanation: '"Open orders for a tenant" (`tenantId` and `status`) is a scan: neither index has both fields as its keys, which is exactly why the worked example combines them into one GSI partition key. Ranges only work on the sort key, so sorting a customer\'s orders by total also falls back to a scan.',
     skills: ['partitioning', 'schema-design'],
     reviewOf: ref(M, 'key-design', 'audit-key-design'),
@@ -631,7 +632,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         return rows.slice(0, opts.limit);
       }
     `,
-    hints: ['Filter, sort, optionally reverse, then slice.'],
+    hints: ['Filter, sort, optionally reverse, then slice.', "Filter into a new array (exact `pk`, `sk.startsWith(skPrefix)`), sort by comparing `sk` strings, reverse when `opts.desc`, then `slice(0, opts.limit)`."],
     explanation: 'The January prefix returns two orders and skips the return item, whose key merely contains `ORDER#2026-01`. Descending with a limit of 2 is "the two latest orders", the most common feed-style query. Other tenants are never touched, which is the point of the partition key.',
     skills: ['partitioning'],
   }),
@@ -647,6 +648,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         { tenantId: { distinct: 1200, topShare: 0.35 }, status: { distinct: 4, topShare: 0.7 }, customerId: { distinct: 900000, topShare: 0.001 } },
         { minDistinct: 100, maxTopShare: 0.1 }],
       [[{ name: 'base', pk: 'deviceId' }, { name: 'by-region', pk: 'region' }], { deviceId: { distinct: 5e6, topShare: 0.0001 } }, { minDistinct: 1000, maxTopShare: 0.05 }],
+      [[{"name":"base","pk":"tenantId"},{"name":"byStatus","pk":"status"},{"name":"byGhost","pk":"ghostField"}],{"tenantId":{"distinct":100,"topShare":0.1},"status":{"distinct":4,"topShare":0.7}},{"minDistinct":100,"maxTopShare":0.1}],
     ].map((args) => ({ args, expect: hotRef(...args) })),
     starter: S('hotKeyRisks(indexes, stats, limits)'),
     solution: code`
@@ -662,7 +664,7 @@ Line by line: each part is a label and a value; numbers with a width are zero-pa
         return out;
       }
     `,
-    hints: ['Default missing stats to the worst case.'],
+    hints: ['Default missing stats to the worst case.', "Use `stats[ix.pk] ?? { distinct: 0, topShare: 1 }`, push `low-cardinality` before `skewed`, and keep only indexes with at least one reason."],
     explanation: 'Status is both low-cardinality and skewed. Tenant id has plenty of values, but one tenant sends 35% of traffic, so its partition is hot even though the key "looks" fine. That second kind of risk is the one candidates usually miss. Treating missing stats as the worst case forces you to measure before launch.',
     skills: ['partitioning'],
   }),

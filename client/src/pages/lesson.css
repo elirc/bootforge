@@ -1,131 +1,7 @@
-/* Lesson page. Above 1000px: two columns with a draggable split, each column its own scroll container and
-   the document itself does not scroll. At or below 1000px: one column behind a Lesson / Exercises switcher. */
+/* Lesson page: two columns above 1000px (styles.css); a Lesson / Exercises switcher at or below it. */
 .lesson-view-switch, .lesson-to-exercises { display: none; }
-.lesson-page .lesson-split { display: none; }
-.lesson-page .lesson-goal { margin: 0 0 6px; font-size: 1.02rem; color: var(--muted); }
-.lesson-page .lesson-known, .lesson-page .lesson-optional { margin: 6px 0; }
-.lesson-page .lesson-known-tag { display: inline-block; margin-right: 6px; padding: 0 8px; border: 1px solid var(--green); border-radius: 10px; color: var(--green); font-weight: 600; }
-.lesson-page .lesson-notice { margin: 0 0 10px; padding: 6px 10px; border: 1px solid var(--border); border-left: 3px solid var(--gold); border-radius: 6px; background: var(--bg2); }
-.lesson-page .lesson-panel:focus { outline: none; }
-
-/* ---- Step rail ---- */
-.lesson-page .lesson-rail-head { position: relative; display: flex; align-items: center; gap: 6px; margin: 0 0 6px; }
-.lesson-page .exercise-position { flex: 1; min-width: 0; margin: 0; }
-.lesson-page .lesson-tool {
-  flex-shrink: 0; min-width: 28px; height: 28px; padding: 0 8px;
-  border: 1px solid var(--border); border-radius: 6px; background: transparent; color: var(--muted);
-  font: inherit; font-size: 0.8rem; font-weight: 600; cursor: pointer;
-}
-.lesson-page .lesson-tool:hover, .lesson-page .lesson-tool.on { color: var(--text); border-color: var(--accent); }
-.lesson-page .lesson-focus-toggle { display: none; }
-.lesson-page .lesson-rail { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 0 0 10px; }
-/* The tablist and its groups are layout-transparent so groups and the extra toggle wrap as one row of items. */
-.lesson-page .exercise-tabs { display: contents; }
-.lesson-page .rail-group { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
-.lesson-page .rail-extra { order: 3; }
-.lesson-page .rail-toggle { order: 2; }
-.lesson-page .rail-label { font-size: 0.72rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-right: 2px; }
-.lesson-page .ex-step {
-  position: relative; display: inline-flex; align-items: center; justify-content: center; gap: 4px;
-  min-width: 46px; height: 32px; padding: 0 9px;
-  border: 1px solid var(--border); border-radius: 16px; background: var(--bg2); color: var(--text);
-  font: inherit; font-size: 0.8rem; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; cursor: pointer;
-}
-@media (hover: hover) { .lesson-page .ex-step:hover { border-color: var(--accent); } }
-/* Each step shows its method icon and its number within the group; state is the border, tint and corner mark. */
-.lesson-page .ex-step.new { color: var(--muted); }
-.lesson-page .ex-step.solved { color: var(--green); }
-.lesson-page .ex-step.active { color: var(--text); }
-.lesson-page .lesson-bookmark { display: inline-flex; align-items: center; gap: 6px; }
-.lesson-page .lesson-bookmark.bookmarked .icon { fill: currentColor; }
-.lesson-page .lesson-bookmark[aria-disabled='true'] { opacity: 0.6; cursor: progress; }
-.lesson-page .ex-step.attempted { border-color: var(--gold); border-style: dashed; }
-.lesson-page .ex-step.solved { border-color: var(--green); background: rgba(63, 185, 80, 0.15); }
-[data-theme='light'] .lesson-page .ex-step.solved { background: rgba(26, 127, 55, 0.1); }
-.lesson-page .ex-step.active { box-shadow: 0 0 0 2px var(--accent); border-color: var(--accent); }
-.lesson-page .ex-step-state {
-  position: absolute; right: -4px; top: -5px; width: 15px; height: 15px; border-radius: 50%;
-  display: none; align-items: center; justify-content: center;
-  font-size: 0.62rem; font-weight: 700; line-height: 1;
-}
-.lesson-page .ex-step.solved .ex-step-state { display: flex; background: var(--green); color: var(--bg); }
-.lesson-page .ex-step.attempted .ex-step-state { display: flex; width: 9px; height: 9px; right: -2px; top: -3px; background: var(--gold); }
-.lesson-page .rail-toggle {
-  height: 28px; padding: 0 10px; border: 1px dashed var(--border); border-radius: 14px;
-  background: transparent; color: var(--muted); font: inherit; font-size: 0.8rem; cursor: pointer;
-}
-.lesson-page .rail-toggle:hover:not(:disabled) { color: var(--text); border-color: var(--accent); }
-.lesson-page .rail-toggle:disabled { cursor: default; opacity: 0.6; }
-
-/* ---- Shortcuts popover ---- */
-.lesson-page .lesson-shortcuts {
-  position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; width: min(360px, 100%);
-  padding: 10px 12px; background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.7);
-}
-.lesson-page .lesson-shortcuts-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.lesson-page .lesson-shortcuts dl { margin: 6px 0 0; font-size: 0.85rem; }
-.lesson-page .lesson-shortcuts dl > div { display: flex; gap: 10px; justify-content: space-between; align-items: baseline; padding: 3px 0; }
-.lesson-page .lesson-shortcuts dt { flex-shrink: 0; }
-.lesson-page .lesson-shortcuts dd { margin: 0; color: var(--muted); text-align: right; }
-.lesson-page .lesson-shortcuts kbd { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.78rem; padding: 1px 6px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); white-space: nowrap; }
-
-/* ---- Lesson-complete card ---- */
-.lesson-page .lesson-complete-card {
-  margin: 14px 0 0; padding: 12px 14px; border: 1px solid var(--green); border-radius: var(--radius);
-  background: rgba(63, 185, 80, 0.08); scroll-margin: 12px 0 calc(var(--bottom-nav-h, 0px) + 12px);
-}
-.lesson-page .lesson-complete-card.fresh { margin: 0 0 12px; }
-[data-theme='light'] .lesson-page .lesson-complete-card { background: rgba(26, 127, 55, 0.08); }
-.lesson-page .lesson-complete-card h2 { margin: 0; font-size: 1.05rem; color: var(--green); }
-.lesson-page .lesson-complete-stats { display: flex; flex-wrap: wrap; gap: 2px 18px; margin: 4px 0 0; font-size: 0.9rem; }
-.lesson-page .lesson-complete-badges { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; padding: 0; }
-.lesson-page .lesson-complete-badges li { padding: 1px 10px; border: 1px solid var(--gold); border-radius: 12px; color: var(--gold); font-size: 0.85rem; }
-.lesson-page .lesson-complete-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
-.lesson-page .lesson-complete-actions a.btn { text-decoration: none; display: inline-flex; align-items: center; }
-@media (prefers-reduced-motion: no-preference) {
-  .lesson-page .lesson-complete-card.fresh { animation: lesson-complete-in 0.25s ease-out; }
-  @keyframes lesson-complete-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-}
-
-/* ---- Desktop workspace ---- */
-@media (min-width: 1001px) {
-  /* Fills the viewport under the top bar (offset measured in LessonPage); .main's 24px bottom padding absorbs the -12px. */
-  .lesson-page {
-    display: flex; flex-direction: column;
-    height: calc(100vh - var(--lesson-top, calc(var(--topbar-h) + 24px)) - 12px);
-    height: calc(100dvh - var(--lesson-top, calc(var(--topbar-h) + 24px)) - 12px);
-    min-height: 360px; margin-bottom: -12px;
-  }
-  .lesson-page .lesson-layout {
-    flex: 1; min-height: 0; align-items: stretch;
-    grid-template-columns: minmax(260px, var(--lesson-left, 42fr)) 16px minmax(380px, var(--lesson-right, 58fr));
-    grid-template-rows: minmax(0, 1fr);
-  }
-  /* The small insets keep focus rings from being clipped by the scroll containers. */
-  .lesson-page .lesson-left, .lesson-page .lesson-right { overflow-y: auto; overscroll-behavior: contain; min-height: 0; scrollbar-width: thin; }
-  .lesson-page .lesson-left { padding: 0 12px 16px 3px; margin-left: -3px; }
-  .lesson-page .lesson-right { padding: 3px 8px 0 3px; }
-  .lesson-page .lesson-left > .breadcrumb { margin-top: 0; }
-  .lesson-page .lesson-split {
-    display: block; position: relative; cursor: col-resize; touch-action: none; border-radius: 4px;
-  }
-  .lesson-page .lesson-split::before {
-    content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 1px; background: var(--border);
-  }
-  .lesson-page .lesson-split::after {
-    content: ''; position: absolute; top: 50%; left: 50%; width: 4px; height: 36px; margin: -18px 0 0 -2px;
-    border-radius: 2px; background: var(--border);
-  }
-  .lesson-page .lesson-split:hover::after, .lesson-page .lesson-split:focus-visible::after, .lesson-page.dragging .lesson-split::after { background: var(--accent); }
-  .lesson-page .lesson-split:hover::before, .lesson-page.dragging .lesson-split::before { background: var(--accent); }
-  .lesson-page.dragging { user-select: none; cursor: col-resize; }
-  .lesson-page .lesson-focus-toggle { display: inline-block; }
-  /* Focus mode: the exercise column alone, at a comfortable width. */
-  .lesson-page[data-focus='on'] .lesson-left, .lesson-page[data-focus='on'] .lesson-split { display: none; }
-  .lesson-page[data-focus='on'] .lesson-layout { grid-template-columns: minmax(0, 1fr); }
-  .lesson-page[data-focus='on'] .lesson-right > * { max-width: 980px; margin-left: auto; margin-right: auto; }
-}
+/* The completion banner sits below the panel; keep it clear of the fixed mobile nav when scrolled to. */
+.lesson-page .lesson-completion { scroll-margin-bottom: var(--bottom-nav-h, 0px); }
 
 @media (max-width: 1000px) {
   .lesson-view-switch {
@@ -153,15 +29,11 @@
 
   /* Keep focus/scroll targets clear of the sticky switcher. */
   .lesson-page .lesson-right [role='tabpanel'], .lesson-page .ex-panel [aria-live], .lesson-page .ex-panel .hint,
-  .lesson-page .ex-panel .ex-dock, .lesson-page .ex-panel .revealed, .lesson-page .lesson-complete-card, .lesson-page .ex-panel { scroll-margin-top: 64px; }
+  .lesson-page .ex-panel .run-block, .lesson-page .ex-panel .revealed, .lesson-page .ex-panel .ex-actions .btn { scroll-margin-top: 64px; }
   .lesson-page .lesson-md { overflow-wrap: break-word; }
 }
 @media (max-width: 1000px) and (pointer: coarse) {
   .lesson-view-btn { min-height: 44px; }
-}
-@media (pointer: coarse) {
-  .lesson-page .ex-step { min-width: 50px; height: 40px; border-radius: 20px; }
-  .lesson-page .rail-toggle, .lesson-page .lesson-tool { min-height: 36px; }
 }
 
 @media (max-width: 700px) {
@@ -173,7 +45,13 @@
   .lesson-page .lesson-navigation { grid-template-columns: 1fr; gap: 4px; }
   .lesson-page .lesson-navigation > span:empty { display: none; }
   .lesson-page .lesson-navigation-link { min-height: 44px; }
-  .lesson-page .lesson-complete-actions .btn { flex: 1 1 100%; justify-content: center; text-align: center; }
+
+  /* Many exercises: one sideways-scrolling row instead of a tall wrapped block (the padding keeps focus rings visible). */
+  .lesson-page .exercise-tabs {
+    flex-wrap: nowrap; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: thin;
+    padding: 4px; margin: -4px -4px 6px;
+  }
+  .lesson-page .exercise-tabs .ex-tab { flex: 0 0 auto; }
 }
 
 /* Lesson notes */
@@ -181,3 +59,27 @@
 .lesson-page .lesson-notes summary { cursor: pointer; padding: 4px 0; }
 .lesson-page .lesson-notes-input { width: 100%; min-height: 110px; margin-top: 8px; resize: vertical; font: inherit; line-height: 1.5; }
 .lesson-page .lesson-notes-status { margin: 6px 0 0; }
+
+/* Course-end card: replaces the plain "Lesson completed" banner on the last lesson of a course. */
+.lesson-page .course-end { overflow-wrap: anywhere; }
+.lesson-page .course-end p { margin: 6px 0 0; }
+.lesson-page .course-end-next { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; margin-top: 12px; }
+.lesson-page .course-end-open { margin: 8px 0 0; padding-left: 20px; }
+.lesson-page .course-end-open li { padding: 2px 0; }
+.lesson-page .course-end-links { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-top: 12px; }
+@media (max-width: 700px) {
+  .lesson-page .course-end-next .btn { display: flex; width: 100%; min-height: 44px; }
+  .lesson-page .course-end-links { flex-direction: column; gap: 0; }
+  .lesson-page .course-end-links a, .lesson-page .course-end-open a { display: inline-block; padding: 7px 0; }
+}
+
+/* ---- Wave C: Quick recall tabs, the try-first pre-test, the shortcut sheet ---- */
+.lesson-page .ex-tab.recall { border-style: dashed; }
+.lesson-page .ex-tab.recall-first { margin-left: 10px; }
+.lesson-page .pretest { margin: 12px 0 18px; border-color: var(--accent); }
+.lesson-page .pretest-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+.lesson-page .pretest-head h2 { margin: 0; font-size: 1.05rem; }
+.lesson-page .pretest-item { border-top: 1px solid var(--border); padding-top: 10px; margin-top: 10px; }
+.lesson-page .shortcut-sheet { margin: 8px 0 12px; }
+.lesson-page .shortcut-sheet kbd { font-size: 0.8rem; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; background: var(--bg); }
+.lesson-page .tested-out-badge { padding: 0 8px; border: 1px solid var(--green); border-radius: 10px; color: var(--green); }

@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, FNV } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, FNV, coldAttempt } from './_mock.mjs';
 
 const M = 'billing';
 const DAY = 86400000;
@@ -228,19 +228,19 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
     steps: [
       { text: '**Requirements (5 min).** Plans (monthly/annual), seats, mid-cycle upgrades, invoices on renewal, card payments through a provider, suspension after repeated failure. You ask whether there is usage billing (no, fixed fees for now) and surface the hidden rules: no double charges, immutable finalized invoices, fast entitlement checks, local-time renewals.',
         question: 'Which hidden requirement most shapes the invoice table?',
-        options: ['Finalized invoices are immutable; corrections are credit notes', 'Invoices must be emailed as PDFs', 'Plans have marketing names'], answer: 0 },
+        options: ['Finalized invoices are immutable; corrections are credit notes', 'Invoices must be emailed as PDFs on the first day of every month', 'Plans have marketing names'], answer: 0 },
       { text: '**Estimates (5 min).** 200k subscriptions, 60% on the 1st in a 2-hour window: 120,000 / 7,200 s is about **17 invoices per second**, each with one provider call. Entitlement checks run at **20k per second** against data that changes a few times a day.',
         question: 'Which number decides how entitlements are served?',
-        options: ['20k checks per second against rarely changing data', '17 invoices per second', '200k total subscriptions'], answer: 0 },
+        options: ['20k checks per second against rarely changing data', '17 invoices per second', '200k total subscriptions across every tenant and plan'], answer: 0 },
       { text: '**Data model (10 min).** `plans`, `prices` (versioned, never edited), `subscriptions` (price_id, seats, anchor day, time zone, status), `invoices` (draft, finalized, paid, void) with `UNIQUE (subscription_id, period)`, `invoice_lines`, `credit_notes`, and `payment_attempts`.',
         question: 'The billing job crashes after creating half the invoices and is restarted. What stops duplicates?',
-        options: ['The UNIQUE (subscription_id, period) key makes re-creating an invoice a no-op', 'The job keeps its position in memory', 'An admin deletes duplicates the next morning'], answer: 0 },
+        options: ['The UNIQUE (subscription_id, period) key makes re-creating an invoice a no-op', 'The job keeps its position in memory', 'An admin deletes the duplicates the next morning, using the support tool'], answer: 0 },
       { text: '**High-level flow (10 min).** A billing-run job pages over subscriptions due in each local day, builds a draft, finalizes it, and charges with idempotency key `inv-<invoice id>`. The provider\'s webhook (verified, deduped by event id) moves the invoice to paid or failed.',
         question: 'The charge is declined. What happens next?',
-        options: ['The subscription goes past_due and a dunning schedule retries and emails', 'Access is cut off immediately', 'The invoice is deleted and rebuilt'], answer: 0 },
+        options: ['The subscription goes past_due and a dunning schedule retries and emails', 'Access is cut off immediately', 'The invoice is deleted and rebuilt from the latest plan, then resent by email'], answer: 0 },
       { text: '**Deep dive: dunning and entitlements (10 min).** Dunning retries after 1, 3 and 5 days, then suspends. Entitlements are a per-tenant snapshot (plan features plus add-ons, minus suspension) cached at the edge of the app and invalidated on any subscription change event.',
         question: 'A tenant is suspended. How fast must the cached snapshot reflect it?',
-        options: ['Within a stated bound (say 60 s), via invalidation plus a short TTL', 'Instantly, so every request reads the database', 'At the next deploy'], answer: 0 },
+        options: ['Within a stated bound (say 60 s), via invalidation plus a short TTL', 'Instantly, so every request reads the database for the current plan', 'At the next deploy'], answer: 0 },
       { text: '**Wrap-up (5 min), senior extension.** Spread the renewal spike across the window with a stable per-subscription offset (the provider limit is the real ceiling); compare charges against invoices daily; render dates in the customer\'s time zone; proration follows course 16\'s rules and lands as adjustment lines on the next invoice. Name what you skipped: tax, multi-currency, refunds via credit notes.' },
     ],
     hints: ['Requirements, numbers, tables with the unique key, the flow through the provider, then dunning and entitlements.'],
@@ -293,7 +293,7 @@ Line 1 is the whole idea: an invoice is identified by *what it bills* (this subs
     ]),
     starter: S('invoiceRun(subs, period, existing)'),
     solution: SOL_INVOICE_RUN,
-    hints: ['Put the existing keys in a Set and add each new key as you create it.'],
+    hints: ['Put the existing keys in a Set and add each new key as you create it.', "Build each key as `sub.id + ':' + period`. A key already in the Set (from the database or earlier in this page) is skipped, so a retried page never creates a second invoice."],
     explanation: "A re-run after a crash finds `s1` and `s3` already invoiced and only creates the rest; the duplicated `s4` row (a retried page) is created once. `past_due` subscriptions are skipped here because dunning owns them. In SQL the same rule is `INSERT ... ON CONFLICT (subscription_id, period) DO NOTHING`, which also protects you from two workers running the same page.",
     skills: ['idempotency', 'data-transformation'],
     reviewOf: ref(M, 'billing-answer', 'build-invoice'),
@@ -499,13 +499,13 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
     steps: [
       { text: '**Interviewer:** "A tenant is suspended at 10:00:00. How long can they keep using paid features?" Entitlements are cached per tenant in each app instance at 20k checks per second.',
         question: 'What bounds the staleness?',
-        options: ['An invalidation event on subscription change, plus a short TTL as the safety net', 'Nothing; caches eventually expire', 'Every request reads the billing database'], answer: 0 },
+        options: ['An invalidation event on subscription change, plus a short TTL as the safety net', 'Nothing; caches eventually expire', 'Every request reads the billing database directly, so nothing can ever be stale'], answer: 0 },
       { text: 'Publish a `subscription.changed` event; each instance drops that tenant\'s snapshot. If an instance misses the event, the 60 s TTL caps the damage. So: **revocation within seconds normally, 60 s worst case**, and you say that number out loud.',
         question: 'The interviewer asks: "Why not just read the database every time?" What is the cost?',
-        options: ['20k reads per second for data that changes a few times a day', 'It would be slower to write invoices', 'It breaks idempotency keys'], answer: 0 },
+        options: ['20k reads per second for data that changes a few times a day', 'It would be slower to write invoices at the start of each month', 'It breaks idempotency keys'], answer: 0 },
       { text: 'A short TTL plus invalidation keeps 99.9%+ of checks in memory. **Interviewer:** "Now the spike: 120k invoices at 17 per second, and the provider allows 10."',
         question: 'How do you schedule the charges?',
-        options: ['Spread over a longer window with a stable hash offset per subscription, capped per minute', 'Charge as fast as possible and retry on 429s', 'Randomly shuffle the subscriptions each run'], answer: 0 },
+        options: ['Spread over a longer window with a stable hash offset per subscription, capped per minute', 'Charge as fast as possible and retry every 429 response with a fixed one-second delay', 'Randomly shuffle the subscriptions each run'], answer: 0 },
       { text: 'At 10 per second the spike needs 3.3 hours, so widen the window. A stable offset (hash of the subscription id) means a retried run puts each subscription back in the same slot, and per-minute caps keep you under the limit. 429s still happen, so the queue retries with backoff and the same idempotency key.' },
     ],
     hints: ['Name the staleness bound, then compare the spike rate with the limit.'],
@@ -709,4 +709,4 @@ The state is already active, so a second \`payment_succeeded\` (providers delive
   }),
 ]);
 
-export default module_(M, 'Case 1: Subscription Billing', [billingAnswer, billingDeepDive]);
+export default module_(M, 'Case 1: Subscription Billing', [coldAttempt(billingAnswer, 'Subscription billing'), billingAnswer, billingDeepDive]);

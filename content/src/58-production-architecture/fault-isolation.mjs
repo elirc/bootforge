@@ -159,7 +159,7 @@ Line by line: hash the tenant together with each node so every tenant gets its o
       { text: 'Name the failure: one tenant\'s load (or one bad request) exhausted a shared pool. The goal is to bound the blast radius.',
         question: 'What is the structural change?', options: ['Split into cells, each a full stack serving a subset of tenants, behind a thin router', 'Add more app servers to the shared pool', 'Move to microservices'], answer: 0 },
       { text: 'Cells: each has its own app tier, database and queue. A routing table maps tenant to cell. 20 cells means one tenant can affect at most 5% of tenants.',
-        question: 'How should the router decide the cell?', options: ['A small, cached tenant-to-cell table, with no calls to cell databases', 'Ask each cell whether it has the tenant', 'Hash the request URL'], answer: 0 },
+        question: 'How should the router decide the cell?', options: ['A small, cached tenant-to-cell table, with no calls to cell databases', 'Ask each cell whether it has the tenant, then cache the answer per request', 'Hash the request URL'], answer: 0 },
       { text: 'The router must be simpler than anything behind it: a lookup in a replicated, cached table. Cells receive deploys one at a time, so the first cell is the canary.',
         question: 'A tenant grows to 40% of a cell\'s capacity. What do you do?', options: ['Move it to its own cell (a silo tier)', 'Let it share; isolation already exists', 'Rate-limit every other tenant in the cell'], answer: 0 },
       { text: 'Large tenants get dedicated cells (moving them live is its own problem: a freeze window and a copy, covered in course 61). Placement of new tenants uses load with headroom, so no cell is packed full. Close with the numbers: blast radius per cell, router availability target, and the extra cost of N smaller copies.' },
@@ -202,7 +202,7 @@ Line by line: hash the tenant together with each node so every tenant gets its o
         return { shared, full: a.length === b.length && shared.length === a.length };
       }
     `,
-    hints: ['A superset is not a full overlap.'],
+    hints: ['A superset is not a full overlap.', "`shared = a.filter((n) => b.includes(n))`, de-duplicated and sorted. `full` needs `a.length === b.length` and `shared.length === a.length`."],
     explanation: 'A partial overlap means a poison tenant degrades its neighbor (some nodes lost) but does not take it down. Full overlap is the case that defeats shuffle sharding, so it is the one worth counting.',
     skills: ['fault-isolation'],
   }),
@@ -253,7 +253,7 @@ Line by line: hash the tenant together with each node so every tenant gets its o
         return { down, degraded, percentDown };
       }
     `,
-    hints: ['Count how many of each tenant\'s nodes are in the failed list.'],
+    hints: ['Count how many of each tenant\'s nodes are in the failed list.', "With a Set of the failed nodes, a tenant is down when every one of its nodes is in it and degraded when only some are. Divide the down count by the number of tenants for the percentage."],
     explanation: 'Losing n6 and n7 takes down exactly the two tenants that fully overlap on them; losing n3 and n5 only degrades two tenants, because each still has a healthy node. That difference, down versus degraded, is what shuffle sharding buys.',
     skills: ['fault-isolation'],
   }),
@@ -430,11 +430,11 @@ The fleets in this lesson are simulations over tick indexes, not real infrastruc
     prompt: 'Interviewer: "Your central config service goes down for two hours at peak. Walk me through what still works." Predict each step.',
     steps: [
       { text: 'Start with the running instances. Each fetched config at boot and refreshes every 30 seconds into memory.',
-        question: 'What should a running instance do when refreshes start failing?', options: ['Keep serving its last-known-good config and emit a staleness metric', 'Stop serving once its cached config is older than 5 minutes', 'Restart to force a fresh fetch'], answer: 0 },
+        question: 'What should a running instance do when refreshes start failing?', options: ['Keep serving its last-known-good config and emit a staleness metric', 'Stop serving once its cached config is older than 5 minutes, to be safe', 'Restart to force a fresh fetch'], answer: 0 },
       { text: 'Fail static: keep the LKG config, alert when its age passes a threshold. Restarting would be the worst move, because a restarted instance cannot fetch config at all.',
         question: 'An instance crashes during the outage. What happens to its replacement?', options: ['It cannot boot without config, so capacity shrinks until the service returns', 'It boots normally', 'It copies config from the load balancer'], answer: 0 },
       { text: 'New instances need config to start, so the fleet can only shrink during the outage. That is why capacity for losing an AZ is pre-provisioned, and why some teams bake a default config into the image as a fallback.',
-        question: 'What cannot happen during the outage?', options: ['Config changes, including emergency kill switches', 'Serving reads', 'Writing orders'], answer: 0 },
+        question: 'What cannot happen during the outage?', options: ['Config changes, including emergency kill switches', 'Serving reads', 'Writing orders, which need the latest config values'], answer: 0 },
       { text: 'Requests keep working; config changes do not, including a kill switch someone needs mid-incident. Mitigations: a break-glass path to push config (for example a file in object storage the instances also poll), staleness alerts, and a regular game day that turns the config service off on purpose.' },
     ],
     hints: ['Running instances, replacement instances, then changes.'],
@@ -465,7 +465,7 @@ The fleets in this lesson are simulations over tick indexes, not real infrastruc
         return { version: best.version, ageMs, mode: ageMs <= maxStaleMs ? 'fresh' : 'stale-lkg' };
       }
     `,
-    hints: ['Ignore failed fetches and fetches in the future.'],
+    hints: ['Ignore failed fetches and fetches in the future.', "From the fetches with `ok && at <= now`, pick the one with the largest `at`. Its age is `now - at`; compare it with `maxStaleMs` to choose the mode named in the prompt."],
     explanation: 'A stale config is almost always better than no service. The `stale-lkg` mode keeps the instance serving while making the staleness visible, so the alert fires but customers do not notice. Only `no-config` (an instance that never fetched) cannot serve.',
     skills: ['fault-isolation', 'caching'],
     reviewOf: ref(M, 'static-stability', 'simulate-control-plane-outage'),

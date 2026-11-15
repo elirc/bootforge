@@ -8,6 +8,7 @@ import practiceLab from './36-client-state/practice-lab.mjs';
 export default {
   id: 'client-state',
   order: 36,
+  strict: true,
   track: 'frontend',
   title: 'Client State & Data Fetching',
   description:

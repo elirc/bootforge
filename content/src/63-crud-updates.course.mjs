@@ -7,6 +7,7 @@ import practiceLab from './63-crud-updates/practice-lab.mjs';
 export default {
   id: 'crud-updates',
   order: 63,
+  strict: true,
   track: 'crud-craft',
   title: 'Partial Updates & Change History',
   description:

@@ -90,11 +90,11 @@ Each chunk is normalized to a Buffer, so a mix of strings and Buffers works. \`B
     prompt: 'Build `collectText(readable)`, which reads a whole byte stream and returns it as a UTF-8 string.',
     steps: [
       { text: 'Start with a loop that gathers chunks: `const parts = []; for await (const chunk of readable) parts.push(chunk);`',
-        question: 'Why not `text += chunk.toString()` inside the loop?', options: ['A multi-byte character may be split across two chunks', 'Strings cannot be concatenated in a loop', 'toString is async'], answer: 0 },
+        question: 'Why not `text += chunk.toString()` inside the loop?', options: ['A multi-byte character may be split across two chunks', 'Strings cannot be concatenated in a loop without corrupting them', 'toString is async'], answer: 0 },
       { text: 'A character like `é` is 2 bytes in UTF-8. If one chunk ends after the first byte, decoding each chunk separately produces two replacement characters. So keep the bytes and decode once at the end.',
-        question: 'What joins the Buffers?', options: ['`Buffer.concat(parts)`', '`parts.join("")`', '`parts.flat()`'], answer: 0 },
+        question: 'What joins the Buffers?', options: ['`Buffer.concat(parts)`', '`parts.join("")` on the raw chunks', '`parts.flat()`'], answer: 0 },
       { text: '`Buffer.concat(parts)` makes one Buffer with all the bytes in order. `parts.join("")` would call `toString` on each Buffer separately, which has the same split-character problem.',
-        question: 'What is the last line?', options: ['`return Buffer.concat(parts).toString("utf8");`', '`return parts;`', '`return readable.read();`'], answer: 0 },
+        question: 'What is the last line?', options: ['`return Buffer.concat(parts).toString("utf8");`', '`return parts;`', '`return readable.read();` after the loop has ended'], answer: 0 },
       { text: 'Finished:\n\n```js\nasync function collectText(readable) {\n  const parts = [];\n  for await (const chunk of readable) parts.push(chunk);\n  return Buffer.concat(parts).toString("utf8");\n}\n```' },
     ],
     hints: ['Decode once, after all bytes are in.'],
@@ -271,8 +271,14 @@ Each chunk is normalized to a Buffer, so a mix of strings and Buffers works. \`B
         w.end('ab');
         await once(w, 'finish');
         assert.deepStrictEqual(stats, { chunks: 2, bytes: 4, largest: 2 });`),
+      t('largest is the maximum, not the last chunk', R`${has('createStatsSink')}${PRE}
+        const { sink: w, stats } = mod.createStatsSink();
+        const same = stats;
+        await pipeline(Readable.from([Buffer.alloc(7), Buffer.alloc(2), Buffer.alloc(3)]), w);
+        assert.deepStrictEqual(stats, { chunks: 3, bytes: 12, largest: 7 });
+        assert.equal(stats, same, 'update the returned object in place');`),
     ],
-    hints: ['Strings are converted to Buffers before `write` sees them, so `chunk.length` is a byte count.'],
+    hints: ['Strings are converted to Buffers before `write` sees them, so `chunk.length` is a byte count.', "Mutate the same `stats` object you returned (do not replace it), and keep `largest` as the maximum seen so far, not the last chunk's size."],
     explanation: 'Because Writables decode strings into Buffers by default, `chunk.length` counts bytes, so `é` counts as 2. Returning the live `stats` object lets callers read the numbers after the stream finishes.',
     skills: ['streams'],
   }),
@@ -308,6 +314,12 @@ Each chunk is normalized to a Buffer, so a mix of strings and Buffers works. \`B
       t('short streams and zero', R`${has('takeFirst')}${PRE}
         assert.deepStrictEqual(await mod.takeFirst(Readable.from(['a', 'b']), 5), ['a', 'b']);
         assert.deepStrictEqual(await mod.takeFirst(Readable.from(['a', 'b']), 0), []);`),
+      t('n equal to the length, n = 1, and n = 0 destroys the stream', R`${has('takeFirst')}${PRE}
+        assert.deepStrictEqual(await mod.takeFirst(Readable.from(['x', 'y', 'z']), 3), ['x', 'y', 'z']);
+        assert.deepStrictEqual(await mod.takeFirst(Readable.from(['x', 'y', 'z']), 1), ['x']);
+        const r0 = Readable.from(['a']);
+        assert.deepStrictEqual(await mod.takeFirst(r0, 0), []);
+        assert.equal(r0.destroyed, true, 'n = 0 still stops the stream');`),
     ],
     hints: ['`break` inside `for await` destroys the stream for you.', 'Check the count after pushing, so you never read one chunk too many.'],
     explanation: 'Leaving a `for await` loop early calls the iterator\'s `return()`, which destroys the Readable and runs the generator\'s `finally`. That is how a request handler stops reading a huge upload once it has seen enough, without leaking the source.',
@@ -465,7 +477,7 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
   quiz({
     slug: 'quiz-write-false',
     prompt: 'A call to `writable.write(chunk)` returns `false`. What should the producer do?',
-    options: ['Stop writing and wait for the `drain` event before writing more', 'Write the same chunk again', 'Call `end()` because the stream failed', 'Nothing; the return value is informational only'],
+    options: ['Stop writing and wait for the `drain` event before writing more', 'Write the same chunk again', 'Call `end()` because the stream failed', 'Nothing; the return value is informational and safe to ignore entirely'],
     answer: 0,
     hints: ['Was the chunk accepted?'],
     explanation: '`false` means the internal buffer reached its highWaterMark. The chunk was still accepted, so writing it again would duplicate data. Wait for `drain`, then continue.',
@@ -504,7 +516,7 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
       { text: 'Check it: `if (!writable.write(c)) ...`. When it is `false`, the buffer reached the highWaterMark.',
         question: 'What do you wait for?', options: ["`await once(writable, 'drain')`", "`await once(writable, 'finish')`", "`await once(writable, 'end')`"], answer: 0 },
       { text: "`once` from `node:events` returns a promise for the next `'drain'`. Inside an async function the loop pauses there, so at most about one highWaterMark of data is buffered.",
-        question: 'After the loop, how do you know all data was handled?', options: ["Call `end()`, then `await once(writable, 'finish')`", 'Return immediately', "Wait for `'drain'` once more"], answer: 0 },
+        question: 'After the loop, how do you know all data was handled?', options: ["Call `end()`, then `await once(writable, 'finish')`", 'Return immediately', "Wait for `'drain'` once more, then return without ending"], answer: 0 },
       { text: "Finished:\n\n```js\nasync function writeAll(writable, chunks) {\n  for (const c of chunks) {\n    if (!writable.write(c)) await once(writable, 'drain');\n  }\n  writable.end();\n  await once(writable, 'finish');\n}\n```" },
     ],
     hints: ['Pause on false, resume on drain, finish on finish.'],
@@ -568,6 +580,15 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
         const w = sink();
         await mod.writeAll(w, []);
         assert.equal(w.writableFinished, true);`),
+      t('each chunk is its own write, in order', R`${has('writeAll')}${PRE}
+        const w = sink({ highWaterMark: 1, delay: 1 });
+        const realWrite = w.write.bind(w);
+        let violations = 0;
+        w.write = (c, ...rest) => { if (w.writableNeedDrain) violations++; return realWrite(c, ...rest); };
+        await mod.writeAll(w, [Buffer.from('a'), Buffer.from('bc'), Buffer.from('d')]);
+        assert.equal(violations, 0);
+        assert.deepStrictEqual(w.chunks.map(String), ['a', 'bc', 'd']);
+        assert.equal(w.writableFinished, true);`),
     ],
     hints: ["`once(writable, 'drain')` returns a promise.", 'Do not forget `end()` and waiting for `finish`.'],
     explanation: 'Checking the return value of `write` and awaiting `drain` keeps the buffer bounded. `writableNeedDrain` is Node\'s own flag for "write returned false and drain has not happened yet", which is exactly what the test watches.',
@@ -609,6 +630,12 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
       t('small and empty sources', R`${has('createNumberSource')}${PRE}
         assert.deepStrictEqual(await collect(mod.createNumberSource(3)), [1, 2, 3]);
         assert.deepStrictEqual(await collect(mod.createNumberSource(0)), []);`),
+      t('emits numbers 1..n in object mode', R`${has('createNumberSource')}${PRE}
+        const r = mod.createNumberSource(7);
+        assert.equal(r.readableObjectMode, true);
+        assert.equal(r.readableHighWaterMark, 2);
+        assert.deepStrictEqual(await collect(r), [1, 2, 3, 4, 5, 6, 7]);
+        assert.deepStrictEqual(await collect(mod.createNumberSource(1)), [1]);`),
     ],
     hints: ['Loop with `while (next <= n)` and `return` when `push` gives `false`.', 'Push `null` only after the loop has emitted the last value.'],
     explanation: '`push()` returning `false` is the readable side of backpressure: the buffer reached its highWaterMark. Returning from `read()` there means the source produces only what the consumer can take. A source that pushes all 100 values at once defeats the point of streaming.',
@@ -747,6 +774,12 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
         assert.ok(produced <= 4, 'read ' + produced + ' chunks');
         assert.equal(cleaned, true);
         assert.equal(r.destroyed, true);`),
+      t('the limit counts bytes, and the result is a Buffer', R`${has('collectLimited')}${PRE}
+        const ok = await mod.collectLimited(Readable.from([Buffer.from('é'), Buffer.from('ab')]), 4);
+        assert.ok(Buffer.isBuffer(ok));
+        assert.equal(ok.toString(), 'éab');
+        await assert.rejects(mod.collectLimited(Readable.from([Buffer.from('é'), Buffer.from('ab')]), 3), /payload too large/);
+        assert.equal((await mod.collectLimited(Readable.from([]), 0)).length, 0);`),
     ],
     hints: ['Track a running total and check it on every chunk.', 'Throwing inside `for await` also destroys the stream, but calling `destroy()` makes the intent explicit.'],
     explanation: 'Checking the running total per chunk means a 10 GB upload is rejected after the first few kilobytes, not after it has filled memory. Destroying the source tells the producer to stop sending.',
@@ -801,6 +834,17 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
         a.on('error', () => {}); b.on('error', () => {});
         await assert.rejects(mod.tee(Readable.from(failing()), a, b), /reset by peer/);
         assert.ok(a.destroyed && b.destroyed);`),
+      t('a slow first destination is waited for and finished', R`${has('tee')}${PRE}
+        const slow = sink({ highWaterMark: 1, delay: 3 });
+        const fast = sink();
+        let violations = 0;
+        const real = slow.write.bind(slow);
+        slow.write = (c, ...r) => { if (slow.writableNeedDrain) violations++; return real(c, ...r); };
+        await mod.tee(Readable.from(['w', 'x', 'y', 'z'].map((s) => Buffer.from(s))), slow, fast);
+        assert.equal(violations, 0, 'wrote to a that needed drain');
+        assert.equal(slow.writableFinished, true, 'resolve only after both finish');
+        assert.equal(Buffer.concat(slow.chunks).toString(), 'wxyz');
+        assert.equal(Buffer.concat(fast.chunks).toString(), 'wxyz');`),
     ],
     hints: ['Collect a drain promise for each stream whose write returned `false`, then `Promise.all` them.', 'Wrap the read loop in try/catch to destroy both destinations on failure.', 'Finish with `Promise.all` of two `once(..., "finish")` promises.'],
     explanation: 'A tee runs at the speed of the slowest destination: the next chunk is read only after every stream that asked for a pause has drained. Waiting only on one stream would let the other buffer without limit. Destroying both on a source error prevents half-written files and a scanner waiting forever.',
@@ -849,6 +893,14 @@ On the readable side, \`push()\` returns \`false\` when the readable buffer is f
         await assert.rejects(mod.concatInto([Readable.from(failing()), later], w), /part 1 broke/);
         assert.ok(w.destroyed);
         assert.ok(later.destroyed, 'unread sources should be destroyed');`),
+      t('sources are read one after another, never interleaved', R`${has('concatInto')}${PRE}
+        async function* gen(tag) { for (let i = 0; i < 3; i++) { await null; yield Buffer.from(tag + i); } }
+        const w = sink();
+        await mod.concatInto([Readable.from(gen('a')), Readable.from(gen('b'))], w);
+        assert.equal(Buffer.concat(w.chunks).toString(), 'a0a1a2b0b1b2');
+        const empty = sink();
+        await mod.concatInto([], empty);
+        assert.equal(empty.writableFinished, true);`),
     ],
     hints: ['An outer loop over sources, an inner `for await` over chunks.', 'The index tells you which sources were never read.'],
     explanation: 'Same backpressure rule as the tee, applied in the other direction: many sources into one destination. Cleaning up unread sources matters when they hold resources such as open sockets or file handles.',

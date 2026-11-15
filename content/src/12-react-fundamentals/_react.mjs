@@ -2,7 +2,7 @@
 // The grader has no React or DOM, so "React" is simulated with plain data:
 // an element is { type, props, children } and a component is a pure function
 // (props) => element tree. `el` builds expected trees compactly at spec time.
-import { codeEx } from '../_lib.mjs';
+import { codeEx, fnEx } from '../_lib.mjs';
 
 export function el(type, props = {}, children = []) {
   return { type, props, children };
@@ -17,46 +17,14 @@ is an array whose items are elements or strings (use \`[]\` when empty).
 `.trim();
 
 /**
- * Immutable-update exercise: like fnEx, but every case also asserts the inputs
- * were not mutated and (unless sameRef) that a NEW object/array was returned.
+ * Immutable-update exercise: fnEx (arguments deep-frozen, so mutating an input fails) plus, unless
+ * a case sets sameRef, a check that a NEW object/array was returned.
  */
-export function immutEx({
-  slug,
-  title,
-  prompt,
-  fn,
-  cases,
-  difficulty = 2,
-  starter,
-  solution,
-  hints = [],
-  explanation,
-  xp,
-  ...meta
-}) {
-  const tests = cases.map((c) => ({
-    name: `${fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)}`,
-    code: `
-assert.equal(typeof mod.${fn}, 'function', 'export a function named ${fn}');
-const args = ${JSON.stringify(c.args)};
-const snapshot = JSON.parse(JSON.stringify(args));
-const got = mod.${fn}(...args);
-assert.deepStrictEqual(got, ${JSON.stringify(c.expect)});
-assert.deepStrictEqual(args, snapshot, 'inputs must not be mutated — build NEW objects/arrays instead');
-${c.sameRef ? '' : `assert.notStrictEqual(got, args[0], 'return a NEW object/array, not the (mutated or unmutated) input');`}
-`,
-  }));
-  return codeEx({
-    slug,
-    title,
-    prompt,
-    difficulty,
+export function immutEx({ fn, starter, ...rest }) {
+  return fnEx({
+    fn,
     starter: starter ?? `export function ${fn}(/* ... */) {\n  // your code here\n}\n`,
-    solution,
-    tests,
-    hints,
-    explanation,
-    xp,
-    ...meta,
+    ...rest,
+    check: (c) => (c.sameRef ? '' : "assert.notStrictEqual(got, args[0], 'return a NEW object/array, not the (mutated or unmutated) input');"),
   });
 }

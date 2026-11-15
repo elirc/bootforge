@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { sqlTodoRepo, listMineHandler } from './capstone-alternates.mjs';
+import { optimisticExtras, serviceExtras } from './w16-key-ideas.mjs';
 
 const tokenOf = (payload) => Buffer.from(JSON.stringify(payload)).toString('base64url');
 
@@ -65,10 +66,10 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-absence',
       prompt: 'Why must "field is absent" be tested with `value === undefined` rather than `!value`?',
       options: [
-        '`!value` is also true for 0, `""`, false, and null',
+        '`!value` is also true for 0, \'\' and false, which are real values',
         '`undefined` is faster to compare',
         '`!value` throws on undefined',
-        'JSON bodies never contain falsy values, so both checks behave the same',
+        'There is no difference for JSON bodies, since JSON has no undefined values at all',
       ],
       answer: 0,
       explanation:
@@ -78,8 +79,8 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-field-keyed',
       prompt: 'Why return errors keyed by field (`{ title: ["required"], priority: ["must be <= 5"] }`) instead of a flat list of strings?',
       options: [
-        'The client can show each message next to its input',
-        'Objects compress better than arrays, so the error response is smaller',
+        'The client can show each message next to the input it belongs to',
+        'Objects are smaller than arrays over the network, so they load faster on phones',
         'HTTP requires error objects to be keyed',
         'Flat lists cannot hold more than one error',
       ],
@@ -122,6 +123,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             }
           `,
           hint: 'filter the field list by body[f] === undefined.',
+          hint2: "return fields.filter((f) => body[f] === undefined);",
           why: 'One filter, one strict comparison. The second case is the teeth: 0 and the empty string are present values and must survive a required check — which `!body[f]` would fail.',
         },
         {
@@ -141,6 +143,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             }
           `,
           hint: 'typeof comparison; null means "no error".',
+          hint2: "return typeof value === type ? null : 'expected ' + type;",
           why: "JSON already did the parsing, so types are checkable with plain typeof. The '5' vs 5 case is the classic: strings of digits are not numbers, and a validator that coerces here hides client bugs — coercion belongs in the explicit sanitize step.",
         },
         {
@@ -162,6 +165,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
               return errors;
             }
           `,
+          nudge: "min and max are both optional; collect a message for each bound the value breaks.",
           hint: 'Each bound applies only when it is defined — check with !== undefined.',
           why: 'Bounds are optional per-field, so each check is gated on the bound existing. `min !== undefined` (not `if (min)`) matters when the bound itself is 0 — a min of 0 is a real constraint.',
         },
@@ -181,6 +185,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             }
           `,
           hint: 'includes, and build the message from join.',
+          hint2: "return allowed.includes(value) ? null : 'must be one of: ' + allowed.join(', ');",
           why: 'Echoing the legal values in the message turns a rejection into documentation — the client learns the contract from the error itself. includes uses strict equality, consistent with the rest of the pipeline.',
         },
         {
@@ -199,6 +204,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             }
           `,
           hint: 'new RegExp(pattern).test(value).',
+          hint2: "return new RegExp(pattern).test(value) ? null : 'invalid format';",
           why: "Specs store patterns as strings (they travel through JSON), so the rule compiles them with new RegExp at check time. The message is deliberately generic — echoing a raw regex at users helps nobody; the spec's documentation explains the format.",
         },
       ],
@@ -212,7 +218,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -410,10 +416,10 @@ The ordering is a contract: absence is checked first (an absent optional field s
       slug: 'quiz-sanitize-first',
       prompt: "The pipeline is sanitize → validate, in that order. What breaks if you validate first?",
       options: [
-        "Honest input like '  3 ' fails a check its trimmed value would pass",
+        "Honest input is rejected: '  3 ' fails a check that 3 would pass",
         'Nothing — the two steps are independent',
-        'Validation runs twice per field, so every error message appears in duplicate',
-        'Sanitize would throw on invalid input',
+        'Validation becomes slower',
+        'Sanitize would throw on invalid input before validation could report the problem',
       ],
       answer: 0,
       explanation:
@@ -441,6 +447,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
             }
           `,
           hint: 'Object.entries loop; trim only when typeof is string.',
+          hint2: "for (const [key, value] of Object.entries(obj)) out[key] = typeof value === 'string' ? value.trim() : value;",
           why: 'The typeof guard is the whole exercise: calling .trim() on a number throws, so a generic sanitizer must check before it touches. Building a new object keeps the raw body available for logging/debugging.',
         },
         {
@@ -489,6 +496,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
               return out;
             }
           `,
+          nudge: "Only the listed fields change, and only when they hold a non-empty numeric string.",
           hint: "Three gates before converting: is a string, non-empty, Number() not NaN.",
           why: "The empty-string gate exists because Number('') is 0 — a silent data-corruption classic where a cleared form field becomes zero. Coerce only what round-trips cleanly; let validation name everything else.",
         },
@@ -503,7 +511,7 @@ The ordering is a contract: absence is checked first (an absent optional field s
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -678,7 +686,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-result-vs-throw',
       prompt: 'Why do services in this course return `{ ok: false, error }` for "todo not found" instead of throwing an exception?',
       options: [
-        'Not-found is an expected outcome the call site must handle',
+        'Not-found is routine; as a return value the caller must handle it',
         'Exceptions are not allowed in Node services',
         'Throwing is slower, and performance dominates the design',
         'Results and exceptions are interchangeable; this is pure style',
@@ -691,7 +699,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-di-idgen',
       prompt: 'The service takes `idGen` and `now` as factory parameters. What does this buy the test suite?',
       options: [
-        'Determinism: tests can assert exact ids and timestamps',
+        'Determinism: tests pass a counter and a fixed clock and assert exact values',
         'Faster execution, since Date.now() is slow',
         'Nothing — tests could monkey-patch the globals instead, which is equivalent and equally safe',
         'It lets the service create ids without a database',
@@ -710,6 +718,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
           cases: [
             { args: [{ id: 1 }], expect: { ok: true, value: { id: 1 } } },
             { args: ['plain'], expect: { ok: true, value: 'plain' } },
+            { args: ["plain2"], expect: {"ok":true,"value":"plain2"}, label: 'another input' },
           ],
           sol: code`
             export function ok(value) {
@@ -721,6 +730,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
             }
           `,
           hint: 'Two tiny constructors; the shapes must match exactly.',
+          hint2: "ok(value) returns { ok: true, value }; err(code, message) returns { ok: false, error: { code, message } }.",
           why: 'Constructors pin the shape in one place — nobody hand-builds `{ ok: flase }` typos across forty call sites. The discriminant field `ok` is what every consumer branches on.',
         },
         {
@@ -758,6 +768,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
               expect: ['bad title', 'dup'],
             },
             { args: [[{ ok: true, value: 1 }]], expect: [] },
+            { args: [[{ ok: true, value: 2 }, { ok: true, value: 3 }]], expect: [], label: 'no failures' },
           ],
           sol: code`
             export function errorMessages(results) {
@@ -765,6 +776,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
             }
           `,
           hint: 'filter the failures, map out the messages.',
+          hint2: "return results.filter((r) => !r.ok).map((r) => r.error.message);",
           why: 'Batch operations return arrays of Results, and summarizing the failures is a one-line filter/map — this composability over plain data is the practical payoff of not throwing.',
         },
       ],
@@ -778,7 +790,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1080,7 +1092,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
           return { ok: true, value };
         }
       `,
-      hints: ['Check null/undefined explicitly — == null covers both; truthiness does not.'],
+      hints: ['Check null/undefined explicitly — == null covers both; truthiness does not.', "if (value === null || value === undefined) return { ok: false, error: { code, message } }; return { ok: true, value };"],
       explanation:
         'Repositories speak in nullables (findById → row or null); services speak in Results. This adapter is the one-liner bridging them: `resultFromNullable(repo.findById(id), "NOT_FOUND", ...)`. The 0-is-success case re-pins the lesson from unwrapOr: branch on presence, never on truthiness.',
     }),
@@ -1116,7 +1128,7 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
           return { ok: true, value: results.map((r) => r.value) };
         }
       `,
-      hints: ['find the first failure; if none, map out the values.'],
+      hints: ["One failure makes the whole result a failure; otherwise collect every value in order.", 'find the first failure; if none, map out the values.'],
       explanation:
         'This is Promise.all semantics for Results: everything must succeed, the first failure wins, and the empty collection is vacuously successful. Services composing several lookups ("load the todo AND its owner AND the project") use exactly this to short-circuit into one coherent error.',
     }),
@@ -1124,15 +1136,16 @@ Everything impure arrives through the factory: the repo (storage), \`now\` (time
       slug: 'quiz-thin-handlers',
       prompt: 'After this refactor the HTTP handler is ~3 lines: parse input, call the service, send the Result. What is the architectural payoff?',
       options: [
-        'The business rules become transport-independent',
+        'The rules no longer depend on HTTP, so a CLI or worker can reuse them',
         'Shorter files parse faster in Node',
         'It removes the need for validation',
-        'Express can now cache each handler\'s response without extra code',
+        'Handlers can now be written in any language, since services speak plain JSON',
       ],
       answer: 0,
       explanation:
         'When rules live in services that take plain values and return Results, HTTP becomes one adapter among possible many — the same `todoService.create` serves a REST route, a bulk importer, and a test calling it directly. The thinness of the handler is the *measurement* of that separation: anything fatter is business logic leaking into transport.',
     }),
+    ...serviceExtras,
     codeEx({
       slug: 'service-handler-challenge',
       title: 'Challenge: handler = service + sendResult',
@@ -1268,9 +1281,9 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
       slug: 'quiz-derive-not-store',
       prompt: 'Why is the visible list computed as `project(serverItems, pending)` on every render instead of stored and edited in place?',
       options: [
-        'Rollback is dropping the failed op from `pending`',
-        'Projection is faster, since reading a stored array copies it on every render',
-        'Stored arrays cannot be rendered by UI frameworks',
+        'Rollback is trivial: drop the failed op and project again',
+        'Projection is faster than reading a stored array',
+        'Stored arrays cannot be rendered by UI frameworks without converting them first',
         'It avoids keeping serverItems in memory',
       ],
       answer: 0,
@@ -1283,8 +1296,8 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
       options: [
         'The server: replace serverItems and drop the confirmed op',
         'The optimistic item — the user saw it first',
-        'They are merged field by field, client fields winning',
-        'Whichever copy has the newer `updatedAt` timestamp wins the merge',
+        'They are merged field by field, with the client\'s fields winning every conflict',
+        'Whichever has the newer timestamp',
       ],
       answer: 0,
       explanation:
@@ -1309,6 +1322,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
               args: [[], { opId: 'op-1', type: 'add', item: { id: 'tmp-9', title: 'first' } }],
               expect: [{ id: 'tmp-9', title: 'first' }],
             },
+            { args: [[{"id":1,"title":"a2"}],{"opId":"op-1","type":"add","item":{"id":"tmp-1","title":"b"}}], expect: [{"id":1,"title":"a2"},{"id":"tmp-1","title":"b"}], label: 'another input' },
           ],
           sol: code`
             export function applyAdd(items, op) {
@@ -1316,6 +1330,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
             }
           `,
           hint: 'Spread the array, spread the item.',
+          hint2: "return [...items, { ...op.item }];",
           why: "Two spreads: a new array (so the old render's props are untouched) holding a copy of the item (so later mutations of the op cannot reach into rendered state). Temp ids like 'tmp-1' mark rows the server has not blessed yet.",
         },
         {
@@ -1341,6 +1356,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
               args: [[{ id: 1, title: 'a' }], { opId: 'op-1', type: 'update', id: 99, patch: { title: 'z' } }],
               expect: [{ id: 1, title: 'a' }],
             },
+            { args: [[{"id":2,"title":"b","done":true},{"id":1,"title":"a2","done":true}],{"opId":"op-1","type":"update","id":2,"patch":{"done":false}}], expect: [{"id":2,"title":"b","done":false},{"id":1,"title":"a2","done":true}], label: 'another input' },
           ],
           sol: code`
             export function applyUpdate(items, op) {
@@ -1348,6 +1364,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
             }
           `,
           hint: 'map with a conditional merge.',
+          hint2: "return items.map((it) => (it.id === op.id ? { ...it, ...op.patch } : it));",
           why: 'map + spread-merge is the canonical immutable update. The no-match case quietly returning an equivalent array matters: the target may have been deleted server-side while this op waited — the reducer must not crash.',
         },
         {
@@ -1370,6 +1387,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
               args: [[{ id: 1, title: 'a' }], { opId: 'op-1', type: 'remove', id: 42 }],
               expect: [{ id: 1, title: 'a' }],
             },
+            { args: [[{"id":2,"title":"b"},{"id":1,"title":"a2"}],{"opId":"op-1","type":"remove","id":1}], expect: [{"id":2,"title":"b"}], label: 'another input' },
           ],
           sol: code`
             export function applyRemove(items, op) {
@@ -1377,6 +1395,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
             }
           `,
           hint: 'filter out the id.',
+          hint2: "return items.filter((it) => it.id !== op.id);",
           why: 'Removal by filtration again — the pattern carries straight over from the repository lesson, because immutable collection updates are the same three moves everywhere: append-copy, map-merge, filter-out.',
         },
       ],
@@ -1390,7 +1409,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
           difficulty: 2,
           starter: `export function ${p.fn}(items, op) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1469,6 +1488,8 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
             pending: [{ opId: 'op-1', type: 'remove', id: 1 }],
           },
         },
+        { args: [{"serverItems":[{"id":2,"title":"Build API b","done":true},{"id":1,"title":"Write spec2","done":false}],"pending":[]},{"opId":"op-1","type":"remove","id":1}], expect: {"serverItems":[{"id":2,"title":"Build API b","done":true},{"id":1,"title":"Write spec2","done":false}],"pending":[{"opId":"op-1","type":"remove","id":1}]}, label: 'another input' },
+        { args: [{"serverItems":[{"id":1,"title":"Write spec b","done":false},{"id":2,"title":"Build API2","done":true}],"pending":[]},{"opId":"op-1","type":"remove","id":1}], expect: {"serverItems":[{"id":1,"title":"Write spec b","done":false},{"id":2,"title":"Build API2","done":true}],"pending":[{"opId":"op-1","type":"remove","id":1}]}, label: 'another input' },
       ],
       difficulty: 2,
       starter:
@@ -1521,6 +1542,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
           expect: ['a'],
         },
         { args: [{ serverItems: [], pending: [] }, 3], expect: [] },
+        { args: [{"serverItems":[],"pending":[{"opId":"a2","type":"remove","id":1,"failed":false,"retries":10},{"opId":"b","type":"remove","id":2},{"opId":"c2","type":"remove","id":3,"failed":false,"retries":14}]},3], expect: [], label: 'another input' },
       ],
       difficulty: 2,
       starter:
@@ -1582,6 +1604,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
               );
             }
           `,
+          nudge: "Update and remove ops name the id directly; an add op carries it inside op.item.",
           hint: 'some() over pending; add ops carry the id inside op.item.',
           why: 'UIs dim or spin rows with in-flight changes, and this predicate is that lookup. The two id locations (op.id for update/remove, op.item.id for add) reflect the op shapes — a small asymmetry worth encapsulating once instead of re-deriving in every component.',
         },
@@ -1605,6 +1628,7 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
               return 'tmp-' + (highest + 1);
             }
           `,
+          nudge: "Temporary ids look like tmp-3; the next one is one more than the highest such number.",
           hint: 'A regex with a capture group pulls N out; track the max.',
           why: "Temp ids must be unmistakably not-server-ids (hence the prefix) and unique among themselves (hence max+1). When the server confirms, reconciliation swaps the whole row for one with a real id — 'tmp-' never reaches the database.",
         },
@@ -1616,9 +1640,11 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
           cases: [
             { args: [{ serverItems: [{ id: 1 }], pending: [] }], expect: true },
             { args: [{ serverItems: [], pending: [{ opId: 'a', type: 'remove', id: 1 }] }], expect: false },
+            { args: [{"serverItems":[],"pending":[{"opId":"a2","type":"remove","id":1}]}], expect: false, label: 'another input' },
           ],
           sol: 'export function isSynced(state) {\n  return state.pending.length === 0;\n}',
           hint: 'pending.length === 0.',
+          hint2: "return state.pending.length === 0;",
           why: 'The "All changes saved" label in every editor is literally this predicate on the pending queue. Its triviality is the architecture’s virtue: because tentative-ness is reified as a queue, "are we synced?" is a length check rather than a diff.',
         },
       ],
@@ -1632,10 +1658,11 @@ The lifecycle: an op is born into \`pending\` (appears instantly in the projecti
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
+    ...optimisticExtras,
     fnEx({
       slug: 'process-responses-challenge',
       title: 'Challenge: processResponses',
@@ -1780,9 +1807,9 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       slug: 'quiz-middleware-order',
       prompt: 'In the stack auth → validation → service, why does auth run first?',
       options: [
-        'So unauthenticated callers cost no further work and learn nothing',
-        'Auth sets the session cookie, which the body parser needs to read the body',
-        'The order never matters as long as all three run',
+        'Unauthenticated requests should cost nothing more and learn nothing',
+        'Validation is slower than auth',
+        'The order never matters, as long as all three middleware functions run eventually',
         'Because 401 is numerically greater than 400',
       ],
       answer: 0,
@@ -1970,10 +1997,10 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
       slug: 'quiz-single-response',
       prompt: 'A handler calls `res.status(404).json({...})` for a missing row but forgets to `return`, so execution continues into the 200 path. In our fake-res model, what does the test observe?',
       options: [
-        'statusCode 200 and the success body',
+        '200 and the success body: the second calls overwrite the 404',
         'The fake res throws on the second json call',
         'Both responses are recorded as an array',
-        'statusCode 404 is kept because the first write wins',
+        'statusCode 404 is kept, because the first write to the recorder always wins',
       ],
       answer: 0,
       explanation:
@@ -2038,7 +2065,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
           return path;
         }
       `,
-      hints: ['Two conditions guard the slice: longer than 1, and actually ends with /.'],
+      hints: ['Two conditions guard the slice: longer than 1, and actually ends with /.', "if (path.length > 1 && path.endsWith('/')) return path.slice(0, -1); return path;"],
       explanation:
         "Browsers, proxies, and humans disagree about trailing slashes, so routers normalize before matching — otherwise `/todos/` 404s while `/todos` works and the bug report says \"it works sometimes\". The `length > 1` guard protects the root path, whose slash is the entire path.",
     }),
@@ -2063,7 +2090,7 @@ Split both on \`/\`; lengths must agree; each pattern segment either captures (\
             .join('/');
         }
       `,
-      hints: ['split / map / join; the map swaps :name segments for their param values.'],
+      hints: ["Each :name segment of the pattern is replaced by params[name]; other segments stay as they are.", 'split / map / join; the map swaps :name segments for their param values.'],
       explanation:
         'Clients need this half: the server matches patterns to paths, the client builds paths from patterns — one route table, two directions, as in every router library (`router.url("show", { id })`). Keeping both functions over the same pattern syntax means a route renamed in one place updates every link.',
     }),

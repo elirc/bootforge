@@ -91,7 +91,7 @@ Line by line: the word's total count is updated first. Then we walk (creating no
         'Fast typists send far fewer requests, cutting backend QPS without hurting perceived quality',
         'Suggestions become more accurate',
         'The server no longer needs a cache',
-        'It guarantees results arrive in order',
+        'It guarantees responses arrive in the order the keys were typed, so a stale list never shows',
       ],
       answer: 0,
       hints: ['How many requests does "new york" typed quickly produce?'],
@@ -160,7 +160,7 @@ Line by line: the word's total count is updated first. Then we walk (creating no
           return [...entries].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)).slice(0, k);
         }
       `,
-      hints: ['Copy, sort with a two-level comparator, slice.'],
+      hints: ['Copy, sort with a two-level comparator, slice.', "The comparator returns b[1] - a[1] first; when that is 0, compare the words with < and >. Copy with [...entries] first, because sort works in place."],
       skills: ['data-transformation'],
       explanation:
         'The tie-breaker keeps suggestions stable between keystrokes: "cart" and "cat" with equal counts always appear in the same order. Sorting a copy keeps the caller\'s data untouched, which matters when the same entries feed several shards or caches.',
@@ -213,6 +213,8 @@ Line by line: the word's total count is updated first. Then we walk (creating no
       `,
       tests: [
         t('counts and completes', "assert.equal(typeof mod.createTrie, 'function', 'export createTrie'); const tr = mod.createTrie(); tr.insert('car', 5); tr.insert('cart', 3); tr.insert('cat', 3); tr.insert('car'); tr.insert('dog', 10); assert.equal(tr.count('car'), 6); assert.equal(tr.count('ca'), 0); assert.equal(tr.count('zebra'), 0); assert.deepStrictEqual(tr.complete('ca', 2), [['car', 6], ['cart', 3]]); assert.deepStrictEqual(tr.complete('ca', 10), [['car', 6], ['cart', 3], ['cat', 3]]); assert.deepStrictEqual(tr.complete('', 1), [['dog', 10]]); assert.deepStrictEqual(tr.complete('x', 3), []); assert.deepStrictEqual(tr.complete('cart', 3), [['cart', 3]]);"),
+        t("ties by word and partial words", "const tr = mod.createTrie(); tr.insert('cat', 3); tr.insert('car', 3); tr.insert('cab'); tr.insert('ca', 2); assert.deepStrictEqual(tr.complete('ca', 3), [['car', 3], ['cat', 3], ['ca', 2]]); assert.equal(tr.count('c'), 0); assert.equal(tr.count('cab'), 1); assert.deepStrictEqual(tr.complete('cab', 5), [['cab', 1]]);"),
+        t("separate tries and default count", "const a = mod.createTrie(); const b = mod.createTrie(); a.insert('x'); a.insert('x'); assert.equal(a.count('x'), 2); assert.equal(b.count('x'), 0); assert.deepStrictEqual(b.complete('', 5), []);"),
       ],
       hints: ['Each node: { children: Map, count }.', 'complete = walk to the prefix node, then recursively collect (word, count) for nodes with count > 0.'],
       skills: ['recursion', 'data-transformation'],
@@ -342,7 +344,7 @@ Line by line: the word's total count is updated first. Then we walk (creating no
           return [...totals].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).slice(0, k);
         }
       `,
-      hints: ['Sum into a Map, then sort its entries.'],
+      hints: ['Sum into a Map, then sort its entries.', "Sort the Map entries by total descending, then by word ascending, and slice to k."],
       skills: ['partitioning', 'data-transformation'],
       explanation:
         'Merging per-shard top-k lists is approximate: a word ranked 11th on every shard could be first overall but appears in no list. Asking each shard for more than k (say 3k) is the usual mitigation; exact answers require partitioning by prefix instead.',
@@ -405,7 +407,7 @@ One trie may not fit or keep up. Splitting by **first letter** is simple but une
         'Uneven load: shards for common letters like "s" or "c" get many times the traffic of "x" or "q"',
         'Prefixes will be routed to random shards',
         'Each query must contact all 26 shards',
-        'No problem; letters are uniformly distributed',
+        'No problem; first letters of real queries are spread evenly, so every shard gets an equal share of load',
       ],
       answer: 0,
       hints: ['Think about how many English words start with "s" versus "x".'],
@@ -495,6 +497,7 @@ One trie may not fit or keep up. Splitting by **first letter** is simple but une
       tests: [
         t('LRU behavior', "assert.equal(typeof mod.createPrefixCache, 'function', 'export createPrefixCache'); const c = mod.createPrefixCache({ capacity: 2 }); c.set('a', ['apple']); c.set('b', ['bat']); c.get('a'); c.set('c', ['cat']); assert.equal(c.get('b'), undefined); assert.deepStrictEqual(c.get('a'), ['apple']); assert.equal(c.size, 2);"),
         t('invalidates only affected prefixes', "const c = mod.createPrefixCache({ capacity: 10 }); for (const p of ['c', 'ca', 'car', 'cat', 'do']) c.set(p, [p]); assert.equal(c.invalidateWord('cart'), 3); assert.equal(c.get('car'), undefined); assert.equal(c.get('ca'), undefined); assert.deepStrictEqual(c.get('cat'), ['cat']); assert.deepStrictEqual(c.get('do'), ['do']); assert.equal(c.invalidateWord('zzz'), 0); assert.equal(c.size, 2);"),
+        t("set on an existing key refreshes it", "const c = mod.createPrefixCache({ capacity: 2 }); c.set('a', [1]); c.set('b', [2]); c.set('a', [3]); assert.equal(c.size, 2); c.set('c', [4]); assert.equal(c.get('b'), undefined, 'b was least recently used'); assert.deepStrictEqual(c.get('a'), [3]); assert.equal(c.get('zz'), undefined);"),
       ],
       hints: ['Start from the Map-based LRU.', 'Copy the keys before deleting while iterating.'],
       skills: ['caching'],
@@ -526,7 +529,7 @@ One trie may not fit or keep up. Splitting by **first letter** is simple but une
           return [...counts].filter(([, n]) => n >= minCount).sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1));
         }
       `,
-      hints: ['Normalize, count in a Map, filter, sort.'],
+      hints: ['Normalize, count in a Map, filter, sort.', "normalize = toLowerCase, then remove every character outside a-z, 0-9 and whitespace, collapse runs of whitespace to one space, and trim. Skip the query when that leaves an empty string."],
       skills: ['data-transformation'],
       explanation:
         'The minimum count does double duty: it drops noise and typos, and it is a privacy control, because a query typed by only one person (which may contain personal data) never becomes a suggestion for everyone else.',
@@ -551,7 +554,7 @@ One trie may not fit or keep up. Splitting by **first letter** is simple but une
           return [...set].sort();
         }
       `,
-      hints: ['A Set dedupes shared prefixes like "c" and "ca".'],
+      hints: ['A Set dedupes shared prefixes like "c" and "ca".', "For each word add word.slice(0, n) for n from 1 to word.length, then spread the Set into an array and sort it."],
       skills: ['caching', 'data-transformation'],
       explanation:
         'Batching updates pays off here: 1,000 changed words that share prefixes touch far fewer than 1,000 x length nodes. Computing the affected set once lets the job recompute each node a single time and invalidate exactly those cache keys.',
@@ -579,7 +582,7 @@ One trie may not fit or keep up. Splitting by **first letter** is simple but une
           return hit ? hit[2] : null;
         }
       `,
-      hints: ['Compare the first character with each range using >= and <=.'],
+      hints: ['Compare the first character with each range using >= and <=.', "Return null for an empty prefix first; then ranges.find(([from, to]) => ch >= from && ch <= to) and return its third element, or null when nothing matched."],
       skills: ['partitioning'],
       explanation:
         'Range partitioning keeps all completions of a prefix on one shard, so a query touches exactly one shard and its answer is exact. Giving "s" its own shard is how you fix the hot-letter problem from the quiz.',

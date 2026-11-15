@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { processEnvExtras } from './w16-key-ideas.mjs';
 
 // ---------- Lesson: process-and-env ----------
 
@@ -54,9 +55,9 @@ Line by line: the env object is just data, so the test passes a literal; the dig
       prompt: 'With `PORT=3000 DEBUG=false node app.mjs`, what are `typeof process.env.PORT` and the truthiness of `process.env.DEBUG`?',
       options: [
         "`'number'`, and falsy",
-        "`'string'`, and TRUTHY — `'false'` is a non-empty string",
+        "`'string'`, and truthy: `'false'` is not empty",
         "`'string'`, and falsy",
-        "`'boolean'`, and falsy",
+        "`'boolean'`, and falsy, because Node parses true and false",
       ],
       answer: 1,
       explanation:
@@ -67,9 +68,9 @@ Line by line: the env object is just data, so the test passes a literal; the dig
       prompt: 'Why do the functions in this lesson take `env` as a PARAMETER instead of reading `process.env` inside?',
       options: [
         'process.env is read-only',
-        'Tests can pass a plain object — no mutating (and forgetting to restore) the real environment, no order-dependent tests',
+        'Tests can pass a plain object instead of changing the real environment',
         'It is faster',
-        'process.env is not available in ES modules',
+        'process.env is not available in ES modules, only in CommonJS files loaded by require',
       ],
       answer: 1,
       explanation:
@@ -133,7 +134,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
           difficulty: p.difficulty,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -157,6 +158,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Missing AND empty-string both mean "use the fallback" — check both.',
+          hint2: "const v = env[key]; return v === undefined || v === '' ? fallback : v;",
           why: 'Treating the empty string as absent is a deliberate policy: `HOST=` in a shell or a blank field in a dashboard produces `""`, and silently connecting to host "" helps nobody. Small env helpers encode these judgment calls once.',
         },
         {
@@ -178,6 +180,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Validate the string with /^\\d+$/ BEFORE converting — Number("abc") is NaN, not an error.',
+          hint2: "const v = env[key]; return typeof v === 'string' && /^\\d+$/.test(v) ? Number(v) : fallback;",
           why: 'The strict digit regex rejects everything Number() would mangle quietly (NaN from "abc", 80.5 from a typo). Falling back instead of crashing is the right default for optional config; required config is the requireEnv drill’s job.',
         },
         {
@@ -203,6 +206,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Lowercase once, then two accept-lists; everything unrecognized falls back.',
+          hint2: "const v = String(env[key] ?? '').toLowerCase(); if (['true', '1', 'yes'].includes(v)) return true; ... (use the exact lists in the prompt).",
           why: "This function exists because `if (env.DEBUG)` is wrong — the string 'false' is truthy. Accepting the four conventional spellings and falling back on anything else ('yes', 'on', typos) is stricter than coercion and far more predictable.",
         },
         {
@@ -227,6 +231,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: "''.split(',') is [''] — the filter step is what makes the empty case come out right.",
+          hint2: "(env[key] ?? '').split(',').map((s) => s.trim()).filter(Boolean)",
           why: "The split→trim→filter pipeline absorbs all the ways humans write lists ('a, b ,c', trailing commas, empty string). The subtle case: splitting an empty string yields [''], one empty piece — the length filter is what turns that into a clean [].",
         },
         {
@@ -250,6 +255,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'filter the required list by "missing or blank", then sort.',
+          hint2: "return required.filter((k) => (env[k] ?? '').trim() === '').sort();",
           why: 'Startup should fail fast with the FULL list of missing variables — one deploy, one complete error message, instead of crash-fix-crash-fix. This is requireKeys from the TypeScript course specialized to the env convention where blank means unset.',
         },
         {
@@ -271,6 +277,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Two exact matches and a default.',
+          hint2: "if (env.NODE_ENV === 'production') return 'prod'; if (env.NODE_ENV === 'test') return 'test'; return the default the prompt names.",
           why: 'Normalizing NODE_ENV once, at the edge, into a closed set of modes means the rest of the app switches on three known values instead of string-matching a free-form variable in twenty places. Defaulting to dev (the safest mode to be wrong in) is the conventional choice.',
         },
         {
@@ -295,6 +302,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Spread-copy, then loop the secrets list, overwriting only keys that exist.',
+          hint2: "const out = { ...env }; for (const k of secrets) if (k in out) out[k] = '***'; return out;",
           why: 'You redact before logging: printing the raw environment into a log aggregator is a classic token leak. The hasOwn guard keeps absent secrets from materializing as `KEY: "***"` — which would itself be misinformation about what was configured.',
         },
         {
@@ -319,6 +327,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'startsWith to filter, slice(prefix.length) to strip, toLowerCase to normalize.',
+          hint2: "Object.fromEntries(Object.entries(env).filter(([k]) => k.startsWith(prefix)).map(([k, v]) => [k.slice(prefix.length).toLowerCase(), v]))",
           why: 'Prefix namespacing (APP_*, VITE_*, NEXT_PUBLIC_*) is how tools carve their slice out of a shared environment. Stripping and lowercasing at the boundary converts the SCREAMING_ENV convention into ordinary object keys the rest of the code can use directly.',
         },
       ],
@@ -332,7 +341,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -350,6 +359,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
           starter: 'export function hasFlag(args, name) {\n  // your code here\n}\n',
           sol: "export function hasFlag(args, name) {\n  return args.includes('--' + name);\n}",
           hint: "Build the exact token '--' + name and use includes — not startsWith.",
+          hint2: "return argv.includes('--' + name);",
           why: "The exact-token comparison is the point of the third test: startsWith('--force') would wrongly match '--forceful'. Whole-token matching is the boring, correct way to detect flags.",
         },
         {
@@ -373,6 +383,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'Three ways to fail: flag missing, nothing after it, another flag after it. Guard each.',
+          hint2: "const i = argv.indexOf('--' + name); const v = argv[i + 1]; return i === -1 || v === undefined || v.startsWith('-') ? null : v;",
           why: 'The dangerous bug here is `--out --fast` silently consuming "--fast" as the output path. Checking that the following token is not itself a flag converts a corrupt-output bug into a clean "missing value" null the caller can report.',
         },
         {
@@ -387,6 +398,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
           starter: 'export function positionals(args) {\n  // your code here\n}\n',
           sol: "export function positionals(args) {\n  return args.filter((arg) => !arg.startsWith('-'));\n}",
           hint: 'filter on startsWith("-") — negated.',
+          hint2: "return argv.filter((a) => !a.startsWith('-'));",
           why: 'Positional vs option is the first classification every argument parser makes. The stated assumption (values attach with `=`) is what keeps a one-line filter correct — parsers that allow `--out dist` need the stateful scan you wrote in getOption.',
         },
         {
@@ -412,6 +424,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
               return out;
             }
           `,
+          nudge: "Each argument is key=value; only the first = separates the key from the value.",
           hint: "indexOf('=') + two slices splits at the first = — .split('=') would shred values containing =.",
           why: "Splitting at the FIRST separator is a recurring parsing rule (env files, HTTP headers, cookies all share it): `--msg=a=b` means key msg, value 'a=b'. `split('=')` would give three pieces and lose data; indexOf + slice keeps the remainder intact.",
         },
@@ -434,6 +447,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
               return count;
             }
           `,
+          nudge: "Count the arguments that are exactly one of the two verbose spellings from the prompt; other flags do not count.",
           hint: 'A counter over exact matches of the two spellings.',
           why: 'Repeatable flags (`-v -v` = extra loud) are a CLI convention worth knowing — the parse is a tally, and the consumer compares `verbosity >= 2`. Counting tokens rather than setting a boolean preserves the information.',
         },
@@ -455,6 +469,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
             }
           `,
           hint: 'The separator itself belongs to neither half.',
+          hint2: "const i = argv.indexOf('--'); return i === -1 ? [argv.slice(), []] : [argv.slice(0, i), argv.slice(i + 1)]; (match the prompt's return shape).",
           why: "The bare `--` is how `npm run test -- --watch` passes flags THROUGH one tool to another; after it, nothing is interpreted. Returning `args.slice()` (a copy) in the no-separator case keeps the function's contract uniform: callers always own the arrays they get back.",
         },
       ],
@@ -468,7 +483,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -504,6 +519,7 @@ Line by line: the env object is just data, so the test passes a literal; the dig
       explanation:
         'This is the function every service has (often named config.js): all environment parsing in one place, producing a fully-typed, fully-defaulted object. Downstream code receives `config.port` as a real number and never sees a raw string again — the untyped world ends at this function, exactly like parseSettings ended it for JSON.',
     }),
+    ...processEnvExtras,
     codeEx({
       slug: 'parse-args-challenge',
       title: 'Challenge: parseArgs',
@@ -610,8 +626,8 @@ url.searchParams.get('nope')   // null
       prompt: 'Why do these exercises require `import { posix } from "node:path"` instead of the default `path` export?',
       options: [
         'posix is faster',
-        'The default export switches separators by OS (backslashes on Windows), so outputs — and tests — would differ per machine; posix always uses `/`',
-        'The default export cannot join more than two segments',
+        'The default export uses backslashes on Windows; posix always uses `/`',
+        'The default export cannot join more than two path segments in one call on Windows',
         'posix supports URLs too',
       ],
       answer: 1,
@@ -670,6 +686,7 @@ url.searchParams.get('nope')   // null
           starter: "import { posix } from 'node:path';\n\nexport function joinAll(parts) {\n  // spread parts into posix.join\n}\n",
           sol: "import { posix } from 'node:path';\n\nexport function joinAll(parts) {\n  return posix.join(...parts);\n}",
           hint: 'posix.join takes variadic arguments — spread the array in.',
+          hint2: "return path.posix.join(...parts);",
           why: 'join fixes the seams (no doubled slashes from "log/") AND normalizes: `a/../b` collapses to `b`. That normalization is also why joining untrusted input needs care — "../" can climb out of a directory, the classic path-traversal attack.',
         },
         {
@@ -684,6 +701,7 @@ url.searchParams.get('nope')   // null
           starter: "import { posix } from 'node:path';\n\nexport function fileName(p) {\n  // your code here\n}\n",
           sol: "import { posix } from 'node:path';\n\nexport function fileName(p) {\n  return posix.basename(p);\n}",
           hint: 'basename is the tool; note what it does with a trailing slash.',
+          hint2: "return path.posix.basename(p);",
           why: 'basename handles the edge a hand-rolled split would fumble: a trailing slash ("/var/log/") still yields "log", not an empty string. Letting the library own the edge cases is the whole argument for using it.',
         },
         {
@@ -699,6 +717,7 @@ url.searchParams.get('nope')   // null
           starter: "import { posix } from 'node:path';\n\nexport function extOf(p) {\n  // your code here\n}\n",
           sol: "import { posix } from 'node:path';\n\nexport function extOf(p) {\n  return posix.extname(p);\n}",
           hint: 'One call — the test cases document the behavior you are learning.',
+          hint2: "return path.posix.extname(p);",
           why: 'Three behaviors worth memorizing: only the last extension (.gz), empty for no dot, and empty for leading-dot files (.env is hidden, not extensionless-with-extension). Also note extname preserves case — compare lowercased when matching file types.',
         },
         {
@@ -713,6 +732,7 @@ url.searchParams.get('nope')   // null
           starter: "import { posix } from 'node:path';\n\nexport function dirOf(p) {\n  // your code here\n}\n",
           sol: "import { posix } from 'node:path';\n\nexport function dirOf(p) {\n  return posix.dirname(p);\n}",
           hint: 'dirname; check the bare-filename and root cases in the tests.',
+          hint2: "return path.posix.dirname(p);",
           why: "dirname's edges are conventions you want to know cold: a bare filename lives in '.' (the current directory) and a file at the root lives in '/'. Both come up immediately when you compute 'where do I write the sibling file'.",
         },
         {
@@ -727,6 +747,7 @@ url.searchParams.get('nope')   // null
           starter: "import { posix } from 'node:path';\n\nexport function nameWithoutExt(p) {\n  // your code here\n}\n",
           sol: "import { posix } from 'node:path';\n\nexport function nameWithoutExt(p) {\n  return posix.basename(p, posix.extname(p));\n}",
           hint: "basename's optional second argument strips a trailing suffix.",
+          hint2: "return path.posix.basename(p, path.posix.extname(p));",
           why: 'basename(p, suffix) strips the suffix only if present — feeding it extname(p) is the idiomatic "stem" one-liner. Composing two path functions beats a regex that would trip over dots in directory names.',
         },
         {
@@ -749,6 +770,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: 'Decompose (dirname, stem), modify, rejoin with join — never string-replace the extension.',
+          hint2: "const { dir, name } = path.posix.parse(p); return path.posix.join(dir, name + ext);",
           why: "Decompose→modify→rejoin is the safe pattern for every path edit. A naive `p.replace('.log', '.txt')` would also rewrite a directory named `build.log/`. Note join('.', 'notes.md') collapses to 'notes.md' — join cleans up the bare-filename case for you.",
         },
         {
@@ -762,6 +784,7 @@ url.searchParams.get('nope')   // null
           ],
           starter: "export function normalizeSlashes(p) {\n  // your code here\n}\n",
           sol: "export function normalizeSlashes(p) {\n  return p.replaceAll('\\\\', '/');\n}",
+          nudge: "Windows paths use backslashes; the result must contain only forward slashes.",
           hint: "replaceAll('\\\\', '/') — in source code one backslash is written as two.",
           why: 'When a Windows machine produces paths that will travel (into a zip, a URL, a database), forward slashes are the interchange format. The escaping is half the lesson: the string "\\\\" in source is ONE backslash at runtime.',
         },
@@ -777,6 +800,7 @@ url.searchParams.get('nope')   // null
           starter: "export function splitPath(p) {\n  // split on '/' and drop empties\n}\n",
           sol: "export function splitPath(p) {\n  return p.split('/').filter((seg) => seg.length > 0);\n}",
           hint: 'Leading, trailing, and doubled slashes all produce empty pieces — filter them.',
+          hint2: "return p.split('/').filter((s) => s !== '');",
           why: "split('/') on '/var/log' yields ['', 'var', 'log'] — the leading empty string is the artifact everyone forgets. Filtering empties handles leading, trailing, AND doubled slashes with one rule, giving you clean segments for breadcrumbs or routing.",
         },
       ],
@@ -790,7 +814,7 @@ url.searchParams.get('nope')   // null
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -803,10 +827,12 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://api.example.com:8080/x'], expect: 'api.example.com' },
             { args: ['http://localhost/'], expect: 'localhost' },
+            { args: ["https://api.example.com:8080/x/extra"], expect: "api.example.com", label: 'another input' },
           ],
           starter: 'export function hostOf(url) {\n  // new URL(...), then the right property\n}\n',
           sol: 'export function hostOf(url) {\n  return new URL(url).hostname;\n}',
           hint: 'hostname excludes the port; host (no "name") includes it.',
+          hint2: "return new URL(raw).hostname;",
           why: 'The near-twin properties are the lesson: `.hostname` is `api.example.com`, `.host` is `api.example.com:8080`. Picking the wrong one works fine until the first URL with an explicit port hits production.',
         },
         {
@@ -826,6 +852,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: "url.port is '' (empty string) for default ports — translate that to null and Number the rest.",
+          hint2: "const { port } = new URL(raw); return port === '' ? null : Number(port);",
           why: "`url.port` is a string, and the DEFAULT port for the scheme comes back as '' — not '443'. Converting that awkward empty-string convention into `number | null` at the boundary is exactly the normalize-at-the-edge habit from the config lesson.",
         },
         {
@@ -835,10 +862,12 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://x.io/users/42?tab=posts'], expect: '/users/42' },
             { args: ['https://x.io'], expect: '/' },
+            { args: ["https://x.io/users/42/extra?tab=posts"], expect: "/users/42/extra", label: 'another input' },
           ],
           starter: 'export function pathOf(url) {\n  // your code here\n}\n',
           sol: 'export function pathOf(url) {\n  return new URL(url).pathname;\n}',
           hint: 'pathname — and note what a URL with no path at all gives you.',
+          hint2: "return new URL(raw).pathname;",
           why: "pathname already excludes query and hash — no manual split('?') needed. The no-path case normalizes to '/' (never the empty string), one of several small normalizations new URL() performs that hand-rolled parsing would each get wrong.",
         },
         {
@@ -848,6 +877,7 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://x.io/users/42/posts'], expect: ['users', '42', 'posts'] },
             { args: ['https://x.io/'], expect: [] },
+            { args: ["https://x.io/users/42/posts/extra"], expect: ["users","42","posts","extra"], label: 'another input' },
           ],
           starter: 'export function pathSegments(url) {\n  // pathname, then the splitPath trick\n}\n',
           sol: code`
@@ -856,6 +886,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: 'Same split-and-filter as splitPath, applied to url.pathname.',
+          hint2: "return new URL(raw).pathname.split('/').filter(Boolean);",
           why: 'URL paths and posix paths share the separator and therefore the splitting logic — splitPath reappears verbatim. Segments are the input to routing, which is exactly what the challenge at the end of this lesson builds.',
         },
         {
@@ -870,6 +901,7 @@ url.searchParams.get('nope')   // null
           starter: 'export function queryParam(url, key) {\n  // your code here\n}\n',
           sol: 'export function queryParam(url, key) {\n  return new URL(url).searchParams.get(key);\n}',
           hint: 'searchParams.get already returns string | null.',
+          hint2: "return new URL(raw).searchParams.get(name);",
           why: "The %20 case is why you never split('&') by hand: searchParams decodes percent-escapes, plus-signs, and repeated keys per spec. The string-or-null return is the same honest-absence convention as every boundary function in this course.",
         },
         {
@@ -892,6 +924,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: 'for (const [key, value] of url.searchParams) — or Object.fromEntries(url.searchParams).',
+          hint2: "return Object.fromEntries(new URL(raw).searchParams);",
           why: 'searchParams iterates as [key, value] pairs, so toRecord from the TS course applies directly (Object.fromEntries(searchParams) is the one-liner). The duplicate-key case is a real design decision — query strings legally repeat keys, and flattening to last-wins loses data you sometimes need (use getAll when you do).',
         },
         {
@@ -912,6 +945,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: 'parse → mutate the URL object → reserialize. Never string-concatenate ?/&.',
+          hint2: "const url = new URL(raw); url.searchParams.set(key, value); return url.toString();",
           why: "Appending '?page=2' by hand requires knowing whether a ? already exists — the bug factory `set` eliminates, since it both adds and replaces. The third case shows serialization is handled too: the space becomes '+' per the query-string rules, with no encodeURIComponent bookkeeping on your side.",
         },
         {
@@ -926,6 +960,7 @@ url.searchParams.get('nope')   // null
           starter: 'export function isHttps(url) {\n  // your code here\n}\n',
           sol: "export function isHttps(url) {\n  return new URL(url).protocol === 'https:';\n}",
           hint: "Compare against 'https:' — with the colon.",
+          hint2: "return new URL(raw).protocol === 'https:';",
           why: 'The colon in `protocol` ("https:") is a tiny spec detail that breaks the naive === "https" comparison every first time. Scheme checks like this gate cookie flags, redirects, and mixed-content rules, so the one-character bug has real consequences.',
         },
         {
@@ -935,10 +970,12 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://x.io:8080/a/b?q=1'], expect: 'https://x.io:8080' },
             { args: ['http://localhost/api'], expect: 'http://localhost' },
+            { args: ["https://x.io:8080/a/b/extra?q=1"], expect: "https://x.io:8080", label: 'another input' },
           ],
           starter: 'export function originOf(url) {\n  // your code here\n}\n',
           sol: 'export function originOf(url) {\n  return new URL(url).origin;\n}',
           hint: 'The URL class has a ready-made property for this.',
+          hint2: "return new URL(raw).origin;",
           why: 'Origin is THE security boundary of the web — CORS, cookies, and postMessage all compare origins, defined as exactly scheme+host+port. Having it as one canonical property means you never hand-assemble it (and never forget the port, the classic CORS-config bug).',
         },
         {
@@ -948,6 +985,7 @@ url.searchParams.get('nope')   // null
           cases: [
             { args: ['https://x.io/a/b?q=1#top'], expect: 'https://x.io/a/b' },
             { args: ['https://x.io/plain'], expect: 'https://x.io/plain' },
+            { args: ["https://x.io/a/b/extra?q=1#top"], expect: "https://x.io/a/b/extra", label: 'another input' },
           ],
           starter: 'export function stripQuery(url) {\n  // origin + pathname\n}\n',
           sol: code`
@@ -957,6 +995,7 @@ url.searchParams.get('nope')   // null
             }
           `,
           hint: 'Recombine origin and pathname — the two parts you want to keep.',
+          hint2: "const url = new URL(raw); return url.origin + url.pathname;",
           why: 'Stripping query and hash is how you log, cache-key, or deduplicate URLs without leaking tokens that ride in query strings. Rebuilding from parsed parts (origin + pathname) is safer than hunting for "?" by hand — the hash would otherwise survive a naive split.',
         },
       ],
@@ -970,7 +1009,7 @@ url.searchParams.get('nope')   // null
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -983,6 +1022,7 @@ url.searchParams.get('nope')   // null
       cases: [
         { args: ['https://api.x.io/v1/users?limit=10&sort=name'], expect: { host: 'api.x.io', pathname: '/v1/users', params: { limit: '10', sort: 'name' } } },
         { args: ['http://localhost:3000/'], expect: { host: 'localhost', pathname: '/', params: {} } },
+        { args: ["https://api.x.io/v1/users/extra?limit=10&sort=name"], expect: {"host":"api.x.io","pathname":"/v1/users/extra","params":{"limit":"10","sort":"name"}}, label: 'another input' },
       ],
       difficulty: 2,
       starter: 'export function parseUrlParts(url) {\n  // one new URL(), three reads\n}\n',
@@ -996,7 +1036,7 @@ url.searchParams.get('nope')   // null
           return { host: u.hostname, pathname: u.pathname, params };
         }
       `,
-      hints: ['Parse once, read hostname/pathname, fold searchParams into an object.'],
+      hints: ['Parse once, read hostname/pathname, fold searchParams into an object.', "const u = new URL(raw); return { host: u.hostname, pathname: u.pathname, params: Object.fromEntries(u.searchParams) };"],
       explanation:
         'Parse once, then project the pieces you need into a plain serializable object — the URL-world version of a DTO mapper. Handlers receiving `{ host, pathname, params }` are trivially testable (it is just data) compared to handlers that re-parse raw URL strings themselves.',
     }),
@@ -1109,8 +1149,8 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
       slug: 'quiz-base64-security',
       prompt: 'A teammate stores API tokens "encoded in base64 for security". What is the security value?',
       options: [
-        'Strong — base64 cannot be reversed without the key',
-        'None — base64 is a reversible public encoding; decoding needs one function call and no secret',
+        'Strong — base64 cannot be reversed without knowing the key it was encoded with',
+        'None: base64 is a public encoding that anyone can reverse',
         'Moderate — it slows attackers down meaningfully',
         'It depends on the base64 alphabet used',
       ],
@@ -1131,9 +1171,9 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
       prompt: 'You must fit a UTF-8 string into 10 bytes. What is wrong with `s.slice(0, 10)`?',
       options: [
         'Nothing — slice counts bytes',
-        'slice counts CHARACTERS, so the result may still exceed 10 bytes — and a byte-level cut could also split a multi-byte character',
+        'slice counts characters, so the result can still be over 10 bytes',
         'slice rounds up to the next character',
-        'slice throws on multi-byte strings',
+        'slice throws on multi-byte strings, so a non-ASCII name crashes the function',
       ],
       answer: 1,
       explanation:
@@ -1165,6 +1205,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           ],
           starter: "export function toBase64(s) {\n  // Buffer.from, then toString\n}\n",
           sol: "export function toBase64(s) {\n  return Buffer.from(s, 'utf8').toString('base64');\n}",
+          nudge: "Strings become bytes first (UTF-8), and the bytes are what base64 encodes.",
           hint: "Buffer.from(s, 'utf8').toString('base64').",
           why: 'Two hops, always: string → bytes (Buffer.from with the SOURCE encoding) → text representation (toString with the TARGET). Being explicit about utf8 documents the contract even though it is the default.',
         },
@@ -1180,6 +1221,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function fromBase64(b64) {\n  // your code here\n}\n",
           sol: "export function fromBase64(b64) {\n  return Buffer.from(b64, 'base64').toString('utf8');\n}",
           hint: 'Same two hops with the encodings swapped.',
+          hint2: "return Buffer.from(b64, 'base64').toString('utf8');",
           why: 'The mirror image: Buffer.from with base64 parses the text representation into bytes, toString(utf8) decodes bytes into characters. Together with toBase64 this is the round trip that HTTP Basic auth, JWT segments, and data URIs are built on.',
         },
         {
@@ -1222,6 +1264,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function byteLen(s) {\n  // your code here\n}\n",
           sol: "export function byteLen(s) {\n  return Buffer.byteLength(s, 'utf8');\n}",
           hint: 'Buffer.byteLength computes the size without allocating the bytes.',
+          hint2: "return Buffer.byteLength(s, 'utf8');",
           why: 'Buffer.byteLength answers "how big WOULD this be" without allocating — the right tool for Content-Length headers and size validation, where you need the number, not the bytes. The emoji case (2 chars, 4 bytes) is the canonical reminder of the char/byte gap.',
         },
         {
@@ -1236,6 +1279,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function charVsBytes(s) {\n  // your code here\n}\n",
           sol: "export function charVsBytes(s) {\n  return { chars: s.length, bytes: Buffer.byteLength(s, 'utf8') };\n}",
           hint: '.length for chars (UTF-16 units, really), Buffer.byteLength for bytes.',
+          hint2: "return { chars: s.length, bytes: Buffer.byteLength(s, 'utf8') }; (use the field names from the prompt).",
           why: "Honesty corner: `s.length` actually counts UTF-16 code units, which is why 🙂 reports 2 'chars'. Three different answers to \"how long is this string\" (code units, code points, bytes) — knowing which one each API means is the skill.",
         },
         {
@@ -1250,6 +1294,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function utf8Bytes(s) {\n  // Buffer is iterable — Array.from it\n}\n",
           sol: "export function utf8Bytes(s) {\n  return Array.from(Buffer.from(s, 'utf8'));\n}",
           hint: 'A Buffer iterates its bytes as numbers 0–255; Array.from collects them.',
+          hint2: "return Array.from(Buffer.from(s, 'utf8'));",
           why: 'Seeing é as [195, 169] makes multi-byte encoding concrete: two numbers, both ≥ 128 — the high bit is how UTF-8 marks continuation. Buffers being iterable byte sequences means the whole array toolkit applies to binary data.',
         },
         {
@@ -1264,6 +1309,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function bytesToString(bytes) {\n  // Buffer.from accepts an array of byte values\n}\n",
           sol: "export function bytesToString(bytes) {\n  return Buffer.from(bytes).toString('utf8');\n}",
           hint: 'Buffer.from(arrayOfNumbers), then decode.',
+          hint2: "return Buffer.from(bytes).toString('utf8');",
           why: 'Buffer.from(array) treats each number as one byte (values are taken mod 256 — garbage in, garbage out). This is the receive-side of binary protocols: bytes arrive as numbers, and decoding is an explicit, named step rather than something that "just happens".',
         },
         {
@@ -1278,6 +1324,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function isAscii(s) {\n  // compare the two lengths\n}\n",
           sol: "export function isAscii(s) {\n  return Buffer.byteLength(s, 'utf8') === s.length;\n}",
           hint: 'ASCII is the only range where UTF-8 spends exactly one byte per code unit.',
+          hint2: "return Buffer.byteLength(s, 'utf8') === s.length;",
           why: 'A cute equivalence with real uses (fast paths, header validation): UTF-8 encodes exactly the ASCII range in one byte each, so byte count === length is a complete ASCII test. One comparison, no regex, no loop.',
         },
         {
@@ -1287,10 +1334,12 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           cases: [
             { args: ['user', 'pass'], expect: 'Basic dXNlcjpwYXNz' },
             { args: ['a', 'b'], expect: 'Basic YTpi' },
+            { args: ["user","pass2"], expect: "Basic dXNlcjpwYXNzMg==", label: 'another input' },
           ],
           starter: "export function basicAuthHeader(user, pass) {\n  // your code here\n}\n",
           sol: "export function basicAuthHeader(user, pass) {\n  return 'Basic ' + Buffer.from(user + ':' + pass, 'utf8').toString('base64');\n}",
           hint: "Encode 'user:pass', prepend 'Basic '.",
+          hint2: "return 'Basic ' + Buffer.from(user + ':' + pass, 'utf8').toString('base64');",
           why: "A real protocol you can now read: HTTP Basic auth is literally base64('user:pass') — which circles back to the security quiz, because anyone sniffing the header decodes it instantly. That is why Basic auth is only acceptable over HTTPS.",
         },
         {
@@ -1313,6 +1362,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
             }
           `,
           hint: "The characters +, /, = all have meanings inside URLs — that is the whole reason this variant exists. (Node also supports 'base64url' directly.)",
+          hint2: "Encode with 'base64', then replace + with -, / with _, and strip the trailing = padding.",
           why: "Standard base64 uses +, / and = — all of which collide with URL syntax, so tokens that travel in URLs (JWT segments, password-reset links) use the -_ alphabet with padding dropped. Node's built-in toString('base64url') does the same; building it once shows there is no magic.",
         },
         {
@@ -1344,6 +1394,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
             }
           `,
           hint: 'Concat the buffers FIRST, decode once — never decode piece by piece.',
+          hint2: "return Buffer.concat(chunks).toString('utf8');",
           why: "The third case is the entire reason for the concat-then-decode order: é's two bytes arrive in SEPARATE chunks, and decoding each chunk alone would produce two � symbols. Network data splits wherever it pleases — accumulate bytes, decode once (or use a streaming decoder). This exact bug ships to production constantly.",
         },
         {
@@ -1358,6 +1409,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           starter: "export function hexPreview(s, n) {\n  // Buffer.from, subarray(0, n), toString('hex')\n}\n",
           sol: "export function hexPreview(s, n) {\n  return Buffer.from(s, 'utf8').subarray(0, n).toString('hex');\n}",
           hint: 'subarray slices BYTES (and clamps), then hex-encode just that window.',
+          hint2: "return Buffer.from(s, 'utf8').subarray(0, n).toString('hex');",
           why: "subarray gives a view of the first n bytes without copying, and clamps like slice does. Previewing the first bytes in hex is how you identify file types (every PNG starts 89 50 4e 47) and debug 'why is this JSON not parsing' (spoiler: a UTF-8 BOM, ef bb bf).",
         },
         {
@@ -1371,6 +1423,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           ],
           starter: "export function decodedLength(b64) {\n  // your code here\n}\n",
           sol: "export function decodedLength(b64) {\n  return Buffer.from(b64, 'base64').length;\n}",
+          nudge: "Decode the text to bytes and count those; the length of the base64 string itself is not the answer.",
           hint: 'Buffer.from(b64, "base64").length — the buffer IS the decoded bytes.',
           why: 'Useful before accepting uploads sent as base64 in JSON: the decoded payload is ~25% smaller than the base64 text (4 chars per 3 bytes, minus padding), and size limits should apply to the real bytes. The arithmetic version — length/4*3 minus padding — is a nice sanity check on the same answer.',
         },
@@ -1385,7 +1438,7 @@ Database column limits, HTTP \`Content-Length\`, and file sizes all count **byte
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1504,8 +1557,8 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
       prompt: 'Why does `emitter.off("tick", () => console.log("hi"))` fail to remove the listener added by `emitter.on("tick", () => console.log("hi"))`?',
       options: [
         'off only works on once-listeners',
-        'The two arrow functions are DIFFERENT function objects — off removes by reference identity, not by source code',
-        'off requires the listener index',
+        'The two arrows are different functions; off matches by reference',
+        'off requires the listener index in the array, not the function that was registered',
         'It does remove it',
       ],
       answer: 1,
@@ -1836,6 +1889,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
             }
           `,
           hint: 'Because emit is synchronous, the array is complete by the time you return it.',
+          hint2: "const out = []; emitter.on(name, (p) => out.push(p)); for (const p of payloads) emitter.emit(name, p); return out;",
           why: 'This only works because emit dispatches synchronously — every listener call has already happened when the loop ends, so returning `collected` is safe. The emitter filters by event name for you; the "miss" payloads never reach the listener.',
         },
         {
@@ -1870,6 +1924,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
             }
           `,
           hint: 'once self-removes — the second "go" finds no listener.',
+          hint2: "let first; emitter.once('go', (p) => { first = p; }); emit everything, then return first.",
           why: 'With `on`, the closure variable would be overwritten to "b"; `once` makes first-wins automatic by unsubscribing after one call. Choosing on vs once IS the design decision — a manual boolean flag inside an on-listener is the smell that once exists to remove.',
         },
         {
@@ -1899,6 +1954,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
               return toEmit.map((name) => emitter.emit(name));
             }
           `,
+          nudge: "emit itself returns whether anyone was listening; collect that value per event name.",
           hint: 'map over toEmit, returning emitter.emit(name) directly.',
           why: 'emit’s boolean is easy to forget and occasionally crucial: Node itself uses it — an "error" event with NO listeners crashes the process, which is detected exactly this way. Mapping emit calls to their returns turns that invisible contract into visible data.',
         },
@@ -1931,6 +1987,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
               return log;
             }
           `,
+          nudge: "Listeners run in the order they were added, each with its own label.",
           hint: 'Each arrow function closes over ITS label — a fresh closure per loop iteration.',
           why: 'Registration order is a real guarantee (documented, relied upon), not an implementation accident — middleware-style listener chains depend on it. The closure detail matters too: `for...of` with a per-iteration binding gives each listener its own label; a `var` loop in old code would have given them all the last one.',
         },
@@ -1969,6 +2026,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
               return log;
             }
           `,
+          nudge: "off only removes the exact function object that on received.",
           hint: 'Store label → fn in a Map at registration time; off needs that exact reference later.',
           why: 'This drill forces the reference-identity lesson into your fingers: to remove a listener later you must PLAN for it at registration time by keeping the reference. The Map of label → fn is the bookkeeping every real unsubscribe system (or the returned-handle pattern from createBusWithOff) exists to hide.',
         },
@@ -2032,6 +2090,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
               return collected;
             }
           `,
+          nudge: "The relay listens on the source and re-emits on the target with the same payload.",
           hint: 'Wire downstream’s listener BEFORE the relay starts emitting into it.',
           why: 'Forwarding events between emitters is how layers decouple: the upstream module knows nothing about downstream subscribers. The wiring order is the trap the hint flags — because emit is synchronous, a relay emitting before downstream has listeners would drop events silently (emit just returns false). Subscribe first, then open the tap.',
         },
@@ -2046,7 +2105,7 @@ This lesson builds both: closure buses (full control, no deps) and EventEmitter 
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

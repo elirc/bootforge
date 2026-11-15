@@ -583,7 +583,7 @@ The exercises implement this algorithm on plain numbers. Real browsers also acco
         if (overflow <= 0 || totalScaled === 0) return items.map((it) => it.basis);
         return items.map((it) => round2(it.basis - (overflow * it.shrink * it.basis) / totalScaled));
       }`,
-    hints: ['The weight for each item is `shrink * basis`, not `shrink` alone.'],
+    hints: ['First compute the overflow: the sum of the bases minus the container. If it is not positive, or every shrink factor is 0, return the bases unchanged.', 'The weight for each item is `shrink * basis`, not `shrink` alone.'],
     explanation: 'Weighting by basis means large items absorb most of the overflow. In the first case both items have `flex-shrink: 1`, yet the 400px item loses twice as much as the 200px one. When every shrink factor is 0, the items overflow the container instead.',
     skills: ['css-layout'],
   }),

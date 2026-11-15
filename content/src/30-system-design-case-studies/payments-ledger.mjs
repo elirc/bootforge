@@ -125,7 +125,7 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
         'The entries of every transaction sum to zero, so the sum of all balances is zero',
         'Every account balance is positive',
         'Each transaction has exactly one entry',
-        'Balances are stored in a column and updated on every payment',
+        'Balances are stored in a column and updated in place on every payment that posts',
       ],
       answer: 0,
       hints: ['Money moves; it is never created or destroyed inside the ledger.'],
@@ -215,7 +215,7 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
           return [...sums].filter(([, s]) => s !== 0).map(([id]) => id).sort();
         }
       `,
-      hints: ['Sum per transaction in a Map.'],
+      hints: ['Sum per transaction in a Map.', "Keep the Map entries whose sum is not 0, map them to the transaction id, and sort the ids."],
       skills: ['consistency', 'data-transformation'],
       explanation:
         'This is the invariant check auditors run. In a healthy system it always returns []. Running it continuously (and alerting) catches bugs that bypass the posting code, such as a manual SQL fix.',
@@ -250,6 +250,7 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
       tests: [
         t('accepts a valid transfer', `${DB} assert.equal(typeof mod.createLedgerSchema, 'function', 'export createLedgerSchema'); mod.createLedgerSchema(db); db.exec("INSERT INTO accounts(id) VALUES ('a'), ('b'); INSERT INTO transactions(id, created_at) VALUES ('t1', 5); INSERT INTO entries(txn_id, account_id, amount) VALUES ('t1', 'a', -100), ('t1', 'b', 100)"); assert.equal(db.prepare("SELECT kind FROM transactions").get().kind, 'transfer'); assert.equal(db.prepare("SELECT allow_negative FROM accounts WHERE id = 'a'").get().allow_negative, 0); assert.equal(db.prepare('SELECT SUM(amount) AS s FROM entries').get().s, 0);`),
         t('rejects invalid rows', `${DB} mod.createLedgerSchema(db); db.exec("INSERT INTO accounts(id) VALUES ('a'); INSERT INTO transactions(id, created_at) VALUES ('t1', 5)"); const ins = db.prepare('INSERT INTO entries(txn_id, account_id, amount) VALUES (?, ?, ?)'); assert.throws(() => ins.run('t1', 'a', 0), /CHECK/); assert.throws(() => ins.run('t1', 'ghost', 5), /FOREIGN KEY/); assert.throws(() => ins.run('nope', 'a', 5), /FOREIGN KEY/); db.exec("INSERT INTO transactions(id, created_at, kind, reverses) VALUES ('r1', 6, 'refund', 't1')"); assert.throws(() => db.exec("INSERT INTO transactions(id, created_at, kind, reverses) VALUES ('r2', 7, 'refund', 't1')"), /UNIQUE/); assert.throws(() => db.exec("INSERT INTO transactions(id) VALUES ('x')"), /NOT NULL/);`),
+        t("defaults, auto ids and many unreversed transactions", `${DB} mod.createLedgerSchema(db); db.exec("INSERT INTO accounts VALUES ('ext', 1), ('a', 0); INSERT INTO transactions(id, created_at) VALUES ('t1', 1), ('t2', 2); INSERT INTO entries(txn_id, account_id, amount) VALUES ('t1', 'ext', -5), ('t1', 'a', 5)"); assert.deepStrictEqual(db.prepare('SELECT id FROM entries ORDER BY id').all().map((r) => r.id), [1, 2]); assert.equal(db.prepare("SELECT allow_negative FROM accounts WHERE id = 'ext'").get().allow_negative, 1); assert.equal(db.prepare("SELECT COUNT(*) AS n FROM transactions WHERE reverses IS NULL").get().n, 2); assert.throws(() => db.exec("INSERT INTO accounts(id) VALUES ('a')"), /UNIQUE|PRIMARY KEY/);`),
       ],
       hints: ['One db.exec with three CREATE TABLE statements.', 'reverses is UNIQUE so each transaction can be reversed only once.'],
       skills: ['schema-design'],
@@ -294,6 +295,7 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
       tests: [
         t('moves money and keeps the ledger balanced', `${LEDGER} ${BAL} assert.equal(typeof mod.postTransfer, 'function', 'export postTransfer'); assert.deepStrictEqual(mod.postTransfer(db, { txnId: 't1', from: 'ana', to: 'ben', amount: 2500, at: 10 }), { txnId: 't1' }); assert.equal(bal('ana'), 7500); assert.equal(bal('ben'), 2500); assert.deepStrictEqual(plain(db.prepare("SELECT account_id, amount FROM entries WHERE txn_id = 't1' ORDER BY id").all()), [{ account_id: 'ana', amount: -2500 }, { account_id: 'ben', amount: 2500 }]); assert.equal(db.prepare('SELECT created_at FROM transactions WHERE id = ?').get('t1').created_at, 10); assert.equal(db.prepare('SELECT SUM(amount) AS s FROM entries').get().s, 0); mod.postTransfer(db, { txnId: 't2', from: 'bank', to: 'ben', amount: 99999, at: 11 }); assert.equal(bal('bank'), -109999, 'external account may go negative');`),
         t('rejects overdrafts and bad input without partial writes', `${LEDGER} ${BAL} assert.throws(() => mod.postTransfer(db, { txnId: 't1', from: 'ana', to: 'ben', amount: 10001, at: 1 }), /insufficient funds/); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 1); ${USABLE} for (const amount of [0, -5, 1.5, '100']) assert.throws(() => mod.postTransfer(db, { txnId: 'x', from: 'ana', to: 'ben', amount, at: 1 }), /invalid amount/); assert.throws(() => mod.postTransfer(db, { txnId: 'x', from: 'ana', to: 'ana', amount: 1, at: 1 }), /same account/); assert.throws(() => mod.postTransfer(db, { txnId: 'x', from: 'ana', to: 'ghost', amount: 1, at: 1 }), /unknown account/); ${USABLE} mod.postTransfer(db, { txnId: 't3', from: 'ana', to: 'ben', amount: 10000, at: 2 }); assert.equal(bal('ana'), 0, 'exactly the balance is allowed'); assert.throws(() => mod.postTransfer(db, { txnId: 't3', from: 'bank', to: 'ben', amount: 1, at: 3 }), /UNIQUE/, 'duplicate txn id'); assert.equal(bal('ben'), 10000); ${USABLE}`),
+        t("unknown source account is not reported as insufficient funds", `${LEDGER} ${BAL} assert.throws(() => mod.postTransfer(db, { txnId: 'x', from: 'ghost', to: 'ana', amount: 5, at: 1 }), /unknown account/); db.exec('BEGIN'); db.exec('ROLLBACK'); mod.postTransfer(db, { txnId: 't1', from: 'ana', to: 'ben', amount: 4000, at: 1 }); mod.postTransfer(db, { txnId: 't2', from: 'ben', to: 'fees', amount: 4000, at: 2 }); assert.deepStrictEqual([bal('ana'), bal('ben'), bal('fees')], [6000, 0, 4000]); assert.throws(() => mod.postTransfer(db, { txnId: 't3', from: 'ben', to: 'fees', amount: 1, at: 3 }), /insufficient funds/); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM entries').get().n, 6);`),
       ],
       hints: ['Validate the amount before opening the transaction.', 'Read the balance and write the entries inside the same BEGIN/COMMIT.', 'Rollback in catch, then rethrow.'],
       skills: ['sql-transactions', 'consistency'],
@@ -315,6 +317,8 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
       `,
       tests: [
         t('current and historical balances', `${LEDGER} assert.equal(typeof mod.balance, 'function', 'export balance'); db.exec("INSERT INTO transactions(id, created_at) VALUES ('t1', 100), ('t2', 200); INSERT INTO entries(txn_id, account_id, amount) VALUES ('t1', 'ana', -3000), ('t1', 'ben', 3000), ('t2', 'ben', -500), ('t2', 'fees', 500)"); assert.equal(mod.balance(db, 'ana'), 7000); assert.equal(mod.balance(db, 'ben'), 2500); assert.equal(mod.balance(db, 'ben', 150), 3000); assert.equal(mod.balance(db, 'ben', 99), 0); assert.equal(mod.balance(db, 'ana', 0), 10000); assert.equal(mod.balance(db, 'nobody'), 0); assert.equal(mod.balance(db, "ana' OR '1'='1"), 0);`),
+        t("the cut-off is inclusive and per account", `${LEDGER} db.exec("INSERT INTO transactions(id, created_at) VALUES ('t1', 50); INSERT INTO entries(txn_id, account_id, amount) VALUES ('t1', 'ana', -100), ('t1', 'fees', 100)"); assert.equal(mod.balance(db, 'fees', 50), 100, 'created_at <= asOf'); assert.equal(mod.balance(db, 'fees', 49), 0); assert.equal(mod.balance(db, 'ana', 50), 9900); assert.equal(mod.balance(db, 'bank', 1000), -10000);`),
+        t("accounts with no entries", `${LEDGER} assert.strictEqual(mod.balance(db, 'ben'), 0); assert.strictEqual(mod.balance(db, 'ben', 5), 0); assert.strictEqual(mod.balance(db, 'ana', null), 10000);`),
       ],
       hints: ['COALESCE(SUM(...), 0) turns "no rows" into 0.', '(? IS NULL OR t.created_at <= ?) makes asOf optional.'],
       skills: ['sql-aggregation', 'sql-joins'],
@@ -381,6 +385,7 @@ Line by line: the amount is validated as a positive integer number of cents. Ins
       tests: [
         t('every account, balanced total', `${LEDGER} assert.equal(typeof mod.trialBalance, 'function', 'export trialBalance'); db.exec("INSERT INTO transactions(id, created_at) VALUES ('t1', 1); INSERT INTO entries(txn_id, account_id, amount) VALUES ('t1', 'ana', -1000), ('t1', 'ben', 970), ('t1', 'fees', 30)"); assert.deepStrictEqual(plain(mod.trialBalance(db)), { accounts: [{ account: 'ana', balance: 9000 }, { account: 'bank', balance: -10000 }, { account: 'ben', balance: 970 }, { account: 'fees', balance: 30 }], total: 0 });`),
         t('detects a corrupted ledger', `${LEDGER} db.exec("INSERT INTO accounts(id) VALUES ('zed'); INSERT INTO transactions(id, created_at) VALUES ('bad', 1); INSERT INTO entries(txn_id, account_id, amount) VALUES ('bad', 'ben', 5)"); const tb = plain(mod.trialBalance(db)); assert.equal(tb.total, 5); assert.deepStrictEqual(tb.accounts.at(-1), { account: 'zed', balance: 0 });`),
+        t("accounts without entries only", `${DB} ${PLAIN} db.exec("CREATE TABLE accounts(id TEXT PRIMARY KEY, allow_negative INTEGER NOT NULL DEFAULT 0); CREATE TABLE transactions(id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, kind TEXT NOT NULL DEFAULT 'transfer', reverses TEXT UNIQUE REFERENCES transactions(id)); CREATE TABLE entries(id INTEGER PRIMARY KEY AUTOINCREMENT, txn_id TEXT NOT NULL REFERENCES transactions(id), account_id TEXT NOT NULL REFERENCES accounts(id), amount INTEGER NOT NULL CHECK(amount <> 0)); INSERT INTO accounts(id) VALUES ('m'), ('b')"); assert.deepStrictEqual(plain(mod.trialBalance(db)), { accounts: [{ account: 'b', balance: 0 }, { account: 'm', balance: 0 }], total: 0 });`),
       ],
       hints: ['LEFT JOIN keeps accounts with no entries.', 'Sum the balances in JS (or a second query) for the total.'],
       skills: ['sql-aggregation', 'consistency'],
@@ -443,8 +448,8 @@ Line by line: the key is looked up inside the transaction. A known key either re
       slug: 'quiz-retry-key',
       prompt: 'A mobile app sends "pay 25.00" and the request times out. The app does not know whether the payment happened. What should it do?',
       options: [
-        'Retry with the same idempotency key, so the server either posts it once or returns the earlier result',
-        'Retry with a new idempotency key',
+        'Retry with the same idempotency key, so the server posts once or returns the first result',
+        'Retry with a fresh idempotency key, so the server treats it as a brand new payment attempt',
         'Never retry payments',
         'Ask the user to check their bank statement first',
       ],
@@ -458,10 +463,10 @@ Line by line: the key is looked up inside the transaction. A known key either re
       slug: 'quiz-outbox',
       prompt: 'After committing a payment, the service publishes `payment.posted` to a broker. Sometimes the process crashes between the commit and the publish. Which design fixes this?',
       options: [
-        'Insert the event into an outbox table in the same transaction; a relay publishes unpublished rows and marks them',
+        'Insert the event into an outbox table in the same transaction; a relay publishes and marks rows',
         'Publish first, then commit',
         'Publish twice to be safe',
-        'Wrap the broker call in try/catch and ignore failures',
+        'Wrap the broker call in try/catch inside the transaction and ignore any publish failure that occurs',
       ],
       answer: 0,
       hints: ['Make the event part of the database transaction.'],
@@ -622,6 +627,7 @@ Line by line: the key is looked up inside the transaction. A known key either re
       tests: [
         t('event and money commit together', `${PAY} ${BAL} assert.equal(typeof mod.transferWithOutbox, 'function', 'export transferWithOutbox'); assert.equal(mod.transferWithOutbox(db, { txnId: 't1', from: 'ana', to: 'ben', amount: 300, at: 1 }), 1); assert.equal(mod.transferWithOutbox(db, { txnId: 't2', from: 'ana', to: 'fees', amount: 20, at: 2 }), 2); assert.deepStrictEqual(plain(db.prepare('SELECT id, topic, payload, published_at FROM outbox ORDER BY id').all()), [{ id: 1, topic: 'payment.posted', payload: '{"txnId":"t1","from":"ana","to":"ben","amount":300}', published_at: null }, { id: 2, topic: 'payment.posted', payload: '{"txnId":"t2","from":"ana","to":"fees","amount":20}', published_at: null }]); assert.equal(bal('ana'), 9680);`),
         t('no event for a failed transfer', `${PAY} assert.throws(() => mod.transferWithOutbox(db, { txnId: 't1', from: 'ben', to: 'ana', amount: 1, at: 1 }), /insufficient funds/); assert.throws(() => mod.transferWithOutbox(db, { txnId: 't0', from: 'bank', to: 'ana', amount: 1, at: 1 }), /UNIQUE/); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM outbox').get().n, 0); ${USABLE}`),
+        t("an external account may go negative", `${PAY} ${BAL} assert.equal(mod.transferWithOutbox(db, { txnId: 't1', from: 'bank', to: 'ben', amount: 50000, at: 1 }), 1); assert.equal(bal('bank'), -60000); assert.equal(JSON.parse(db.prepare('SELECT payload FROM outbox').get().payload).amount, 50000); assert.equal(db.prepare('SELECT created_at FROM transactions WHERE id = ?').get('t1').created_at, 1);`),
       ],
       hints: ['The outbox insert goes right before COMMIT.', 'run() returns lastInsertRowid (possibly a BigInt; convert with Number).'],
       skills: ['reliability', 'sql-transactions'],
@@ -689,6 +695,7 @@ Line by line: the key is looked up inside the transaction. A known key either re
       tests: [
         t('dedupes redeliveries', "assert.equal(typeof mod.createIdempotentConsumer, 'function', 'export createIdempotentConsumer'); const c = mod.createIdempotentConsumer(); let emails = 0; const send = () => { emails++; }; assert.deepStrictEqual(c.handle({ id: 1 }, send), { applied: true }); assert.deepStrictEqual(c.handle({ id: 1 }, send), { applied: false }); assert.deepStrictEqual(c.handle({ id: 2 }, send), { applied: true }); assert.equal(emails, 2); assert.equal(c.processed(), 2);"),
         t('failed effects can be retried', "const c = mod.createIdempotentConsumer(); let n = 0; assert.throws(() => c.handle({ id: 'e' }, () => { throw new Error('smtp down'); }), /smtp down/); assert.equal(c.processed(), 0); assert.deepStrictEqual(c.handle({ id: 'e' }, () => { n++; }), { applied: true }); assert.equal(n, 1);"),
+        t("consumers are independent", "const a = mod.createIdempotentConsumer(); const b = mod.createIdempotentConsumer(); let n = 0; const fx = () => { n++; }; a.handle({ id: 1 }, fx); assert.deepStrictEqual(b.handle({ id: 1 }, fx), { applied: true }); assert.deepStrictEqual(a.handle({ id: 2 }, fx), { applied: true }); assert.equal(n, 3); assert.equal(a.processed(), 2); assert.equal(b.processed(), 1);"),
       ],
       hints: ['A Set of processed ids.', 'Add the id only after effect returns.'],
       skills: ['idempotency', 'event-driven'],
@@ -859,6 +866,7 @@ Line by line: the key is looked up inside the transaction. A known key either re
       tests: [
         t('reverses a multi-leg payment once', `${PAY} ${BAL} assert.equal(typeof mod.refund, 'function', 'export refund'); db.exec("INSERT INTO transactions(id, created_at) VALUES ('p1', 5); INSERT INTO entries(txn_id, account_id, amount) VALUES ('p1', 'ana', -1000), ('p1', 'ben', 970), ('p1', 'fees', 30)"); assert.deepStrictEqual(mod.refund(db, { key: 'r-k1', originalTxnId: 'p1', txnId: 'r1', at: 9 }), { txnId: 'r1', reverses: 'p1', replayed: false }); assert.deepStrictEqual([bal('ana'), bal('ben'), bal('fees')], [10000, 0, 0]); assert.deepStrictEqual(plain(db.prepare("SELECT account_id, amount FROM entries WHERE txn_id = 'r1' ORDER BY id").all()), [{ account_id: 'ana', amount: 1000 }, { account_id: 'ben', amount: -970 }, { account_id: 'fees', amount: -30 }]); assert.deepStrictEqual(plain(db.prepare("SELECT kind, reverses, created_at FROM transactions WHERE id = 'r1'").get()), { kind: 'refund', reverses: 'p1', created_at: 9 }); assert.deepStrictEqual(mod.refund(db, { key: 'r-k1', originalTxnId: 'p1', txnId: 'r2', at: 10 }), { txnId: 'r1', reverses: 'p1', replayed: true }); assert.throws(() => mod.refund(db, { key: 'r-k2', originalTxnId: 'p1', txnId: 'r3', at: 11 }), /already refunded/); ${USABLE} assert.equal(bal('ana'), 10000);`),
         t('validation and key reuse', `${PAY} assert.throws(() => mod.refund(db, { key: 'k', originalTxnId: 'nope', txnId: 'r1', at: 1 }), /unknown transaction/); ${USABLE} mod.refund(db, { key: 'k', originalTxnId: 't0', txnId: 'r1', at: 1 }); assert.throws(() => mod.refund(db, { key: 'k', originalTxnId: 'r1', txnId: 'r2', at: 2 }), /idempotency key reused/); ${USABLE} assert.equal(db.prepare('SELECT COUNT(*) AS n FROM transactions').get().n, 2);`),
+        t("a replay writes nothing and a second key cannot refund again", `${PAY} ${BAL} const first = mod.refund(db, { key: 'k1', originalTxnId: 't0', txnId: 'r1', at: 5 }); assert.deepStrictEqual(first, { txnId: 'r1', reverses: 't0', replayed: false }); const n = db.prepare('SELECT COUNT(*) AS n FROM entries').get().n; assert.deepStrictEqual(mod.refund(db, { key: 'k1', originalTxnId: 't0', txnId: 'r9', at: 6 }), { txnId: 'r1', reverses: 't0', replayed: true }); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM entries').get().n, n); assert.throws(() => mod.refund(db, { key: 'k2', originalTxnId: 't0', txnId: 'r2', at: 7 }), /already refunded/); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.equal(bal('ana'), 0);`),
       ],
       hints: ['Same transaction shape as the idempotent pay exercise.', 'Read the original entries ordered by id and insert their negations.'],
       skills: ['idempotency', 'sql-transactions'],

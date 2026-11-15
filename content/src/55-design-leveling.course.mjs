@@ -8,6 +8,7 @@ import practiceLab from './55-design-leveling/practice-lab.mjs';
 export default {
   id: 'design-leveling',
   order: 55,
+  strict: true,
   track: 'architecture',
   title: 'Design Interview Leveling: Mid vs Senior',
   description:

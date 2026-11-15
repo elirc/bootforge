@@ -149,11 +149,11 @@ Line by line: a prefix covers a path when it is the root, equals the path, or ma
     prompt: 'Interviewer: "We have a 10-year-old Rails monolith. How would you start replacing the orders area?" Work through the answer.',
     steps: [
       { text: 'First, put a facade (a gateway or reverse proxy) in front of the monolith with a routing table where everything goes to legacy. Ship it with no behavior change.',
-        question: 'Why ship a facade that changes nothing?', options: ['It proves the seam is safe before any traffic moves', 'It makes the monolith faster', 'It replaces the load balancer permanently'], answer: 0 },
+        question: 'Why ship a facade that changes nothing?', options: ['It proves the seam is safe before any traffic moves', 'It makes the monolith faster', 'It replaces the load balancer permanently, with simpler routing'], answer: 0 },
       { text: 'A no-op facade de-risks the seam itself: latency, headers, sessions and error pages all pass through unchanged. Next, pick the first slice.',
-        question: 'Which slice should move first?', options: ['GET /orders/:id, a read with clear data and high traffic', 'POST /checkout, the most critical write', 'Everything under /admin at once'], answer: 0 },
+        question: 'Which slice should move first?', options: ['GET /orders/:id, a read with clear data and high traffic', 'POST /checkout, the most critical write, to prove the hardest case', 'Everything under /admin at once'], answer: 0 },
       { text: 'Start with a **read** that has clear data: the order detail page. Build it in the new service, reading through an anti-corruption layer from the legacy database at first. Route GET /orders to new at 1%, with sticky buckets.',
-        question: 'What should happen if the new read returns a 5xx?', options: ['Fall back to legacy for that GET and record it', 'Return the error to the user', 'Retry the new service forever'], answer: 0 },
+        question: 'What should happen if the new read returns a 5xx?', options: ['Fall back to legacy for that GET and record it', 'Return the error to the user', 'Retry the new service until it answers, however long'], answer: 0 },
       { text: 'For safe methods, the facade falls back to legacy on a new-side 5xx and records the fallback, so the ramp is invisible to users while you fix bugs. Writes do not fall back: replaying a POST on legacy could apply it twice.',
         question: 'When do you move the order writes?', options: ['After deciding which side owns the orders data and setting up sync for the other side', 'At the same time as the reads', 'Never: writes stay in legacy forever'], answer: 0 },
       { text: 'Writes move only once the data ownership and sync direction are decided (next lesson). Summary to say out loud: "Facade first, reads before writes, sticky ramp with fallback, an ACL so legacy shapes never leak, and each step delivers value on its own instead of a big-bang rewrite."' },
@@ -206,6 +206,7 @@ Line by line: a prefix covers a path when it is the root, equals the path, or ma
         assert.deepStrictEqual(mod.setRoutePct(table, 'POST', '/orders', 140), [{ method: 'GET', prefix: '/orders', pct: 10 }, { method: 'POST', prefix: '/orders', pct: 100 }]);
         assert.deepStrictEqual(mod.setRoutePct(table, 'GET', '/orders', -5), [{ method: 'GET', prefix: '/orders', pct: 0 }]);
         assert.equal(table.length, 1);`),
+      t("clamps both ways and appends a new rule", "const table = [{ method: 'GET', prefix: '/a', pct: 5 }]; assert.deepStrictEqual(mod.setRoutePct(table, 'POST', '/a', 150), [{ method: 'GET', prefix: '/a', pct: 5 }, { method: 'POST', prefix: '/a', pct: 100 }]); assert.deepStrictEqual(mod.setRoutePct(table, 'GET', '/a', -20), [{ method: 'GET', prefix: '/a', pct: 0 }]); assert.deepStrictEqual(table, [{ method: 'GET', prefix: '/a', pct: 5 }], 'never mutate the table or its rules');"),
     ],
     hints: ['`findIndex` finds the rule; `map` with a spread copy replaces it.', 'Unchanged rules can be reused as-is; only the changed one needs a copy.'],
     explanation: 'An immutable update means the old table is still a valid snapshot: you can diff it, log it, and roll back to it instantly. Ramps in a strangler migration are changed often and must be reversible, so the routing table is treated like configuration with history, not a mutable global.',
@@ -593,11 +594,11 @@ Line by line: a day qualifies only with enough requests **and** a low enough mis
     prompt: 'A new invoicing service runs in parallel with legacy for two weeks. Walk through deciding when to switch.',
     steps: [
       { text: 'The first diff report shows 30% mismatches. Almost all are on `invoiceId` and `generatedAt`.',
-        question: 'What do you do about those fields?', options: ['Add them to the ignore list: they legitimately differ', 'Declare the rewrite broken', 'Copy legacy ids into the new service'], answer: 0 },
+        question: 'What do you do about those fields?', options: ['Add them to the ignore list: they legitimately differ', 'Declare the rewrite broken', 'Copy legacy ids into the new service so they always match'], answer: 0 },
       { text: 'With ids and timestamps ignored, mismatches drop to 0.4%, mostly totals differing by a cent.',
         question: 'Is a tolerance of one cent acceptable on totals?', options: ['Only if the business agrees; it may hide a real rounding rule difference', 'Always: a cent is nothing', 'Never: totals must match exactly'], answer: 0 },
       { text: 'Finance confirms legacy rounds per line and the new code rounds the invoice total. You fix the new code to round per line (the legacy behavior is the contract) rather than adding a tolerance. Mismatches fall to 0.02%.',
-        question: 'Gates: 7 days under 0.05% with at least 5,000 invoices a day. Days 1-6 pass, day 7 is a holiday with 900 invoices and no mismatches. Ready?', options: ['No: day 7 fails the volume gate, so the streak restarts', 'Yes: zero mismatches is perfect', 'Yes: six good days are close enough'], answer: 0 },
+        question: 'Gates: 7 days under 0.05% with at least 5,000 invoices a day. Days 1-6 pass, day 7 is a holiday with 900 invoices and no mismatches. Ready?', options: ['No: day 7 fails the volume gate, so the streak restarts', 'Yes: zero mismatches is perfect', 'Yes: six good days in a row are close enough to the gate'], answer: 0 },
       { text: 'Day 7 fails the volume gate, so you keep running. After 7 qualifying days, flip: new serves, legacy keeps receiving synced data (direction reversed) for a rollback window, and the parallel run continues in reverse for a few days. Then retire legacy.' },
     ],
     hints: ['Ignore what legitimately differs, fix what does not, and respect the volume gate.'],
@@ -643,6 +644,7 @@ Line by line: a day qualifies only with enough requests **and** a low enough mis
     cases: casesFrom(EXTRACTION_PLAN, 'extractionPlan', [
       [{ name: 'invoicing', callers: ['checkout', 'admin'], tables: ['invoices', 'invoice_lines'] }, { calls: ['tax', 'customers'], sharedTables: ['invoices'] }],
       [{ name: 'notifications', callers: ['orders'], tables: ['notification_prefs'] }, { calls: [], sharedTables: [] }],
+      [{ name: 'search', callers: [], tables: ['tokens', 'docs'] }, { calls: ['auth'], sharedTables: ['tokens', 'other'] }],
     ]),
     starter: S('extractionPlan(module, deps)'),
     solution: EXTRACTION_PLAN,

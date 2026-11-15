@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { drill } from './_kit.mjs';
+import { gridExtras, graphExtras } from './w16-key-ideas.mjs';
 
 const C = 'interview-coding/graphs-grids';
 
@@ -55,7 +56,7 @@ The key \`r * cols + c\` turns a cell into one number for the Set. The bounds ch
   quiz({
     slug: 'quiz-bfs-shortest',
     prompt: 'You need the **fewest moves** from the top-left to the bottom-right of a maze grid. Why is BFS the right choice over DFS?',
-    options: ['BFS visits cells in order of distance, so the first arrival is the shortest path', 'BFS uses less memory than DFS on every grid', 'DFS cannot handle walls', 'BFS works only on grids'],
+    options: ['BFS visits cells in order of distance, so the first arrival is the shortest path', 'BFS uses less memory than DFS on every grid, so it can explore more of the grid before stopping', 'DFS cannot handle walls', 'BFS works only on grids'],
     answer: 0,
     hints: ['Think about the order in which each traversal reaches cells.'],
     explanation: 'BFS explores everything at distance 1, then distance 2, and so on, so the first time it reaches the target is via a shortest path. DFS may wander down a long path first. BFS often uses more memory, not less.',
@@ -86,7 +87,7 @@ The key \`r * cols + c\` turns a cell into one number for the Set. The bounds ch
     prompt: 'Problem: in a grid, 0 is empty, 1 is a fresh orange, 2 is rotten. Each minute, rot spreads from rotten oranges to fresh neighbours (up/down/left/right). Return the minutes until no fresh orange remains, or -1 if some never rot.',
     steps: [
       { text: '**Clarify.** "If there are no fresh oranges, the answer is 0. A fresh orange cut off by empty cells means -1." **Brute force:** "Simulate minute by minute, rescanning the whole grid each minute: O((rows × cols)²) in the worst case."',
-        question: 'Which traversal matches "spreads one step per minute from several places at once"?', options: ['BFS starting from every rotten orange at once', 'DFS from the first rotten orange', 'Binary search on minutes'], answer: 0 },
+        question: 'Which traversal matches "spreads one step per minute from several places at once"?', options: ['BFS starting from every rotten orange at once', 'DFS from the first rotten orange, then the next one', 'Binary search on minutes'], answer: 0 },
       { text: '**Optimize.** Multi-source BFS: push every rotten cell with minute 0, and count the fresh oranges. Each BFS layer is one minute.',
         question: 'When a fresh orange is reached, what two things happen?', options: ['Mark it rotten and decrement the fresh count', 'Only push it', 'Restart the BFS'], answer: 0 },
       { text: 'Marking it rotten when it is **pushed** prevents pushing it twice, and the fresh counter tells you at the end whether anything was unreachable.',
@@ -355,6 +356,7 @@ The key \`r * cols + c\` turns a cell into one number for the Set. The bounds ch
     hints: ['Up, down, right, and one more.'],
     explanation: 'The four moves are down, up, right, and left `[0, -1]`. A row index equal to `rows` is already out of bounds, so the test is `nr >= rows`.',
   }),
+  ...gridExtras,
   drill({
     slug: 'shortest-path-eliminate', title: 'Challenge: shortest path with wall breaks', difficulty: 3,
     prompt: 'Export `shortestPathBreaks(grid, k)`. `grid` is a 2D array of 0 (open) and 1 (wall). Moving up/down/left/right, you may pass through at most `k` walls in total. Return the fewest moves from the top-left to the bottom-right, or -1. The start and end cells are always open.',
@@ -447,7 +449,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
   quiz({
     slug: 'quiz-adjacency',
     prompt: 'A graph has 100,000 nodes and 200,000 edges. Why is an adjacency **list** usually better than a matrix here?',
-    options: ['It uses O(n + e) space, while a matrix needs n² = 10 billion cells', 'It answers "is a connected to b?" faster than a matrix', 'Matrices cannot store directed edges', 'Lists keep the nodes sorted automatically'],
+    options: ['It uses O(n + e) space, while a matrix needs n² = 10 billion cells', 'It answers "is a connected to b?" faster than a matrix, in O(1) time', 'Matrices cannot store directed edges', 'Lists keep the nodes sorted automatically'],
     answer: 0,
     hints: ['Compare the sizes.'],
     explanation: 'Sparse graphs (few edges per node) fit in O(n + e) as lists. A matrix needs a cell for every pair. A matrix does answer a single edge lookup in O(1), which is its one advantage for dense graphs.',
@@ -466,7 +468,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
       { text: '**Clarify.** "Nodes are 0 to n − 1. Nodes with no edges count as their own component. No duplicate edges, but self-loops would be harmless."',
         question: 'What should you build first?', options: ['An adjacency list with both directions of each edge', 'A sorted list of edges', 'A matrix of distances'], answer: 0 },
       { text: 'Build `adj` with `adj[a].push(b)` **and** `adj[b].push(a)`, because the edges are undirected.',
-        question: 'How do you count components from there?', options: ['Start a traversal from each unvisited node and count the starts', 'Count the edges', 'Count nodes with one neighbour'], answer: 0 },
+        question: 'How do you count components from there?', options: ['Start a traversal from each unvisited node and count the starts', 'Count the edges', 'Count the nodes with exactly one neighbour, the ends of each chain'], answer: 0 },
       { text: 'Loop over all nodes. Each unvisited node begins a new component; a DFS marks everything it reaches.',
         question: 'For n = 5 and edges `[[0,1],[1,2],[3,4]]`, how many components?', options: ['2', '3', '5'], answer: 0 },
       { text: '**Test.** {0,1,2} and {3,4}: 2 components. n = 3 with no edges: 3.\n\n```js\nfunction countComponents(n, edges) {\n  const adj = Array.from({ length: n }, () => []);\n  for (const [a, b] of edges) { adj[a].push(b); adj[b].push(a); }\n  const seen = new Array(n).fill(false);\n  let count = 0;\n  for (let i = 0; i < n; i++) {\n    if (seen[i]) continue;\n    count++;\n    const stack = [i];\n    seen[i] = true;\n    while (stack.length) {\n      for (const next of adj[stack.pop()]) {\n        if (!seen[next]) { seen[next] = true; stack.push(next); }\n      }\n    }\n  }\n  return count;\n}\n```\n\n**Complexity:** O(n + e). A union-find structure is a good alternative to mention.' },
@@ -525,7 +527,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
       [[0, []], 0],
       [[6, [[0, 5], [5, 3], [1, 4]]], 3],
     ],
-    hints: ['Each traversal you start from an unvisited node is one component.'],
+    hints: ['Each traversal you start from an unvisited node is one component.', "Build an adjacency list with both directions of every edge, then loop over `0..n-1`: each node not yet visited starts a BFS or DFS and adds 1. Isolated nodes count as their own component."],
     why: 'Counting traversal starts counts components, and every node and edge is processed once. Isolated nodes are components too, which is why the loop runs over all n nodes rather than over the edges.',
     skills: ['problem-solving'],
   }),
@@ -552,7 +554,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
       [[1, [], 0, 0], true],
       [[4, [[0, 1], [2, 3]], 1, 0], true],
     ],
-    hints: ['BFS or DFS from the source; stop as soon as you reach the destination.'],
+    hints: ['BFS or DFS from the source; stop as soon as you reach the destination.', "Return `true` right away when `source === destination`. Otherwise add both directions of every edge, mark nodes visited when you push them, and return `false` if the queue empties."],
     why: 'Reachability needs only one traversal from the source. Stopping early when the destination appears is a small, worthwhile optimization to mention.',
     skills: ['problem-solving'],
   }),
@@ -675,7 +677,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
       [[4, [[0, 1], [1, 2], [2, 3], [3, 0]], 1], [1, 0, 1, 2]],
       [[3, [[1, 2]], 2], [-1, 1, 0]],
     ],
-    hints: ['The distance array can double as the visited marker: -1 means not yet reached.'],
+    hints: ['The distance array can double as the visited marker: -1 means not yet reached.', "Fill `dist` with -1, set `dist[source] = 0`, and BFS: for each neighbour still at -1, set `dist[next] = dist[node] + 1` and enqueue it. A queue (not a stack) is what makes the first assignment the shortest."],
     why: 'BFS assigns each node its distance the first time it is reached, and that is the shortest because nodes are discovered layer by layer. The same loop powers word ladders, social-network degrees, and grid mazes.',
     skills: ['problem-solving'],
     reviewOf: `${C}/graph-search/word-ladder`,
@@ -735,6 +737,7 @@ With \`[[1, 0], [0, 1]]\` both courses have in-degree 1, nothing starts, \`taken
     hints: ['Groups, fewest, order, two sides, possible at all.'],
     explanation: 'Groups are connected components. Fewest unweighted hops is BFS. Dependency order is a topological sort, and "can it be done at all" is the cycle check built into it. Two teams with conflicts along edges is a bipartite check.',
   }),
+  ...graphExtras,
   drill({
     slug: 'word-ladder', title: 'Challenge: word ladder', difficulty: 3,
     prompt: [

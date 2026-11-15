@@ -3,6 +3,9 @@ import { t, has, ref, S, SA, sol, withSchema, USABLE } from './_dd.mjs';
 
 const M = 'isolation-locking';
 
+// Doctors on call per ward (wave 16 conditional-update drill, real SQLite).
+const SHIFTS_SQL = 'CREATE TABLE shifts(id INTEGER PRIMARY KEY, ward INTEGER NOT NULL, on_call INTEGER NOT NULL); INSERT INTO shifts VALUES (1, 3, 1), (2, 3, 1), (3, 4, 1), (4, 4, 0), (5, 4, 0);';
+
 // ---------- build-time references (also shipped as the solutions via sol()) ----------
 
 function classifyAnomaly(history) {
@@ -280,6 +283,18 @@ const ROOMS = [
 
 // ---------- Lesson 1: isolation anomalies ----------
 
+function weakestLevel(mustPrevent) {
+  const RANK = { 'dirty read': 0, 'non-repeatable read': 1, 'lost update': 1, 'write skew': 2 };
+  let rank = 0;
+  for (const name of mustPrevent) {
+    if (!Object.hasOwn(RANK, name)) throw new Error('unknown anomaly: ' + name);
+    rank = Math.max(rank, RANK[name]);
+  }
+  return ['READ COMMITTED', 'REPEATABLE READ', 'SERIALIZABLE'][rank];
+}
+/** Append extra tests to an exercise built by fnEx. */
+const plusTests = (ex, extra) => ({ ...ex, tests: [...ex.tests, ...extra] });
+
 const anomalies = lesson('isolation-anomalies', 'Isolation levels and their anomalies', `
 ## What "isolation" actually promises
 
@@ -353,7 +368,7 @@ Course 32's double-booking defenses (a primary key per slot, \`BEGIN IMMEDIATE\`
       { text: 'Both count 2, so both decide it is safe to go off call. T1 writes alice = off; T2 writes bob = off. Different rows.',
         question: 'Under first-committer-wins snapshot isolation, what happens at commit?', options: ['Both commit', 'T2 aborts with a write-write conflict', 'T1 aborts'], answer: 0 },
       { text: 'Both commit: no key was written by both. Zero doctors are on call. The invariant lived across two rows, and nothing locked the row each transaction relied on but did not write.',
-        question: 'Which fix makes the second transaction wait or fail?', options: ['SELECT ... FOR UPDATE on all on-call rows before deciding', 'Raising the isolation level to READ COMMITTED', 'Adding an index on on_call'], answer: 0 },
+        question: 'Which fix makes the second transaction wait or fail?', options: ['SELECT ... FOR UPDATE on all on-call rows before deciding', 'Raising the isolation level to READ COMMITTED for both doctors\' transactions', 'Adding an index on on_call'], answer: 0 },
       { text: 'Locking the rows the decision read (`FOR UPDATE`) makes T2 block until T1 commits, then re-read and see only 1 on call. SERIALIZABLE with a retry loop also works: one of them aborts with 40001 and the retry sees the new state. Say both, and say the retry loop out loud.' },
     ],
     hints: ['Ask which rows the decision depended on.'],
@@ -533,6 +548,95 @@ Course 32's double-booking defenses (a primary key per slot, \`BEGIN IMMEDIATE\`
     hints: ['Lock the rows you read, or let the database detect the dependency.'],
     explanation: '`FOR UPDATE` locks every row the decision depends on, so the second transaction waits and then sees the first one\'s change. SERIALIZABLE detects the read-write dependency instead and fails one transaction with SQLSTATE 40001, which the application retries.',
   }),
+  fillEx({
+    slug: 'fill-name-the-anomaly',
+    title: 'Name the anomaly in the incident',
+    mode: 'text',
+    prompt: 'Each incident below happened with transactions that were working as designed. Name the anomaly (two or three words, as in the lesson table).',
+    template: 'Two admins both read "seats = 10" for a plan and both save seats + 1; the plan ends at 11: ___. Two transactions each check that both meeting rooms are free and then book DIFFERENT rooms for the same team slot, which must have at most one booking: ___. A report reads the account total at the top and again at the bottom of one transaction and prints two different committed values: ___.',
+    blanks: [['lost update', 'a lost update'], ['write skew'], ['non-repeatable read', 'nonrepeatable read', 'non repeatable read', 'fuzzy read']],
+    hints: ['Did the two transactions write the same row or different rows?', 'An anomaly inside ONE transaction that reads twice has its own name.'],
+    explanation: 'Same row, read-modify-write, one increment lost: lost update, allowed by READ COMMITTED. Different rows written after reading an overlapping set, invariant broken: write skew, which survives snapshot isolation. Two committed values seen by one transaction: non-repeatable read, prevented by snapshot isolation (Postgres REPEATABLE READ).',
+    skills: ['isolation-levels'],
+  }),
+  outputEx({
+    slug: 'output-first-committer-wins',
+    title: 'Who commits under snapshot isolation?',
+    code: code`
+      // A tiny first-committer-wins model: each transaction reads from its snapshot and buffers writes.
+      const committed = { stock: 5, holds: 0 };
+      const begin = (name) => ({ name, snapshot: { ...committed }, writes: {} });
+      const read = (tx, key) => (key in tx.writes ? tx.writes[key] : tx.snapshot[key]);
+      const log = [];
+      function commit(tx) {
+        const clash = log.find((c) => c.after > tx.started && Object.keys(tx.writes).some((k) => c.keys.includes(k)));
+        if (clash) return console.log(tx.name, 'aborts: write-write conflict with', clash.name);
+        Object.assign(committed, tx.writes);
+        log.push({ name: tx.name, after: ++clock, keys: Object.keys(tx.writes) });
+        console.log(tx.name, 'commits', JSON.stringify(tx.writes));
+      }
+      let clock = 0;
+      const t1 = { ...begin('T1'), started: clock };
+      const t2 = { ...begin('T2'), started: clock };
+      const t3 = { ...begin('T3'), started: clock };
+      t1.writes.stock = read(t1, 'stock') - 1;
+      t2.writes.stock = read(t2, 'stock') - 1;
+      t3.writes.holds = read(t3, 'holds') + 1;
+      commit(t1);
+      commit(t2);
+      commit(t3);
+      console.log('final', JSON.stringify(committed));
+    `,
+    difficulty: 2,
+    hints: ['All three snapshots are taken before anything commits.', 'A conflict needs a key written by both transactions; reading the same key is not enough here.'],
+    explanation: 'T1 and T2 both read stock 5 from their snapshots and both write stock 4: under READ COMMITTED both would commit and one sale would vanish. First-committer-wins lets T1 commit and aborts T2, which must retry with a fresh snapshot (and will then write 3). T3 wrote only `holds`, a key nobody else wrote, so it commits. That is also why write skew slips through: disjoint write sets never clash.',
+    skills: ['isolation-levels'],
+  }),
+  codeEx({
+    slug: 'atomic-on-call-guard',
+    title: 'Replace read-decide-write with one conditional UPDATE (real SQLite)',
+    prompt: `Export \`goOffCall(db, ward, doctorId)\` for \`shifts(id INTEGER PRIMARY KEY, ward INTEGER NOT NULL, on_call INTEGER NOT NULL)\`. The rule: a ward must keep at least one doctor on call.
+
+The first version counted the on-call doctors with a SELECT, decided in JavaScript, then ran an UPDATE: two doctors doing that at once both see 2 and both leave (write skew). Do the check and the write in ONE \`UPDATE\` statement: set \`on_call = 0\` for \`doctorId\` in \`ward\` only if that doctor is on call and the ward currently has at least 2 doctors on call (a subquery in the \`WHERE\` clause). Return \`true\` if a row changed, \`false\` otherwise. Bind every value.`,
+    starter: S('goOffCall(db, ward, doctorId)'),
+    solution: `export function goOffCall(db, ward, doctorId) {
+  const r = db.prepare('UPDATE shifts SET on_call = 0 WHERE id = ? AND ward = ? AND on_call = 1 AND (SELECT COUNT(*) FROM shifts WHERE ward = ? AND on_call = 1) >= 2').run(doctorId, ward, ward);
+  return r.changes === 1;
+}`,
+    tests: [
+      t('a doctor may leave while another stays on call', `${has('goOffCall')} ${withSchema(SHIFTS_SQL)} assert.equal(mod.goOffCall(db, 3, 1), true); assert.deepStrictEqual(plain(db.prepare('SELECT id, on_call FROM shifts WHERE ward = 3 ORDER BY id').all()), [{ id: 1, on_call: 0 }, { id: 2, on_call: 1 }]); assert.equal(mod.goOffCall(db, 3, 2), false, 'the last doctor on call must stay'); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM shifts WHERE ward = 3 AND on_call = 1').get().n, 1);`),
+      t('other wards and off-call doctors do not count', `${has('goOffCall')} ${withSchema(SHIFTS_SQL)} assert.equal(mod.goOffCall(db, 4, 3), false, 'ward 4 has only doctor 3 on call; ward 3 doctors do not count for ward 4'); assert.equal(mod.goOffCall(db, 4, 5), false, 'doctor 5 is not on call'); assert.equal(mod.goOffCall(db, 4, 1), false, 'doctor 1 works in ward 3');`),
+      t('edge: a colleague leaves between your check and your write', `${has('goOffCall')} ${withSchema(SHIFTS_SQL)} let fired = false; const p0 = db.prepare.bind(db); db.prepare = (sql) => { const st = p0(sql); if (!/^\\s*UPDATE/i.test(sql)) return st; return { run: (...a) => { if (!fired) { fired = true; db.exec('UPDATE shifts SET on_call = 0 WHERE id = 2'); } return st.run(...a); }, get: (...a) => st.get(...a), all: (...a) => st.all(...a) }; }; const left = mod.goOffCall(db, 3, 1); assert.ok(fired, 'the test hooks your UPDATE: do the check inside it'); assert.equal(left, false, 'doctor 2 went off call just before your write; a count read earlier in JavaScript is stale'); assert.equal(p0('SELECT COUNT(*) AS n FROM shifts WHERE ward = 3 AND on_call = 1').get().n, 1, 'someone must still be on call');`),
+      t('values are bound', `${has('goOffCall')} ${withSchema(SHIFTS_SQL)} const sqls = []; const p0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return p0(sql); }; mod.goOffCall(db, 3, 1); assert.ok(sqls.every((s) => !/\\b[1-5]\\b/.test(s.replace(/on_call\\s*=\\s*[01]|[<>]=?\\s*[0-9]/g, ''))), 'use placeholders for the ward and doctor: ' + sqls.join(' | '));`),
+    ],
+    hints: ['Put the rule into the WHERE clause: `... AND (SELECT COUNT(*) FROM shifts WHERE ward = ? AND on_call = 1) >= 2`.', 'Return `run(...).changes === 1`; no separate SELECT is needed.'],
+    explanation: 'The decision now happens inside the statement that writes, against the data as it is at that moment, so there is no window in which a colleague\'s change can go unseen; in SQLite the single UPDATE is also one atomic step. This is the "atomic conditional update" fix for write skew. In Postgres under READ COMMITTED, two such statements on different rows can still both pass, because each subquery reads a snapshot taken when its statement started: there you also lock the ward\'s rows (`SELECT ... FOR UPDATE`), add a constraint, or use SERIALIZABLE with retries.',
+    skills: ['isolation-levels', 'db-locking'],
+  }),
+  plusTests(fnEx({
+    slug: 'weakest-safe-level',
+    title: 'The weakest Postgres level that is enough',
+    prompt:
+      'Export `weakestLevel(mustPrevent)`. `mustPrevent` lists the anomalies a workload must never see: any of `\'dirty read\'`, `\'non-repeatable read\'`, `\'lost update\'`, `\'write skew\'`. Return the weakest **Postgres** isolation level that prevents all of them, using the lesson\'s model of Postgres:\n\n' +
+      '- `\'READ COMMITTED\'` (the default) prevents dirty reads only. Postgres never shows dirty reads, even when asked for READ UNCOMMITTED, so an empty list or only `\'dirty read\'` gives `\'READ COMMITTED\'`.\n' +
+      '- `\'REPEATABLE READ\'` (snapshot isolation) also prevents non-repeatable reads and lost updates (the second writer of a row fails with a serialization error).\n' +
+      '- `\'SERIALIZABLE\'` also prevents write skew.\n\n' +
+      'An unknown anomaly name throws an `Error` (a typo must not silently pick a weak level).',
+    fn: 'weakestLevel',
+    cases: [
+      { args: [['lost update']], expect: 'REPEATABLE READ' },
+      { args: [['write skew', 'dirty read']], expect: 'SERIALIZABLE' },
+      { args: [[]], expect: 'READ COMMITTED', label: 'edge: nothing to prevent still runs at the default' },
+      { args: [['dirty read']], expect: 'READ COMMITTED', label: 'Postgres never shows dirty reads' },
+      { args: [['non-repeatable read', 'lost update']], expect: 'REPEATABLE READ' },
+      { args: [['lost update', 'write skew', 'non-repeatable read']], expect: 'SERIALIZABLE', label: 'the strongest requirement wins wherever it appears' },
+    ],
+    starter: S('weakestLevel(mustPrevent)'),
+    solution: sol(weakestLevel),
+    hints: ['Give each anomaly the rank of the weakest level that stops it, and take the maximum.', 'Validate every name against the four known anomalies before ranking.'],
+    explanation: 'Each anomaly needs a minimum level, and the workload needs the strongest of those minimums. Lost updates are where the default surprises people: READ COMMITTED allows them, while Postgres REPEATABLE READ aborts the second writer, which then needs a retry loop just like SERIALIZABLE. Write skew is the only one here that requires SERIALIZABLE (or an explicit lock or constraint).',
+    skills: ['isolation-levels'],
+  }), [t('edge: an unknown anomaly name throws', has('weakestLevel') + "assert.throws(() => mod.weakestLevel(['lost updates']), Error, 'a typo must not silently pick a level'); assert.throws(() => mod.weakestLevel(['write skew', 'phantom']), Error);")]),
   codeEx({
     slug: 'serializable-run',
     title: 'Challenge: a conservative serializable checker',
@@ -653,11 +757,11 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
     prompt: 'T1 moves money from account 7 to account 3; T2 moves money from 3 to 7, at the same moment. Both lock `from` first, then `to`.',
     steps: [
       { text: 'T1 locks row 7. T2 locks row 3. Now T1 asks for row 3.',
-        question: 'What happens to T1?', options: ['It waits for T2 to release row 3', 'It gets row 3 immediately', 'It aborts at once'], answer: 0 },
+        question: 'What happens to T1?', options: ['It waits for T2 to release row 3', 'It gets row 3 immediately, because reads never wait', 'It aborts at once'], answer: 0 },
       { text: 'T1 waits on T2. Then T2 asks for row 7, which T1 holds, so T2 waits on T1. The wait-for graph is T1 -> T2 -> T1: a cycle.',
         question: 'What does the database do?', options: ['Detects the cycle and aborts one transaction as the victim', 'Waits forever', 'Commits both in some order'], answer: 0 },
       { text: 'The deadlock detector aborts one (say T2) with a deadlock error. T1 proceeds. The application must retry T2.',
-        question: 'Which change prevents the deadlock entirely?', options: ['Lock the lower account id first in every transfer', 'Lock the larger amount first', 'Use a longer lock timeout'], answer: 0 },
+        question: 'Which change prevents the deadlock entirely?', options: ['Lock the lower account id first in every transfer', 'Lock the row with the larger amount first, then the other one', 'Use a longer lock timeout'], answer: 0 },
       { text: 'With ascending-id ordering, both transfers lock row 3 first. The second one waits on row 3 before holding anything, so no cycle can form. Keep the retry anyway: other code paths may still lock in a different order.' },
     ],
     hints: ['A cycle needs opposite acquisition orders.'],
@@ -695,7 +799,7 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
     ].map((args) => ({ args, expect: chooseVictim(...args) })),
     starter: S('chooseVictim(cycle, txns)'),
     solution: sol(chooseVictim),
-    hints: ['Sort a copy of the cycle with a three-level comparator and take the first.'],
+    hints: ['Sort a copy of the cycle with a three-level comparator and take the first.', "Compare `txns[b].startedAt - txns[a].startedAt` first (youngest first), then `txns[a].writes - txns[b].writes`, then the ids as strings."],
     explanation: 'Aborting the youngest, least-written transaction throws away the least work and avoids starving a long-running transaction that keeps losing. Real databases use similar cost heuristics; the exact rule here is this course\'s.',
     skills: ['db-locking'],
   }),
@@ -728,7 +832,7 @@ Line 3 asks who holds the resource \`start\` wants. The loop follows edges until
     ].map((args) => ({ args, expect: claimSkipLocked(...args) })),
     starter: S('claimSkipLocked(jobs, lockedIds, n, now)'),
     solution: sol(claimSkipLocked),
-    hints: ['Filter, sort, then loop with an early break when n are claimed.'],
+    hints: ['Filter, sort, then loop with an early break when n are claimed.', "Keep only queued jobs with `runAt <= now`, sort by `runAt` then `id`, and in the loop push to `skipped` or `claimed`; `break` as soon as `claimed.length === n`."],
     explanation: 'This mirrors `SELECT ... WHERE status = \'queued\' AND run_at <= now ORDER BY run_at, id LIMIT n FOR UPDATE SKIP LOCKED`. Workers never wait on each other, and future jobs are invisible until due. Course 40 built the same claim semantics in memory with lease tokens.',
     skills: ['db-locking', 'background-jobs'],
   }),

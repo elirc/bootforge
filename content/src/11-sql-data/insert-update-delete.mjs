@@ -40,7 +40,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       slug: 'quiz-missing-where',
       prompt: "What does `UPDATE tasks SET status = 'done'` (no WHERE) do?",
       options: [
-        'Marks **every** task done — UPDATE without WHERE touches all rows',
+        'Marks every task done: no WHERE means all rows',
         'Throws an error: WHERE is required',
         'Updates only the first row',
         'Nothing — it needs at least one condition to match',
@@ -53,7 +53,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       slug: 'quiz-returning',
       prompt: 'What does the RETURNING clause on an INSERT/UPDATE/DELETE do?',
       options: [
-        'Makes the statement hand back the affected rows (chosen columns), avoiding a follow-up SELECT',
+        'It hands back the affected rows, so no follow-up SELECT is needed',
         'Rolls the statement back if it affects more than one row',
         'Returns the number of affected rows (that is all it does)',
         'Returns the previous values of the changed columns',
@@ -67,10 +67,10 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
       prompt:
         "In Node, `db.prepare('DELETE FROM tasks WHERE status = ?').run('todo')` returns an object. What is in it?",
       options: [
-        '`{ changes, lastInsertRowid }` — the number of affected rows, and the last inserted row id',
+        '`{ changes, lastInsertRowid }`: rows affected and the last new id',
         'The deleted rows as an array',
         '`true` or `false`',
-        'Nothing — run() returns undefined',
+        'Nothing — run() returns undefined, because only all() and get() return results',
       ],
       answer: 0,
       explanation:
@@ -86,6 +86,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sql: 'INSERT INTO tasks (title, status, priority) VALUES (?, ?, ?)',
           sets: [['Review PR', 'todo', 1]],
           verify: 'SELECT id, title, status, priority FROM tasks ORDER BY id',
+          nudge: "List the columns you are filling, then one placeholder per column in the same order.",
           hint: 'INSERT INTO tasks (title, status, priority) VALUES (?, ?, ?).',
           why: 'The column list and the VALUES list pair up positionally, and so do the bound parameters. The new row gets id 6 automatically — INTEGER PRIMARY KEY auto-assigns the next rowid.',
         },
@@ -96,6 +97,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sql: 'INSERT INTO tasks (title) VALUES (?)',
           sets: [['Ship it']],
           verify: 'SELECT title, status, priority FROM tasks ORDER BY id',
+          nudge: "Columns you leave out of the INSERT get their DEFAULT value.",
           hint: 'Name only the title column; omitted columns fall back to their DEFAULTs.',
           why: "Columns you don't name get their DEFAULT — that is what defaults are for. The verification SELECT shows the new row as ('Ship it', 'todo', 0) without you ever mentioning status or priority.",
         },
@@ -106,6 +108,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sql: 'INSERT INTO tasks (title, status) VALUES (?, ?), (?, ?)',
           sets: [['Fix bug', 'doing', 'Write tests', 'todo']],
           verify: 'SELECT title, status FROM tasks ORDER BY id',
+          nudge: "One INSERT can carry two rows; the parameters fill the placeholders left to right.",
           hint: 'VALUES accepts several parenthesized tuples, comma-separated.',
           why: 'One statement, two rows, one round-trip — `changes` reports 2. Batch inserts matter at scale: inserting 500 rows one statement at a time is 500 times the overhead.',
         },
@@ -116,6 +119,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sql: 'UPDATE tasks SET status = ? WHERE id = ?',
           sets: [['done', 3]],
           verify: 'SELECT id, status FROM tasks ORDER BY id',
+          nudge: "Without a WHERE, every row would change; the id narrows it to one.",
           hint: 'SET status = ? WHERE id = ? — note the parameter order.',
           why: 'Parameters bind in the order the ?s appear in the text: SET first, WHERE second. Keying the WHERE on the primary key guarantees at most one row changes — `changes` comes back 1.',
         },
@@ -127,6 +131,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [['doing', 5, 4]],
           verify: 'SELECT id, status, priority FROM tasks ORDER BY id',
           hint: 'Comma-separate the assignments in SET.',
+          hint2: "UPDATE tasks SET status = ?, priority = ? WHERE id = ?",
           why: 'One SET list updates both columns atomically — the row is never observable with one new value and one old. Three ?s, three parameters, strictly in textual order.',
         },
         {
@@ -137,6 +142,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[]],
           verify: 'SELECT id, title, priority FROM tasks ORDER BY id',
           hint: 'SET priority = priority + 1 — the right side can read the current value.',
+          hint2: "UPDATE tasks SET priority = priority + 1 WHERE status = 'todo'",
           why: 'The read and the write happen inside the statement, per row — no fetch-modify-save round-trip, no race between two clients both reading 2 and both writing 3. Three todo rows change in one atomic sweep.',
         },
         {
@@ -147,6 +153,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[10, 1]],
           verify: 'SELECT id, priority FROM tasks ORDER BY id',
           hint: 'Both the delta and the threshold are placeholders.',
+          hint2: "UPDATE tasks SET priority = priority + ? WHERE priority <= ?",
           why: "Placeholders can sit inside arithmetic (`priority + ?`) just as well as in comparisons. Two rows qualify (priorities 1 and 0) and both move up by 10 — `changes` confirms the blast radius was 2.",
         },
         {
@@ -166,6 +173,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sql: 'DELETE FROM tasks WHERE id = ?',
           sets: [[1]],
           verify: 'SELECT id, title FROM tasks ORDER BY id',
+          nudge: "A DELETE without WHERE empties the whole table; target the one id.",
           hint: 'DELETE FROM tasks WHERE id = ?.',
           why: 'DELETE removes whole rows; there is no column list because nothing survives to have columns. By-primary-key is the safest form — at most one row can match.',
         },
@@ -187,6 +195,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[2]],
           verify: 'SELECT id, title FROM tasks ORDER BY id',
           hint: 'AND combines the parameterized threshold with the fixed status guard.',
+          hint2: "DELETE FROM tasks WHERE priority < ? AND status <> 'done'",
           why: "Both guards must hold for a row to be deleted: 'Add tests' (priority 1, todo) and 'Write docs' (0, todo) match and are removed. 'Write spec' is protected twice over — its priority (2) fails the threshold and its status is 'done'. Compound WHEREs scope destruction precisely.",
         },
         {
@@ -197,6 +206,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[]],
           verify: 'SELECT id, title, status FROM tasks ORDER BY id',
           hint: "A literal WHERE status = 'done' is fine — nothing user-supplied here.",
+          hint2: "DELETE FROM tasks WHERE status = 'done'",
           why: "Literals are acceptable when the value is fixed program logic rather than user input — there is nothing to inject. One row ('Write spec') matches and is removed.",
         },
         {
@@ -207,6 +217,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[]],
           verify: 'SELECT id, priority FROM tasks ORDER BY id',
           hint: 'Omit the WHERE on purpose — the prompt really does mean every row.',
+          hint2: "UPDATE tasks SET priority = 0",
           why: 'Whole-table updates are legitimate for resets and migrations — the point is that it must be a *decision*, not an accident. `changes` comes back 5, matching the row count, which is your confirmation the full sweep was intended.',
         },
         {
@@ -230,7 +241,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           paramSets: p.sets,
           verify: p.verify,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -244,6 +255,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [['Triage inbox', 2]],
           verify: 'SELECT id, title, status, priority FROM tasks ORDER BY id',
           hint: 'Append RETURNING id, title, status after the VALUES tuple.',
+          hint2: "INSERT INTO tasks (title, priority) VALUES (?, ?) RETURNING id, title, status",
           why: "RETURNING hands back the row as the database actually stored it: the generated id (6) and the defaulted status ('todo') — values your code never supplied and would otherwise need a second query to learn. This is how APIs respond with the created resource.",
         },
         {
@@ -254,6 +266,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [['doing']],
           verify: 'SELECT id, status FROM tasks ORDER BY id',
           hint: 'RETURNING works on UPDATE too — it yields the rows post-change.',
+          hint2: "UPDATE tasks SET status = 'done' WHERE status = ? RETURNING id, title, status",
           why: 'The returned rows show the *new* state (status already \'done\') — RETURNING evaluates after the write. One statement both performs the transition and tells the UI exactly which cards to re-render.',
         },
         {
@@ -264,6 +277,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           sets: [[2]],
           verify: 'SELECT id, title FROM tasks ORDER BY id',
           hint: 'RETURNING on DELETE yields the rows as they were just before removal.',
+          hint2: "DELETE FROM tasks WHERE priority = ? RETURNING id, title",
           why: "DELETE ... RETURNING is the row's last word — a snapshot of what was destroyed ('Write spec' and 'Deploy'), perfect for audit logs or undo buffers, with no race between a SELECT and a separate DELETE.",
         },
       ],
@@ -277,7 +291,7 @@ SET expressions can reference the current value: \`SET priority = priority + 1\`
           paramSets: p.sets,
           verify: p.verify,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

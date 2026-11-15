@@ -68,7 +68,7 @@ The function handles both forms, converts **seconds to milliseconds**, and never
       'Wait at least 20 seconds before sending that request again',
       'Retry immediately with a new API key',
       'Wait 20 milliseconds, then retry',
-      'Treat it as a permanent failure and drop the request',
+      'Treat it as a permanent failure, drop the request and alert on-call',
     ],
     answer: 0,
     hints: ['Retry-After as a number is measured in seconds.'],
@@ -107,7 +107,7 @@ The function handles both forms, converts **seconds to milliseconds**, and never
       { text: '1760000042 has 10 digits and is close to the current time in seconds, so it is an **epoch-seconds** timestamp. Convert it: `1760000042 * 1000 = 1_760_000_042_000` ms.',
         question: 'How long should the client wait before the next call?', options: ['42 000 ms', '42 ms', '1 760 000 042 000 ms'], answer: 0 },
       { text: 'The wait is `resetAt - now = 42 000` ms. Waiting **before** sending avoids a guaranteed 429.',
-        question: 'What should happen if the computed wait were negative?', options: ['Clamp it to 0 and send now', 'Wait the absolute value', 'Throw an error'], answer: 0 },
+        question: 'What should happen if the computed wait were negative?', options: ['Clamp it to 0 and send now', 'Wait the absolute value of it', 'Throw an error'], answer: 0 },
       { text: 'A negative wait means the window already reset (or the clocks differ a little), so send immediately. A client that reads these headers proactively rarely sees a 429 at all.' },
     ],
     hints: ['Compare the reset value with the current time in seconds.'],
@@ -188,7 +188,7 @@ The function handles both forms, converts **seconds to milliseconds**, and never
         return Math.max(0, resetAt - nowMs);
       }
     `,
-    hints: ['Unknown remaining means you have no reason to wait.'],
+    hints: ['Unknown remaining means you have no reason to wait.', "Return `0` early when `remaining === null || remaining > 0`; otherwise return `resetAt === null ? 1000 : Math.max(0, resetAt - nowMs)`."],
     explanation: 'Waiting only when the budget is exhausted keeps the client fast in the common case. The 1-second fallback is a cautious guess when the provider says "zero left" but not when it resets.',
     skills: ['rate-limiting'],
   }),
@@ -280,6 +280,7 @@ The function handles both forms, converts **seconds to milliseconds**, and never
         clock.advance(40);
         await run(async () => 3);
         assert.deepStrictEqual(clock.sleeps, [60]);`),
+      { name: "a late call waits only the remaining gap", code: "assert.equal(typeof mod.createThrottle, 'function', 'export a function named createThrottle');\nlet now = 0;\nconst sleeps = [];\nconst clock = { now: () => now };\nconst sleep = async (ms) => { sleeps.push(ms); now += ms; };\nconst run = mod.createThrottle({ minIntervalMs: 100, clock, sleep });\nconst starts = [];\nawait run(async () => { starts.push(now); });\nnow += 30;\nconst out = await Promise.all([1, 2].map((x) => run(async () => { starts.push(now); return x * 10; })));\nassert.deepStrictEqual(out, [10, 20]);\nassert.deepStrictEqual(starts, [0, 100, 200]);\nassert.deepStrictEqual(sleeps, [70, 100]);" },
     ],
     hints: ['Chain each call onto the previous one so they take turns.', 'Remember when the next start is allowed, not when the last call finished.'],
     explanation: 'Pacing by start time keeps throughput steady: a slow call does not add extra delay, and a burst is smoothed into one call per interval. Chaining Promises keeps the order fair without any locks.',
@@ -336,8 +337,9 @@ The function handles both forms, converts **seconds to milliseconds**, and never
         clock.advance(1);
         assert.equal(q.remaining(), 2);
         assert.equal(q.tryConsume(), true);`),
+      { name: "all or nothing, exact fits, and the last millisecond of a day", code: "assert.equal(typeof mod.createDailyQuota, 'function', 'export a function named createDailyQuota');\nlet now = 86400000 * 3 + 5;\nconst q = mod.createDailyQuota({ limit: 5, clock: { now: () => now } });\nassert.equal(q.tryConsume(3), true);\nassert.equal(q.tryConsume(3), false, 'all or nothing');\nassert.equal(q.remaining(), 2);\nassert.equal(q.tryConsume(2), true, 'an exact fit is allowed');\nassert.equal(q.tryConsume(), false);\nnow = 86400000 * 4 - 1;\nassert.equal(q.remaining(), 0, 'still the same UTC day');\nnow = 86400000 * 4;\nassert.equal(q.remaining(), 5);" },
     ],
-    hints: ['Check for a new day at the start of every method.'],
+    hints: ['Check for a new day at the start of every method.', "Keep the current day number and a `used` count; when `Math.floor(clock.now() / 86400000)` changes, reset `used`. `tryConsume(n)` succeeds only if `used + n <= limit`."],
     explanation: 'Refusing a batch that does not fit, instead of half-consuming it, keeps quota accounting honest. Rolling over lazily (on the next call) means no timer is needed, and the fake clock proves the exact midnight boundary.',
     skills: ['rate-limiting', 'closures'],
   }),
@@ -489,6 +491,7 @@ The function handles both forms, converts **seconds to milliseconds**, and never
         assert.equal(b.tryTake(), true);
         clock.advance(10000);
         assert.deepStrictEqual([b.tryTake(), b.tryTake(), b.tryTake()], [true, true, false], 'never more than capacity');`),
+      { name: "fractional refill, rounding up the wait, and the capacity cap", code: "assert.equal(typeof mod.createTokenBucket, 'function', 'export a function named createTokenBucket');\nlet now = 0;\nconst b = mod.createTokenBucket({ capacity: 2, refillPerSec: 3, clock: { now: () => now } });\nassert.equal(b.tryTake(), true);\nassert.equal(b.tryTake(), true);\nassert.equal(b.tryTake(), false);\nassert.equal(b.msUntilAvailable(), 334, 'ceil(1000 / 3)');\nnow += 200;\nassert.equal(b.tryTake(), false, '0.6 tokens is not enough');\nassert.equal(b.msUntilAvailable(), 134);\nnow += 10000;\nassert.equal(b.tryTake(), true);\nassert.equal(b.tryTake(), true);\nassert.equal(b.tryTake(), false, 'refill is capped at capacity');" },
     ],
     hints: ['Refill at the start of both methods, based on time since the last refill.', 'Fractions of a token are fine; only whole tokens can be taken.'],
     explanation: 'A token bucket allows short bursts up to `capacity` while holding the long-run rate to `refillPerSec`, which matches how many providers describe their limits. Running it in your client turns most 429s into short local waits.',
@@ -552,7 +555,7 @@ for await (const customer of paginate(getPage)) {
     options: [
       'New orders push older ones onto later pages, so you see some orders twice and can miss others',
       'Nothing; page numbers are stable',
-      'The provider returns 429 for every page after the first',
+      'The provider returns 429 for every page after the first, because offset scans count as separate expensive queries',
       'Pages come back in random order',
     ],
     answer: 0,
@@ -646,7 +649,7 @@ for await (const customer of paginate(getPage)) {
         await assert.rejects(mod.fetchAll(async () => { calls++; return { data: [calls], has_more: true, next_cursor: 'same' }; }, { maxPages: 5 }), /did not finish within 5 pages/);
         assert.equal(calls, 5);`),
     ],
-    hints: ['Use a `for` loop counting pages so the cap is built in.'],
+    hints: ['Use a `for` loop counting pages so the cap is built in.', "Loop `for (let page = 0; page < maxPages; page++)`: fetch, push the page's items, return when `!has_more`, else move to `next_cursor`. Throw after the loop."],
     explanation: 'The page counter doubles as the safety cap. A buggy provider that always says `has_more: true` costs you five requests and a clear error, not an endless loop in production.',
     skills: ['pagination', 'async-control-flow'],
   }),
@@ -679,6 +682,7 @@ for await (const customer of paginate(getPage)) {
         for await (const x of mod.paginate(getPage)) { out.push(x); if (out.length === 3) break; }
         assert.deepStrictEqual(out, [0, 1, 2]);
         assert.deepStrictEqual(fetched, [0, 1], 'only two pages fetched');`),
+      { name: "empty pages in the chain and an empty result", code: "assert.equal(typeof mod.paginate, 'function', 'export a function named paginate');\nconst pages = { null: { data: [], has_more: true, next_cursor: 'p2' }, p2: { data: [], has_more: true, next_cursor: 'p3' }, p3: { data: ['x'], has_more: false, next_cursor: null } };\nconst asked = [];\nconst out = [];\nfor await (const v of mod.paginate(async (c) => { asked.push(c); return pages[c]; })) out.push(v);\nassert.deepStrictEqual(out, ['x']);\nassert.deepStrictEqual(asked, [null, 'p2', 'p3']);\nconst none = [];\nfor await (const v of mod.paginate(async () => ({ data: [], has_more: false }))) none.push(v);\nassert.deepStrictEqual(none, []);" },
     ],
     hints: ['`yield` inside a `for...of` over the page data.', 'The generator pauses at each `yield`, so the next `getPage` only runs when needed.'],
     explanation: 'Generators turn pagination into a plain stream of items. Because execution pauses at every `yield`, a caller that breaks out early never triggers the next request, which saves rate limit and time when you only need the first match.',
@@ -807,7 +811,7 @@ for await (const customer of paginate(getPage)) {
         return out;
       }
     `,
-    hints: ['A `Set` of ids you have already kept answers "seen it?" in constant time.'],
+    hints: ['A `Set` of ids you have already kept answers "seen it?" in constant time.', "Loop over each page and each item; skip an item whose `id` is already in the Set, otherwise add the id and push the item."],
     explanation: 'When you cannot change the provider\'s pagination, deduplicating by a stable id is the consumer-side fix for shifted pages. It does not recover items that were skipped, which is why cursor pagination is still preferred.',
     skills: ['data-transformation', 'pagination'],
   }),

@@ -1,5 +1,6 @@
 {
  "id": "performance-caching",
+ "strict": true,
  "order": 25,
  "title": "Performance & Caching",
  "description": "Make code fast on purpose: count the cost of hidden loops, index and batch lookups, memoize safely, build LRU/TTL and stale-while-revalidate caches on an injected clock, debounce, throttle and apply backpressure on a fake scheduler, and get HTTP caching right with ETags, Cache-Control and Vary.",
@@ -46,7 +47,7 @@
         "Each step copies the entire accumulator into a new array, so the total copying is 0 + 1 + … + (n−1)",
         "reduce itself always runs in O(n²)",
         "Spread syntax is evaluated twice per step",
-        "It is not quadratic. Spread is free because the engine shares memory."
+        "It is not quadratic. Spread is free, because the engine shares the same memory between the old and new arrays."
        ],
        "answerIndex": 0,
        "hints": [
@@ -186,6 +187,7 @@
         }
        ],
        "hints": [
+        "Nested loops compare every pair, which is quadratic. Remember what you have seen in a structure with constant-time lookups.",
         "Return true the moment a value is already in your Set."
        ],
        "explanation": "Early return plus a Set gives O(n) worst case and often less, because it stops at the first repeat. The sort-then-compare-neighbours alternative is O(n log n) and mutates or copies the input. The double-loop version is O(n²).",
@@ -289,6 +291,7 @@
         }
        ],
        "hints": [
+        "The answer is the value whose second sighting comes first, which you can spot during one left-to-right scan.",
         "Scan once and return the first value that is already in the Set."
        ],
        "explanation": "The value to return is the one whose repeat you meet first while scanning. A Set lookup for each element finds it in one pass. The tempting `items.indexOf(x) !== i` check is another hidden scan per element.",
@@ -414,7 +417,7 @@
         "Object keys are coerced to strings, so 1 and \"1\" collide. Map keeps key types distinct.",
         "Objects cannot hold more than 1,000 keys",
         "Map lookups are always exactly twice as fast",
-        "Objects lose their keys when the record is mutated"
+        "Objects silently lose their keys whenever one of the indexed records is mutated later on"
        ],
        "answerIndex": 0,
        "hints": [
@@ -484,6 +487,7 @@
         }
        ],
        "hints": [
+        "One pass over the records is enough; a later record with the same key simply replaces the earlier one.",
         "Loop once and `map.set(r[key], r)`."
        ],
        "explanation": "An index pays O(n) once so that every later lookup is O(1). Overwrite-on-duplicate is the natural Map behaviour. If duplicates are meaningful, you want groupBy (next), not an index.",
@@ -518,6 +522,7 @@
         }
        ],
        "hints": [
+        "Each key needs an array. Create it the first time you see the key, then add records in order.",
         "Get the bucket; if missing, create it and set it; then push."
        ],
        "explanation": "groupBy is an index whose values are arrays, so duplicates accumulate instead of overwriting. A Map preserves group order by first appearance. The common anti-pattern of computing the unique keys first and then running `records.filter` per key is O(keys × n).",
@@ -615,6 +620,10 @@
         {
          "name": "no posts, no call",
          "code": "let called = false; const out = await mod.loadPostAuthors([], async () => { called = true; return []; }); assert.deepStrictEqual(out, []); assert.equal(called, false, \"do not call the loader for zero ids\");"
+        },
+        {
+         "name": "returns new posts and keeps their other fields",
+         "code": "const load = async (ids) => ids.map((id) => ({ id, name: 'n' + id })); const posts = Object.freeze([Object.freeze({ id: 10, authorId: 5, title: 'T' })]); const out = await mod.loadPostAuthors(posts, load); assert.deepStrictEqual(out, [{ id: 10, authorId: 5, title: 'T', author: 'n5' }]); assert.notEqual(out[0], posts[0], 'return new post objects');"
         }
        ],
        "hints": [
@@ -646,6 +655,10 @@
         {
          "name": "sequential, never overlapping",
          "code": "const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };\nconst deferred = () => { let resolve, reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };\nlet active = 0; let maxActive = 0; await mod.loadInChunks([1, 2, 3, 4], async (ids) => { active++; maxActive = Math.max(maxActive, active); await flush(); active--; return ids.map((id) => ({ id })); }, 1); assert.equal(maxActive, 1, 'await each chunk before the next');"
+        },
+        {
+         "name": "one chunk when size exceeds the ids, none for no ids",
+         "code": "const calls = []; const load = async (ids) => { calls.push(ids); return ids.map((id) => ({ id, v: id * 2 })); }; const m = await mod.loadInChunks([4, 4, 5], load, 10); assert.deepStrictEqual(calls, [[4, 5]]); assert.ok(m instanceof Map, 'resolve to a Map'); assert.deepStrictEqual([...m.entries()], [[4, { id: 4, v: 8 }], [5, { id: 5, v: 10 }]]); const none = await mod.loadInChunks([], load, 3); assert.equal(calls.length, 1, 'no ids means no calls'); assert.equal(none.size, 0);"
         }
        ],
        "hints": [
@@ -676,6 +689,10 @@
         {
          "name": "missing product rejects",
          "code": "await assert.rejects(mod.priceOrders([{ id: 1, lines: [{ productId: 'zz', qty: 1 }] }], async () => []), /unknown product zz/);"
+        },
+        {
+         "name": "empty orders and an order without lines",
+         "code": "const load = async (ids) => ids.map((id) => ({ id, price: 3 })); assert.deepStrictEqual(await mod.priceOrders([], load), []); assert.deepStrictEqual(await mod.priceOrders([{ id: 'o1', lines: [] }, { id: 'o2', lines: [{ productId: 'p', qty: 4 }] }], load), [{ id: 'o1', total: 0 }, { id: 'o2', total: 12 }]);"
         }
        ],
        "hints": [
@@ -916,6 +933,7 @@
         }
        ],
        "hints": [
+        "Joining the arguments with a comma makes f('a,b') and f('a', 'b') collide. Serialise the whole argument list instead.",
         "Stringify the args array itself, not each argument joined."
        ],
        "explanation": "Stringifying the array encodes both the argument boundaries and the types: `[\"a,b\"]` versus `[\"a\",\"b\"]`, `[1]` versus `[\"1\"]`. It also treats equal plain objects as one key, which identity-based keys do not. The cost is a serialization per call and sensitivity to property order, so it suits small, plain arguments.",
@@ -978,6 +996,10 @@
         {
          "name": "hits do not refresh order",
          "code": "let calls = 0; const f = mod.memoizeBounded((n) => { calls++; return n; }, 2); f(\"a\"); f(\"b\"); f(\"a\"); f(\"c\"); f(\"a\"); assert.equal(calls, 4, \"a was oldest-inserted, so c evicted it despite the hit\");"
+        },
+        {
+         "name": "max 1 keeps only the newest entry",
+         "code": "const calls = []; const f = mod.memoizeBounded((x) => { calls.push(x); return x * 10; }, 1); assert.equal(f(1), 10); assert.equal(f(1), 10); assert.equal(f(2), 20); assert.equal(f(1), 10); assert.deepStrictEqual(calls, [1, 2, 1], 'never hold more than max entries');"
         }
        ],
        "hints": [
@@ -1159,7 +1181,7 @@
         "3, because all three miss before the first fetch finishes",
         "1, because the cache catches the other two",
         "0, because the cache is warm",
-        "2, because the third one waits for the first"
+        "2, because the third call waits for the first fetch to finish"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1181,7 +1203,7 @@
         "Every later call for \"a\" returns the same rejected promise and fails instantly, with no retry, until the cache is cleared",
         "The next call automatically retries",
         "The rejection is converted into undefined and cached",
-        "Node crashes on the unhandled rejection the next time \"a\" is requested"
+        "Node crashes the process on the unhandled rejection the next time \"a\" is requested from the memoized cache, so nothing is retried"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1244,9 +1266,14 @@
         {
          "name": "later calls hit the cache",
          "code": "let calls = 0; const get = mod.memoizeAsync(async (k) => { calls++; return k * 2; }); assert.equal(await get(2), 4); assert.equal(await get(2), 4); assert.equal(await get(3), 6); assert.equal(calls, 2);"
+        },
+        {
+         "name": "each key gets its own invocation",
+         "code": "let calls = 0; const get = mod.memoizeAsync(async (k) => { calls++; return k.toUpperCase(); }); const [a, b] = await Promise.all([get('a'), get('b')]); assert.deepStrictEqual([a, b], ['A', 'B']); assert.equal(calls, 2); assert.equal(await get('a'), 'A'); assert.equal(calls, 2);"
         }
        ],
        "hints": [
+        "If you cache only after the promise resolves, two concurrent callers both start fn. Cache something that exists immediately.",
         "Do not await inside the wrapper. Return the stored promise."
        ],
        "explanation": "Because the promise is cached synchronously at call time, there is no window in which a second caller can miss. Everyone awaits the same pending work. This one change fixes the \"N components, N identical fetches\" problem.",
@@ -1316,6 +1343,7 @@
         }
        ],
        "hints": [
+        "Share the pending promise while it runs, and remove it once it settles, whether it succeeded or failed.",
         "Use `.finally` to delete the key once the promise settles."
        ],
        "explanation": "Single-flight solves the thundering herd without a staleness problem. A burst of identical requests collapses into one, but the next burst sees fresh data. It suits values that change often, such as a stock price or a feature-flag fetch, where caching would be wrong but duplicated work is wasteful.",
@@ -1377,6 +1405,10 @@
         {
          "name": "all started concurrently",
          "code": "const flush = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };\nconst deferred = () => { let resolve, reject; const promise = new Promise((res, rej) => { resolve = res; reject = rej; }); return { promise, resolve, reject }; };\nconst ds = new Map(); let started = 0; const p = mod.fetchAll([\"a\", \"b\", \"a\"], (id) => { started++; const d = deferred(); ds.set(id, d); return d.promise; }); await flush(); assert.equal(started, 2, \"both unique fetches must start before either resolves\"); ds.get(\"a\").resolve(1); ds.get(\"b\").resolve(2); assert.deepStrictEqual(await p, [1, 2, 1]);"
+        },
+        {
+         "name": "non-adjacent duplicates and empty input",
+         "code": "const calls = []; const out = await mod.fetchAll(['b', 'a', 'b', 'c', 'a'], async (id) => { calls.push(id); return id + '!'; }); assert.deepStrictEqual(out, ['b!', 'a!', 'b!', 'c!', 'a!']); assert.deepStrictEqual(calls, ['b', 'a', 'c']); assert.deepStrictEqual(await mod.fetchAll([], async () => { throw new Error('no'); }), []);"
         }
        ],
        "hints": [
@@ -1408,9 +1440,14 @@
         {
          "name": "existing entries untouched",
          "code": "const original = Promise.resolve(1); const cache = new Map([['x', original]]); mod.warm(cache, ['x'], () => Promise.resolve(2)); assert.equal(cache.get('x'), original);"
+        },
+        {
+         "name": "stores the promise load returned, once per key",
+         "code": "const cache = new Map(); const seen = []; const p = Promise.resolve('x'); const n = mod.warm(cache, ['k', 'k', 'j'], (k) => { seen.push(k); return p; }); assert.equal(n, 2); assert.deepStrictEqual(seen, ['k', 'j']); assert.equal(cache.get('k'), p, 'store the promise itself');"
         }
        ],
        "hints": [
+        "Skip keys already in the cache. Storing each new promise immediately also stops a repeated key in the list from loading twice.",
         "Check `cache.has(k)` before each load. Storing the promise right away handles duplicates in the keys list."
        ],
        "explanation": "Prefetching hides latency by starting likely-needed loads before anyone asks, for example the next page of results. Writing into the same promise cache that readers use means a reader who arrives mid-load simply awaits the prefetch instead of starting a duplicate.",
@@ -1549,7 +1586,7 @@
         "Tests can set the time to any value instantly, so expiry is deterministic and needs no sleeping",
         "Date.now() is not available in Node",
         "Calling a function is faster than Date.now()",
-        "It lets the cache run its expiry timers in the background"
+        "It lets the cache run its expiry timers in the background, so expired keys disappear on their own"
        ],
        "answerIndex": 0,
        "hints": [
@@ -1648,9 +1685,14 @@
         {
          "name": "no callback for delete or overwrite",
          "code": "const ev = []; const c = mod.createEvictingLru(2, (k) => ev.push(k)); c.set('a', 1); c.set('a', 2); assert.equal(c.delete('a'), true); assert.equal(c.delete('a'), false); assert.deepStrictEqual(ev, []); assert.equal(c.size(), 0);"
+        },
+        {
+         "name": "capacity 1 evicts on every new key",
+         "code": "const ev = []; const c = mod.createEvictingLru(1, (k, v) => ev.push(k + '=' + v)); c.set('a', 1); c.set('b', 2); c.set('c', 3); assert.deepStrictEqual(ev, ['a=1', 'b=2']); assert.equal(c.get('a'), undefined); assert.equal(c.get('c'), 3); assert.equal(c.size(), 1);"
         }
        ],
        "hints": [
+        "Only the capacity eviction path should call onEvict; delete and overwrite go through different code.",
         "`map.entries().next().value` gives `[oldestKey, oldestValue]`."
        ],
        "explanation": "Eviction hooks let a cache release resources (close a file handle, record a metric, write back a dirty entry). Firing the hook only for capacity evictions keeps its meaning precise. An explicit delete is the caller's own decision and needs no notification.",
@@ -1712,6 +1754,10 @@
         {
          "name": "non-positive ttl means do not cache",
          "code": "let t = 0; const c = mod.createExpiringCache(100, () => t); c.set('k', 'old'); c.set('k', 'new', 0); assert.equal(c.get('k'), undefined, 'ttl 0 must remove the old entry too'); c.set('j', 'x', -5); assert.equal(c.get('j'), undefined);"
+        },
+        {
+         "name": "expires exactly at the ttl, and a new set restarts it",
+         "code": "let t = 0; const c = mod.createExpiringCache(50, () => t); c.set('k', 1); t = 49; assert.equal(c.get('k'), 1); t = 50; assert.equal(c.get('k'), undefined, 'expired once now - setAt >= ttl'); c.set('k', 2, 30); t = 79; assert.equal(c.get('k'), 2); t = 80; assert.equal(c.get('k'), undefined);"
         }
        ],
        "hints": [
@@ -1742,9 +1788,14 @@
         {
          "name": "prune with nothing expired",
          "code": "let t = 0; const c = mod.createPrunableTtl(100, () => t); c.set(\"a\", 1); assert.equal(c.prune(), 0); t = 1000; assert.equal(c.prune(), 1); assert.equal(c.size(), 0);"
+        },
+        {
+         "name": "an entry exactly ttlMs old is pruned",
+         "code": "let t = 0; const c = mod.createPrunableTtl(10, () => t); c.set('a', 1); t = 5; c.set('b', 2); t = 10; assert.equal(c.prune(), 1); assert.equal(c.get('b'), 2); t = 15; assert.equal(c.size(), 1); assert.equal(c.prune(), 1); assert.equal(c.size(), 0);"
         }
        ],
        "hints": [
+        "prune walks every stored entry and removes the expired ones, counting as it goes.",
         "Deleting the current key while iterating a Map with for...of is safe."
        ],
        "explanation": "Lazy expiry is cheap but leaks memory for write-once keys such as one-off request ids. A periodic prune bounds memory without a timer per entry. Real caches run it on an interval or every N writes, and with an injected clock the sweep is testable in isolation.",
@@ -1818,6 +1869,7 @@
         }
        ],
        "hints": [
+        "Model the cache with a Map in recency order: a hit moves the key to the end, and a miss inserts it and may evict the oldest.",
         "Use the same delete-then-set trick, counting hits and misses."
        ],
        "explanation": "Simulating a trace is how you size a cache before building it. The second test shows LRU's known weakness: a cyclic scan just one key larger than capacity gets a 0% hit rate, because each key is evicted just before it is needed again. One more slot (the third test) turns that into 50%.",
@@ -1945,7 +1997,7 @@
        "xp": 5,
        "options": [
         "Return the cached value immediately and refresh it in the background",
-        "Return the cached value, with no refresh needed",
+        "Return the cached value as it is, with no refresh needed until it expires",
         "Wait for a fresh load before responding",
         "Delete the entry and return a 404"
        ],
@@ -2022,6 +2074,7 @@
         }
        ],
        "hints": [
+        "Check the cache first; only a miss reaches db. A stored 0 or '' is still a hit, so do not test truthiness.",
         "Use `has` for both lookups so that a stored 0 or empty string still counts."
        ],
        "explanation": "Cache-aside keeps the cache dumb: it only holds what readers asked for. Not caching misses avoids the \"row created later never appears\" bug. Using `has` rather than truthiness keeps legitimate falsy values cacheable.",
@@ -2055,6 +2108,7 @@
         }
        ],
        "hints": [
+        "Same flow as cache-aside, but the loader is async, and an undefined result must not be stored.",
         "Check the cache, await the loader, store, return."
        ],
        "explanation": "This is cache-aside packaged as a function, so callers never forget to fill the cache. An error never reaches `cache.set`, so failures are not cached for free. For concurrent callers you would cache the promise instead, as in the memoization module.",
@@ -2089,6 +2143,7 @@
         }
        ],
        "hints": [
+        "If the database write fails, the cache must not hold a value the database never accepted. Which write goes first?",
         "Order matters in put: db.set, then cache.set."
        ],
        "explanation": "Write-through keeps the cache warm and consistent for the writer's own keys. Writing the database first means a failed write can never leave the cache claiming data that does not exist. If the order were reversed, readers would see a value the database rejected.",
@@ -2150,9 +2205,14 @@
         {
          "name": "non-string keys are ignored",
          "code": "const c = new Map([[42, 'n'], ['42x', 's']]); assert.equal(mod.invalidatePrefix(c, '42'), 1); assert.equal(c.has(42), true);"
+        },
+        {
+         "name": "a prefix match is not a substring match",
+         "code": "const cache = new Map([['user:42:profile', 1], ['user:4:profile', 2], ['user:420:x', 3], ['user:42:', 4], ['x:user:42:y', 5]]); assert.equal(mod.invalidatePrefix(cache, 'user:42:'), 2); assert.deepStrictEqual([...cache.keys()], ['user:4:profile', 'user:420:x', 'x:user:42:y']);"
         }
        ],
        "hints": [
+        "Only string keys can match, and the match must be at the start of the key.",
         "Iterate the keys and test with startsWith. Deleting during Map iteration is safe."
        ],
        "explanation": "Hierarchical keys (`user:42:profile`) make group invalidation possible. The trailing separator in the prefix matters: without it, \"user:42\" would also wipe user 420. Prefix scans are O(n) over the cache, which is why larger systems switch to explicit tags (next).",
@@ -2221,6 +2281,7 @@
         }
        ],
        "hints": [
+        "There are four outcomes. Handle the missing entry first, then compare the age with the two boundaries.",
         "Compute age once, then compare against the two thresholds in order."
        ],
        "explanation": "Separating \"what state is this entry in?\" from \"what do we do about it?\" keeps SWR logic testable. The thresholds become plain numbers to probe at their boundaries. With swrMs = 0, SWR collapses into ordinary TTL.",
@@ -2254,6 +2315,7 @@
         }
        ],
        "hints": [
+        "Reuse the freshness rules first, then decide what to do for each state.",
         "Only the stale branch looks at `revalidating`."
        ],
        "explanation": "This is the decision table at the heart of an SWR cache, written as a pure function. Extracting it means the async machinery in the challenge only has to carry out a plan. The serve-stale case is what keeps one refresh per key instead of a stampede of them.",
@@ -2353,7 +2415,7 @@
        "options": [
         "Tests can advance time instantly and exactly, so timing behaviour is deterministic and fast",
         "The global setTimeout does not exist in Node",
-        "Injected schedulers make timers more accurate in production",
+        "Injected schedulers make the timers more accurate in production, where real system clocks drift",
         "It stops the functions from ever using closures"
        ],
        "answerIndex": 0,
@@ -2461,6 +2523,7 @@
         }
        ],
        "hints": [
+        "A trailing debounce keeps one pending timer. cancel only needs to clear that timer and forget it.",
         "Attach `cancel` to the returned function and clear the stored timer."
        ],
        "explanation": "Cancel is what you call when a component unmounts or a form is submitted. A debounced autosave that fires after the user navigated away writes to a form that no longer exists. Checking that no timer is left pending catches the leak, not just the missing call.",
@@ -2488,6 +2551,10 @@
         {
          "name": "flush with nothing pending",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); let n = 0; const d = mod.debounceFlushable(() => n++, 100, s); d.flush(); d(1); s.advance(100); d.flush(); assert.equal(n, 1);"
+        },
+        {
+         "name": "after a flush, calls debounce normally again",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const log = []; const d = mod.debounceFlushable((x) => log.push(s.now() + ':' + x), 100, s); d('a'); d.flush(); d.flush(); assert.deepStrictEqual(log, ['0:a'], 'the second flush has nothing pending'); d('b'); s.advance(99); assert.deepStrictEqual(log, ['0:a']); s.advance(1); assert.deepStrictEqual(log, ['0:a', '100:b']);"
         }
        ],
        "hints": [
@@ -2519,9 +2586,14 @@
         {
          "name": "quiet gap re-arms",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); let n = 0; const d = mod.debounceLeading(() => n++, 10, s); d(); s.advance(10); d(); assert.equal(n, 2);"
+        },
+        {
+         "name": "dropped calls keep extending the cooldown",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const log = []; const d = mod.debounceLeading((...a) => log.push(s.now() + ':' + a.join(',')), 50, s); d(1, 2); s.advance(40); d(3); s.advance(40); d(4); assert.deepStrictEqual(log, ['0:1,2'], 'each dropped call restarts the cooldown'); s.advance(50); d(5, 6); assert.deepStrictEqual(log, ['0:1,2', '130:5,6']);"
         }
        ],
        "hints": [
+        "Fire when no cooldown is running. Every call, whether it fires or not, restarts the cooldown.",
         "If no cooldown timer exists, call fn. Then always restart the cooldown timer."
        ],
        "explanation": "The leading edge gives instant feedback, for example a \"Submit\" button that reacts to the first click and ignores the double-click that follows. Restarting the cooldown on every call means a continuous burst stays suppressed until it truly stops, unlike a throttle.",
@@ -2556,6 +2628,7 @@
         }
        ],
        "hints": [
+        "Compare now with the time of the last call that fired, not the last call made.",
         "Remember the time of the last call that fired. Start with null so that the first call always fires."
        ],
        "explanation": "A leading throttle needs no timers at all, just a timestamp comparison against the injected clock. Starting from null (rather than 0) matters: with `last = 0`, a call at t = 0 would be blocked by a fire that never happened.",
@@ -2583,6 +2656,10 @@
         {
          "name": "single call has no trailing duplicate",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); let n = 0; const th = mod.throttleTrailing(() => n++, 100, s); th(); s.advance(500); assert.equal(n, 1); assert.equal(s.pending(), 0);"
+        },
+        {
+         "name": "the trailing call uses only the latest arguments",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const log = []; const f = mod.throttleTrailing((x) => log.push(s.now() + ':' + x), 100, s); f('a'); f('b'); f('c'); s.advance(100); assert.deepStrictEqual(log, ['0:a', '100:c']); s.advance(100); assert.deepStrictEqual(log, ['0:a', '100:c'], 'an empty window just closes'); f('d'); assert.deepStrictEqual(log, ['0:a', '100:c', '200:d']);"
         }
        ],
        "hints": [
@@ -2649,6 +2726,10 @@
         {
          "name": "skips blank and repeated queries",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const q = []; const ta = mod.createTypeahead((x) => q.push(x), 100, s); ta.input('dog'); s.advance(100); ta.input('dog '); s.advance(100); ta.input('   '); s.advance(100); ta.input('dogs'); s.advance(100); ta.input('dog'); s.advance(100); assert.deepStrictEqual(q, ['dog', 'dogs', 'dog']);"
+        },
+        {
+         "name": "compares trimmed queries and uses the last text of a burst",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const sent = []; const t = mod.createTypeahead((q) => sent.push(s.now() + ':' + q), 200, s); t.input('ca'); s.advance(150); t.input('  cat '); s.advance(199); assert.deepStrictEqual(sent, []); s.advance(1); assert.deepStrictEqual(sent, ['350:cat']); t.input('cat  '); s.advance(200); assert.deepStrictEqual(sent, ['350:cat'], 'the same trimmed query is not sent again'); t.input('dog'); s.advance(200); assert.deepStrictEqual(sent, ['350:cat', '750:dog']);"
         }
        ],
        "hints": [
@@ -2721,7 +2802,7 @@
         "The queue grows by about 200 jobs per second: latency rises without limit until memory runs out",
         "The queue stabilizes once it holds 200 jobs",
         "Workers automatically speed up to 1,000/s",
-        "Nothing, because unbounded queues are self-limiting"
+        "Nothing, because an unbounded queue is self-limiting: producers slow down once it holds enough jobs"
        ],
        "answerIndex": 0,
        "hints": [
@@ -2741,7 +2822,7 @@
        "xp": 5,
        "options": [
         "Payment requests → reject new items when full. Live GPS telemetry → drop the oldest.",
-        "Payment requests → drop the oldest. Live GPS telemetry → reject new items.",
+        "Payment requests → drop the oldest. Live GPS telemetry → reject new items when full.",
         "Both → drop the oldest",
         "Both → grow without bound"
        ],
@@ -2806,9 +2887,14 @@
         {
          "name": "FIFO and space frees up",
          "code": "const q = mod.createBoundedQueue(2); q.offer(1); q.offer(2); assert.equal(q.poll(), 1); assert.equal(q.offer(3), true); assert.equal(q.poll(), 2); assert.equal(q.poll(), 3); assert.equal(q.poll(), undefined);"
+        },
+        {
+         "name": "capacity 0 and 1, and polling an empty queue",
+         "code": "const q = mod.createBoundedQueue(0); assert.equal(q.offer('x'), false); assert.equal(q.size(), 0); assert.equal(q.poll(), undefined); const r = mod.createBoundedQueue(1); assert.equal(r.offer(0), true); assert.equal(r.offer(1), false); assert.equal(r.poll(), 0); assert.equal(r.poll(), undefined); assert.equal(r.size(), 0);"
         }
        ],
        "hints": [
+        "A full queue rejects the new item and keeps what it has; poll takes from the front.",
         "Compare the length with capacity before pushing."
        ],
        "explanation": "The boolean returned by offer is the whole point: it pushes the overload signal back to the producer at the moment it happens, instead of hiding it as unbounded memory growth. HTTP servers express the same signal as 503 Service Unavailable or 429 Too Many Requests.",
@@ -2835,9 +2921,14 @@
         {
          "name": "keeps the freshest window",
          "code": "const q = mod.createDroppingQueue(3); for (let i = 1; i <= 10; i++) q.offer(i); assert.deepStrictEqual([q.poll(), q.poll(), q.poll(), q.poll()], [8, 9, 10, undefined]); assert.equal(q.dropped(), 7);"
+        },
+        {
+         "name": "capacity 1 returns each evicted item",
+         "code": "const q = mod.createDroppingQueue(1); assert.equal(q.offer('a'), undefined); assert.equal(q.offer('b'), 'a'); assert.equal(q.offer('c'), 'b'); assert.equal(q.dropped(), 2); assert.equal(q.size(), 1); assert.equal(q.poll(), 'c'); assert.equal(q.offer('d'), undefined, 'not full after a poll'); assert.equal(q.dropped(), 2);"
         }
        ],
        "hints": [
+        "The opposite policy to a bounded queue: a full queue drops its oldest item to make room for the new one.",
         "Check fullness before pushing. If full, shift first."
        ],
        "explanation": "For telemetry, stale readings are worth less than fresh ones, so overflow sacrifices the oldest. Counting drops matters operationally: a dropped() that keeps climbing tells you the consumer is undersized, even though nothing ever errors.",
@@ -2864,6 +2955,10 @@
         {
          "name": "later adds do not extend the window",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const out = []; const c = mod.createCoalescer((items) => out.push(s.now()), 50, s); for (let i = 0; i < 10; i++) { c.add(i); s.advance(10); } assert.deepStrictEqual(out, [50, 100]);"
+        },
+        {
+         "name": "an add made during flush opens a new window",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const batches = []; let c; c = mod.createCoalescer((items) => { batches.push(s.now() + ':' + items.join(',')); if (items[0] === 'a') c.add('late'); }, 50, s); c.add('a'); c.add('b'); s.advance(50); assert.deepStrictEqual(batches, ['50:a,b']); s.advance(50); assert.deepStrictEqual(batches, ['50:a,b', '100:late']);"
         }
        ],
        "hints": [
@@ -2894,6 +2989,10 @@
         {
          "name": "full batch cancels its timer",
          "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const out = []; const b = mod.createBatcher((items) => out.push(items.length), { windowMs: 100, maxBatch: 2 }, s); b.add(1); s.advance(50); b.add(2); b.add(3); s.advance(60); assert.deepStrictEqual(out, [2], \"the old timer must not flush the new batch early\"); s.advance(40); assert.deepStrictEqual(out, [2, 1]);"
+        },
+        {
+         "name": "maxBatch 1 flushes each item and leaves no timer",
+         "code": "const makeScheduler = () => { let now = 0; let nextId = 1; const timers = new Map(); return { now: () => now, setTimeout(fn, ms) { const id = nextId++; timers.set(id, { at: now + ms, fn, id }); return id; }, clearTimeout(id) { timers.delete(id); }, advance(ms) { const end = now + ms; for (;;) { let next = null; for (const t of timers.values()) if (t.at <= end && (!next || t.at < next.at || (t.at === next.at && t.id < next.id))) next = t; if (!next) break; timers.delete(next.id); now = next.at; next.fn(); } now = end; }, pending: () => timers.size }; };\nconst s = makeScheduler(); const out = []; const b = mod.createBatcher((items) => out.push(items), { windowMs: 100, maxBatch: 1 }, s); b.add('x'); b.add('y'); assert.deepStrictEqual(out, [['x'], ['y']]); assert.equal(s.pending(), 0, 'size-triggered flushes cancel their timers'); s.advance(500); assert.equal(out.length, 2);"
         }
        ],
        "hints": [
@@ -2997,9 +3096,14 @@
         {
          "name": "does not mutate inputs",
          "code": "const a = { id: 1, x: 1 }; const b = { id: 1, y: 2 }; mod.coalesceUpdates([a, b]); assert.deepStrictEqual(a, { id: 1, x: 1 });"
+        },
+        {
+         "name": "first-seen id order survives a later update",
+         "code": "const out = mod.coalesceUpdates([{ id: 2, a: 1 }, { id: 1, b: 1 }, { id: 2, a: 3, c: 4 }]); assert.deepStrictEqual(out, [{ id: 2, a: 3, c: 4 }, { id: 1, b: 1 }]); assert.deepStrictEqual(mod.coalesceUpdates([]), []);"
         }
        ],
        "hints": [
+        "Merge updates per id, keeping the order in which each id first appeared.",
         "A Map from id to the merged patch so far. Spread the old patch, then the new one."
        ],
        "explanation": "Coalescing by key turns a write-heavy queue into the minimum number of writes. Because Map keeps first-seen order and spreads create fresh objects, the result is deterministic and the queued patches stay untouched, which matters if a write fails and you need to retry the originals.",
@@ -3112,7 +3216,7 @@
         "Status 304, validator headers such as ETag, and an empty body",
         "Status 304 and the full body again",
         "Status 200 with an empty body",
-        "Status 304 and the new ETag as the body"
+        "Status 304, with the new ETag sent back as the whole response body"
        ],
        "answerIndex": 0,
        "hints": [
@@ -3133,7 +3237,7 @@
        "options": [
         "Yes. If-None-Match uses weak comparison, which ignores the W/ prefix.",
         "No. W/\"v7\" and \"v7\" are different strings.",
-        "Only if the request also has If-Modified-Since",
+        "Only if the request also carries an If-Modified-Since header that matches",
         "No. Weak ETags are never valid in requests."
        ],
        "answerIndex": 0,
@@ -3239,6 +3343,7 @@
         }
        ],
        "hints": [
+        "Handle the missing or blank header first, then split on commas and clean up each entry.",
         "split, trim, then filter out empty strings."
        ],
        "explanation": "Header values are written by many different clients and proxies, so whitespace and stray commas are normal. Normalizing to a clean array keeps the comparison logic simple and correct. Keeping the W/ prefix here and deciding how to compare later separates parsing from policy.",
@@ -3380,6 +3485,7 @@
         }
        ],
        "hints": [
+        "if-none-match wins outright when it is present. Only without it does the date comparison decide.",
         "Check for the presence of if-none-match first and return its verdict directly."
        ],
        "explanation": "RFC 9110 gives If-None-Match precedence because ETags are exact while dates are coarse. Two edits within one second share a Last-Modified value but not an ETag. Letting a satisfied date override a mismatched ETag would serve stale content in exactly the case the ETag was meant to catch.",
@@ -3544,7 +3650,7 @@
        "xp": 5,
        "options": [
         "The cache may serve the gzip version to a client that did not ask for (or cannot decode) gzip",
-        "Nothing, because caches inspect the body to decide",
+        "Nothing, because caches inspect the response body to decide which version each client should get",
         "The cache refuses to store either version",
         "Responses become uncacheable in browsers only"
        ],
@@ -3778,6 +3884,7 @@
         }
        ],
        "hints": [
+        "A Vary of '*' means the response cannot be cached by key at all. Otherwise build the key from the varied request headers in a stable order.",
         "Normalize the names first, then check for \"*\"."
        ],
        "explanation": "Two requests should share a cache entry exactly when they would get the same response, and Vary names the request headers that decide that. Normalizing case and order means equivalent Vary headers produce identical keys. Including empty values keeps \"no Accept-Language\" distinct from \"en\".",
@@ -4369,9 +4476,14 @@
         {
          "name": "bump hides old entries without deleting",
          "code": "assert.equal(typeof mod.createVersionedCache, 'function', 'export a function named createVersionedCache');\nconst c = mod.createVersionedCache(); c.set('product', 1, 'old'); c.set('user', 1, 'u'); assert.equal(c.get('product', 1), 'old'); c.bump('product'); assert.equal(c.get('product', 1), undefined); assert.equal(c.get('user', 1), 'u'); c.set('product', 1, 'new'); assert.equal(c.get('product', 1), 'new'); assert.equal(c.size(), 3);"
+        },
+        {
+         "name": "orphaned entries still count in size",
+         "code": "assert.equal(typeof mod.createVersionedCache, 'function', 'export a function named createVersionedCache');\nconst c = mod.createVersionedCache(); c.set('p', 1, 'a'); c.set('p', 2, 'b'); c.bump('p'); c.bump('p'); assert.equal(c.keyFor('p', 1), 'p:v3:1'); c.set('p', 1, 'c'); assert.equal(c.size(), 3); assert.equal(c.get('p', 1), 'c'); assert.equal(c.get('q', 1), undefined);"
         }
        ],
        "hints": [
+        "Keep a version per namespace and put it inside every key. Bumping the version makes old keys unreachable without deleting them.",
         "Store versions in their own Map, defaulting to 1."
        ],
        "explanation": "Bumping one counter invalidates a whole namespace in O(1), with no scan and no coordination with the nodes holding the data. The orphaned entries are reclaimed by LRU eviction or TTL, which is why `size()` still counts them. In a real system the version itself lives in the shared tier, so every server sees the bump.",
@@ -4406,6 +4518,7 @@
         }
        ],
        "hints": [
+        "A key moves when its node index differs between the two cluster sizes.",
         "Compute the node index under both cluster sizes and count the disagreements."
        ],
        "explanation": "Going from 4 to 5 nodes moves roughly 4/5 of all keys, so the cache is effectively flushed at the moment you added capacity, and every one of those misses lands on the origin. Consistent hashing (covered in Algorithms and System Design Fundamentals) moves only about 1/n of keys. This drill measures the problem that technique solves.",
@@ -4477,9 +4590,14 @@
         {
          "name": "present values use the long TTL, and a created key appears after the negative TTL",
          "code": "assert.equal(typeof mod.createNegativeCache, 'function', 'export a function named createNegativeCache');\nlet t = 0; const db = {}; const c = mod.createNegativeCache({ now: () => t, load: (k) => db[k] ?? null, ttlMs: 60000, negativeTtlMs: 1000 }); assert.equal(c.get('new'), null); db.new = 'N'; t = 500; assert.equal(c.get('new'), null, 'still negatively cached'); t = 1000; assert.equal(c.get('new'), 'N'); t = 50000; assert.equal(c.get('new'), 'N'); assert.equal(c.loads(), 2);"
+        },
+        {
+         "name": "a positive entry is reloaded at exactly ttlMs",
+         "code": "assert.equal(typeof mod.createNegativeCache, 'function', 'export a function named createNegativeCache');\nlet t = 0; const db = { a: 'A' }; const c = mod.createNegativeCache({ now: () => t, load: (k) => db[k] ?? null, ttlMs: 100, negativeTtlMs: 10 }); assert.equal(c.get('a'), 'A'); t = 99; assert.equal(c.get('a'), 'A'); assert.equal(c.loads(), 1); db.a = 'A2'; t = 100; assert.equal(c.get('a'), 'A2'); assert.equal(c.loads(), 2);"
         }
        ],
        "hints": [
+        "Cache the not-found result as well, just with a shorter expiry than a real value.",
         "Store `{ value, expiresAt }` for both outcomes and pick the TTL from whether the value is null."
        ],
        "explanation": "A cache that only stores hits gives no protection against a flood of lookups for missing ids, and that flood is a common way to overload a database. A short negative TTL bounds how long a newly created record stays invisible, trading a little freshness for a lot of origin protection. Like the challenge, this keeps the origin load per key bounded no matter how many requests arrive.",
@@ -5589,7 +5707,8 @@
          "catch"
         ],
         [
-         "==="
+         "===",
+         "=="
         ]
        ],
        "mode": "code",

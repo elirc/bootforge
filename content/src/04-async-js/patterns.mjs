@@ -42,7 +42,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-all-order',
       prompt: '`Promise.all([slow, fast])` where `slow` takes 30ms and `fast` is already fulfilled. What is the result array?',
       options: [
-        '`[fastValue, slowValue]` — completion order',
+        '`[fastValue, slowValue]` — the order in which they completed',
         '`[slowValue, fastValue]` — input order, always',
         'Whichever order the event loop picks',
         'Only the fast value',
@@ -70,8 +70,8 @@ Choose **sequential** when each step needs the previous step's result, or when a
       prompt: 'Which situation REQUIRES awaiting sequentially instead of using Promise.all?',
       options: [
         'Fetching 10 user profiles by id',
-        'Each request needs data from the previous response (step 2 depends on step 1)',
-        'The operations return different types',
+        'Each request needs data from the previous response (step 2 uses step 1)',
+        'The operations return different types, so Promise.all cannot hold their results together',
         'There are more than 5 promises',
       ],
       answer: 1,
@@ -90,8 +90,8 @@ Choose **sequential** when each step needs the previous step's result, or when a
       slug: 'quiz-all-values',
       prompt: 'Is `Promise.all([fetchA(), 42, "hi"])` valid?',
       options: [
-        'No — every element must be a promise',
-        'Yes — non-promise values are treated as already fulfilled and appear as-is in the result array',
+        'No — every element must be a promise, or Promise.all rejects with a TypeError straight away',
+        'Yes — non-promise values count as already fulfilled and appear as-is in the result array',
         'Yes, but the values are dropped',
         'Only if the values come last',
       ],
@@ -104,8 +104,8 @@ Choose **sequential** when each step needs the previous step's result, or when a
       prompt: 'What does `items.map(async (x) => x * 2)` return?',
       options: [
         'An array of doubled numbers',
-        'An array of PROMISES (each async call returns one) — you still need Promise.all to get the values',
-        'A single promise of the array',
+        'An array of PROMISES, one per async call; you still need Promise.all to get the values',
+        'A single promise of the whole array, which you await once to get all of the doubled numbers',
         'A syntax error',
       ],
       answer: 1,
@@ -119,7 +119,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
         'Both ~100ms',
         'Both ~300ms',
         'Sequential ~300ms (sum of delays); parallel ~100ms (the slowest one)',
-        'Sequential ~100ms; parallel ~300ms',
+        'Sequential ~100ms; parallel ~300ms, because running in parallel adds scheduling overhead',
       ],
       answer: 2,
       explanation:
@@ -255,7 +255,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
           tests: [
             { name: 'squares in order', code: "assert.equal(typeof mod.squaresParallel, 'function', 'export squaresParallel'); assert.deepStrictEqual(await mod.squaresParallel([2, 3, 4]), [4, 9, 16]);" },
             { name: 'calls overlapped (ran in parallel)', code: "await mod.squaresParallel([1, 2, 3]); assert.ok(mod.maxActive >= 2, 'expected overlapping calls — did you await in a loop?');" },
+            { name: "empty input and negative numbers", code: "assert.deepStrictEqual(await mod.squaresParallel([]), []); assert.deepStrictEqual(await mod.squaresParallel([-3, 0]), [9, 0]);" },
           ],
+          nudge: "Start every call before you wait for any of them.",
           hint: 'Start all calls via map BEFORE any await.',
           why: 'The in-flight counter increments synchronously at each call, so starting all calls in one tick pushes it to 3; a sequential loop never exceeds 1. The counter observes concurrency through call bookkeeping instead of measuring time — that is how to test parallelism deterministically.',
         },
@@ -300,7 +302,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
           tests: [
             { name: 'sequential results in order', code: "assert.equal(typeof mod.fetchInOrder, 'function', 'export fetchInOrder'); assert.deepStrictEqual(await mod.fetchInOrder([1, 2, 3]), ['data-1', 'data-2', 'data-3']);" },
             { name: 'empty → []', code: 'assert.deepStrictEqual(await mod.fetchInOrder([]), []);' },
+            { name: "a longer list stays in input order", code: "assert.deepStrictEqual(await mod.fetchInOrder([5, 4, 3, 2, 1]), ['data-5', 'data-4', 'data-3', 'data-2', 'data-1']);" },
           ],
+          nudge: "Wait for each call to finish before starting the next.",
           hint: 'A for...of loop with await — the opposite of the previous exercise.',
           why: 'Here await-in-loop is the REQUIREMENT, not a mistake: the resource rejects overlap, and a Promise.all version would throw "concurrent access!". Parallel/sequential is a per-situation decision — the two exercises are the two sides of it.',
         },
@@ -323,7 +327,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
           tests: [
             { name: 'sums three', code: "assert.equal(typeof mod.sumAll, 'function', 'export sumAll'); assert.equal(await mod.sumAll([Promise.resolve(1), Promise.resolve(2), Promise.resolve(3)]), 6);" },
             { name: 'empty → 0', code: 'assert.equal(await mod.sumAll([]), 0);' },
+            { name: "negative and fractional values", code: "assert.equal(await mod.sumAll([Promise.resolve(-1), Promise.resolve(0.5)]), -0.5); assert.equal(await mod.sumAll([Promise.resolve(0)]), 0);" },
           ],
+          nudge: "Wait for every promise, then add the numbers.",
           hint: 'await Promise.all first; then it is a plain array sum.',
           why: 'Collapse the async part FIRST (one await), then compute synchronously on plain values. Mixing awaits into the arithmetic loop would work but re-serializes nothing here — the promises were already in flight.',
         },
@@ -364,7 +370,10 @@ Choose **sequential** when each step needs the previous step's result, or when a
       `,
           tests: [
             { name: 'combines both results', code: "assert.equal(typeof mod.loadAccount, 'function', 'export loadAccount'); assert.deepStrictEqual(await mod.loadAccount(7), { profile: { id: 7, name: 'user7' }, settings: { id: 7, theme: 'dark' } });" },
+            { name: "exactly two keys", code: "const r = await mod.loadAccount(1); assert.deepStrictEqual(Object.keys(r).sort(), ['profile', 'settings']); assert.equal(r.profile.name, 'user1');" },
+            { name: "the id reaches both services", code: "assert.deepStrictEqual(await mod.loadAccount('x'), { profile: { id: 'x', name: 'userx' }, settings: { id: 'x', theme: 'dark' } });" },
           ],
+          nudge: "The two calls are independent, so start both before waiting.",
           hint: 'Promise.all([a, b]) then destructure: const [profile, settings] = ...',
           why: 'Both calls need only the id — no dependency — so they belong in one Promise.all. Destructuring the positional result into named variables is the idiomatic two-fetch shape; compare with loadDashboard, where the second call NEEDED the first’s output.',
         },
@@ -403,7 +412,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
           tests: [
             { name: 'resolves keyed promises', code: "assert.equal(typeof mod.allKeyed, 'function', 'export allKeyed'); assert.deepStrictEqual(await mod.allKeyed({ user: Promise.resolve('ada'), count: Promise.resolve(3) }), { user: 'ada', count: 3 });" },
             { name: 'empty object', code: 'assert.deepStrictEqual(await mod.allKeyed({}), {});' },
+            { name: "keys keep their order", code: "const r = await mod.allKeyed({ z: Promise.resolve(1), a: Promise.resolve(2) }); assert.deepStrictEqual(Object.keys(r), ['z', 'a']); assert.deepStrictEqual(r, { z: 1, a: 2 });" },
           ],
+          nudge: "Wait for all the values at once, then rebuild an object with the same keys.",
           hint: 'Object.keys gives stable order — Promise.all the values, then zip keys and results back together.',
           why: 'Promise.all speaks arrays, so the object makes a round trip: keys out, values resolved in matching positions, then reassembled by index. Named results beat positional ones as the fetch count grows — this helper exists in most codebases.',
         },
@@ -438,7 +449,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
           tests: [
             { name: 'lengths in order', code: "assert.equal(typeof mod.allLengths, 'function', 'export allLengths'); assert.deepStrictEqual(await mod.allLengths(['a', 'b', 'c']), [5, 2, 9]);" },
             { name: 'unknown key counts as empty', code: "assert.deepStrictEqual(await mod.allLengths(['zz']), [0]);" },
+            { name: "repeated keys and an empty list", code: "assert.deepStrictEqual(await mod.allLengths([]), []); assert.deepStrictEqual(await mod.allLengths(['c', 'a', 'c']), [9, 5, 9]);" },
           ],
+          nudge: "Fetch every text in parallel, then measure each one.",
           hint: 'Parallel fetch, then a plain synchronous map over the resolved texts.',
           why: 'Fetch in parallel, transform synchronously after — putting the .length inside each async callback would also work, but separating I/O from computation keeps each phase obvious and testable.',
         },
@@ -454,7 +467,7 @@ Choose **sequential** when each step needs the previous step's result, or when a
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -475,8 +488,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
       tests: [
         { name: 'sorted names', code: "assert.equal(typeof mod.namesSorted, 'function', 'export namesSorted'); const out = await mod.namesSorted([Promise.resolve({ name: 'zoe' }), Promise.resolve({ name: 'ada' }), Promise.resolve({ name: 'mia' })]); assert.deepStrictEqual(out, ['ada', 'mia', 'zoe']);" },
         { name: 'empty → []', code: 'assert.deepStrictEqual(await mod.namesSorted([]), []);' },
+        { name: "completion order does not matter", code: "const late = new Promise((r) => setTimeout(() => r({ name: 'a' }), 5)); assert.deepStrictEqual(await mod.namesSorted([late, Promise.resolve({ name: 'c' }), Promise.resolve({ name: 'b' })]), ['a', 'b', 'c']);" },
       ],
-      hints: ['Promise.all, then an ordinary map + sort on the resolved array.'],
+      hints: ["Wait for all of them, then take the names and sort them.", 'Promise.all, then an ordinary map + sort on the resolved array.'],
       explanation:
         'Once the single await lands, the rest is the synchronous pipeline you already know: pluck, sort. Sorting ON the resolved data also makes the eventual order independent of both input order and completion order — sometimes the cleanest answer to ordering questions is to impose your own.',
     }),
@@ -490,8 +504,9 @@ Choose **sequential** when each step needs the previous step's result, or when a
       tests: [
         { name: 'finds the max', code: "assert.equal(typeof mod.maxOf, 'function', 'export maxOf'); assert.equal(await mod.maxOf([Promise.resolve(3), Promise.resolve(9), Promise.resolve(1)]), 9);" },
         { name: 'single promise', code: 'assert.equal(await mod.maxOf([Promise.resolve(-5)]), -5);' },
+        { name: "all values negative", code: "assert.equal(await mod.maxOf([Promise.resolve(-5), Promise.resolve(-2), Promise.resolve(-9)]), -2);" },
       ],
-      hints: ['Resolve all, then spread into Math.max.'],
+      hints: ["Wait for all of them, then find the largest number.", 'Resolve all, then spread into Math.max.'],
       explanation:
         'Another collapse-then-compute: one await turns the promises into numbers, and Math.max(...nums) does the rest. Trying to compare values as they arrive (racing) would give the FASTEST, not the largest — a distinction the combinators lesson makes precise.',
     }),
@@ -578,7 +593,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-try-await',
       prompt: 'When does `try/catch` catch a promise rejection?',
       options: [
-        'Whenever the promise was created inside the try block',
+        'Whenever the promise was created inside the try block, awaited or not',
         'Only when the rejecting promise is AWAITED inside the try block',
         'Never — promises require .catch',
         'Only for Error instances',
@@ -593,8 +608,8 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       prompt:
         'Inside `try { const p = mightReject(); doSync(); } catch (e) { ... }` the promise `p` rejects AFTER the block exits. What catches it?',
       options: [
-        'The catch block, retroactively',
-        'Nothing here — it becomes an unhandled rejection unless something later attaches await/catch',
+        'The catch block, retroactively, once the promise rejects a moment later',
+        'Nothing here; it becomes an unhandled rejection unless something later attaches a catch',
         'doSync()',
         'It is automatically retried',
       ],
@@ -608,7 +623,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       options: [
         'Yes, if every input rejects',
         'No — it always fulfills, with a status record per input',
-        'Yes, on the first rejection like Promise.all',
+        'Yes, on the first rejection, exactly as Promise.all does',
         'Only with non-Error reasons',
       ],
       answer: 1,
@@ -622,7 +637,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
         '`{ ok: true/false, data }`',
         "`{ status: 'fulfilled', value }` or `{ status: 'rejected', reason }`",
         "`{ state: 'done', result }`",
-        'Just the values, with nulls for failures',
+        'Just the values, in input order, with null in each slot whose promise failed',
       ],
       answer: 1,
       explanation:
@@ -634,9 +649,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       prompt: 'What is wrong with `catch (err) { }` (an empty catch) around an awaited call?',
       options: [
         'It is a syntax error',
-        'The failure is silently swallowed — callers proceed with undefined data and the bug surfaces far away, with no trace',
+        'The failure is silently swallowed: callers carry on with undefined data and the bug shows up far away',
         'It re-throws automatically',
-        'Nothing — empty catch is best practice',
+        'Nothing — an empty catch is best practice, because it keeps errors from crashing the server',
       ],
       answer: 1,
       explanation:
@@ -646,8 +661,8 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       slug: 'quiz-finally-cleanup',
       prompt: 'You must release a lock whether an awaited operation succeeds or fails. Where does the release go?',
       options: [
-        'After the try/catch — it always runs anyway',
-        'In a `finally` block — it runs on success, on caught errors, AND on re-thrown ones',
+        'After the try/catch block, because code placed there always runs anyway, whatever happened',
+        'In a `finally` block: it runs on success, on caught errors, AND on re-thrown ones',
         'In the catch block',
         'Before the try',
       ],
@@ -660,8 +675,8 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       prompt: 'Where should a try/catch for an awaited call generally live?',
       options: [
         'As close to the await as possible, always',
-        'At the layer that can actually DO something about the failure — retry, fall back, or report; layers that cannot should let it propagate',
-        'In every function, around every await',
+        'At the layer that can actually DO something about it (retry, fall back or report); others let it propagate',
+        'In every function, around every single await, so that no rejection can ever escape upward',
         'Only at the program entry point',
       ],
       answer: 1,
@@ -787,7 +802,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           tests: [
             { name: 'success shape', code: "assert.equal(typeof mod.safeResult, 'function', 'export safeResult'); assert.deepStrictEqual(await mod.safeResult(true), { ok: true, data: { rows: 3 } });" },
             { name: 'failure shape, no rejection', code: "assert.deepStrictEqual(await mod.safeResult(false), { ok: false, error: 'fetch failed' });" },
+            { name: "any falsy flag gives the failure shape", code: "for (const f of [0, '', null]) assert.deepStrictEqual(await mod.safeResult(f), { ok: false, error: 'fetch failed' }); assert.equal((await mod.safeResult('yes')).ok, true);" },
           ],
+          nudge: "Both outcomes return an object; neither path may reject.",
           hint: 'try returns the ok shape; catch returns the error shape.',
           why: 'Converting exceptions into a discriminated `{ ok, ... }` union moves error handling from control flow into data — callers branch on ok instead of wrapping every call in try/catch. This is the Result pattern that Rust and Go bake into their languages.',
         },
@@ -814,6 +831,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
             { name: 'rejection → null', code: "const safe = mod.guard(async () => { throw new Error('x'); }); assert.equal(await safe(), null);" },
             { name: 'arguments forwarded', code: "const safe = mod.guard(async (a, b) => a + b); assert.equal(await safe('x', 'y'), 'xy');" },
           ],
+          nudge: "Return a new async function that calls fn and turns any rejection into null.",
           hint: 'A factory returning an async wrapper: try { return await fn(...args) } catch { return null }.',
           why: 'guard is withDefault from the composition lesson, ported to the rejection channel — a higher-order error policy you configure once and apply to many functions. `return await` (not just return) is what pins the rejection inside the try.',
         },
@@ -841,7 +859,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           tests: [
             { name: 'mixed outcomes, input order', code: "assert.equal(typeof mod.settleAll, 'function', 'export settleAll'); const out = await mod.settleAll([Promise.resolve(1), Promise.reject(new Error('bad'))]); assert.equal(out[0].status, 'fulfilled'); assert.equal(out[0].value, 1); assert.equal(out[1].status, 'rejected'); assert.equal(out[1].reason.message, 'bad');" },
             { name: 'empty → []', code: 'assert.deepStrictEqual(await mod.settleAll([]), []);' },
+            { name: "the reason is the error object itself", code: "const err = new Error('x'); const r = await mod.settleAll([Promise.reject(err), Promise.resolve(0)]); assert.equal(r[0].reason, err); assert.deepStrictEqual(r[1], { status: 'fulfilled', value: 0 }); assert.equal(r.length, 2);" },
           ],
+          nudge: "Turn each promise into one that always fulfills with a record, then wait for all of them.",
           hint: 'Map each promise through the two-argument .then that returns a record for EITHER outcome — then Promise.all is safe because nothing can reject anymore.',
           why: 'The trick is neutralizing each promise FIRST: the two-argument .then converts both tracks into fulfilled record objects (describeSettled from the chaining lesson, mapped). Once nothing can reject, fail-fast Promise.all is perfectly safe as the collector.',
         },
@@ -868,7 +888,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           tests: [
             { name: 'splits values and errors', code: "assert.equal(typeof mod.collectErrors, 'function', 'export collectErrors'); const out = await mod.collectErrors([Promise.resolve(1), Promise.reject(new Error('a')), Promise.resolve(2), Promise.reject(new Error('b'))]); assert.deepStrictEqual(out, { values: [1, 2], errors: ['a', 'b'] });" },
             { name: 'all succeed', code: "assert.deepStrictEqual(await mod.collectErrors([Promise.resolve('x')]), { values: ['x'], errors: [] });" },
+            { name: "everything fails", code: "assert.deepStrictEqual(await mod.collectErrors([Promise.reject(new Error('a')), Promise.reject(new Error('b'))]), { values: [], errors: ['a', 'b'] });" },
           ],
+          nudge: "Wait for every outcome, then sort the records into values and error messages.",
           hint: 'allSettled, then partition by status (the partition pattern from the callbacks lesson).',
           why: 'allSettled plus a partition gives the report every batch job wants: what worked, what failed, nothing aborted. Extracting .message keeps the errors serializable — ready for a log line or an HTTP response.',
         },
@@ -896,6 +918,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
             { name: 'stops after a success', code: "let third = false; await mod.firstSuccess([async () => 'first', async () => { third = true; return 'x'; }]); assert.equal(third, false, 'later fns must not run');" },
             { name: 'all fail → throws', code: "await assert.rejects(mod.firstSuccess([async () => { throw new Error('a'); }, async () => { throw new Error('b'); }]), /all failed/);" },
           ],
+          nudge: "Try the functions one at a time and return the first result that does not reject.",
           hint: 'Loop with try/catch; return inside try short-circuits; after the loop, throw.',
           why: 'Primary-then-fallback (cache → database → default) must be sequential — you only pay for the fallback when the primary fails. The empty catch here is legitimate because the handling IS "move on", and the post-loop throw guarantees total failure stays loud.',
         },
@@ -918,7 +941,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           tests: [
             { name: 'fulfilled → false', code: "assert.equal(typeof mod.isRejected, 'function', 'export isRejected'); assert.equal(await mod.isRejected(Promise.resolve(1)), false);" },
             { name: 'rejected → true', code: "assert.equal(await mod.isRejected(Promise.reject(new Error('x'))), true);" },
+            { name: "a non-Error rejection and an undefined value", code: "assert.equal(await mod.isRejected(Promise.reject('plain')), true); assert.equal(await mod.isRejected(Promise.resolve(undefined)), false);" },
           ],
+          nudge: "Await the promise; reaching the catch block means it rejected.",
           hint: 'Await in a try; the catch is the "yes" branch.',
           why: 'The outcome becomes a boolean — error-as-data in its smallest form. Test suites use exactly this to assert "this call must fail" without letting the failure escape (assert.rejects is this function with assertions attached).',
         },
@@ -935,6 +960,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
             { name: 'backup used on primary failure', code: "assert.equal(await mod.withBackup(Promise.reject(new Error('down')), Promise.resolve('spare')), 'spare');" },
             { name: 'both fail → backup error', code: "await assert.rejects(mod.withBackup(Promise.reject(new Error('p')), Promise.reject(new Error('b'))), /b/);" },
           ],
+          nudge: "Use backup only when primary rejects; returning backup from catch adopts its outcome.",
           hint: 'Returning a promise FROM a .catch makes the chain adopt it — outcome and all.',
           why: 'Returning the backup promise from catch splices it into the chain: its fulfillment heals the failure, its rejection becomes the new rejection. One line expresses "try A, else B" — flattening doing the work.',
         },
@@ -955,6 +981,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
             { name: 'one rejects → false', code: "assert.equal(await mod.allOk([Promise.resolve(1), Promise.reject(new Error('x'))]), false);" },
             { name: 'empty → true', code: 'assert.equal(await mod.allOk([]), true);' },
           ],
+          nudge: "Wait for every outcome, then check that each one fulfilled.",
           hint: 'allSettled, then every() over the statuses.',
           why: 'allSettled waits for the complete picture, then every() reduces it to one boolean — the async version of myEvery. A try/catch around Promise.all would also work but abandons the remaining outcomes mid-flight.',
         },
@@ -968,7 +995,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           tests: [
             { name: 'fulfilled string', code: "assert.equal(typeof mod.messageOf, 'function', 'export messageOf'); assert.equal(await mod.messageOf(Promise.resolve(42)), 'ok: 42');" },
             { name: 'rejected string', code: "assert.equal(await mod.messageOf(Promise.reject(new Error('down'))), 'error: down');" },
+            { name: "falsy values are formatted too", code: "assert.equal(await mod.messageOf(Promise.resolve(0)), 'ok: 0'); assert.equal(await mod.messageOf(Promise.reject(new Error(''))), 'error: ');" },
           ],
+          nudge: "Each outcome gets its own string format, and the result always fulfills.",
           hint: 'Two-argument .then — one formatter per track.',
           why: 'Both tracks converge to a single string type, ready for logs or UI status lines. The two-argument then is exactly right here because neither formatter can throw — the caveat from the chaining lesson does not bite.',
         },
@@ -984,7 +1013,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1006,8 +1035,9 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       tests: [
         { name: 'collects messages in order', code: "assert.equal(typeof mod.errorsOnly, 'function', 'export errorsOnly'); assert.deepStrictEqual(await mod.errorsOnly([Promise.reject(new Error('a')), Promise.resolve(1), Promise.reject(new Error('b'))]), ['a', 'b']);" },
         { name: 'no failures → []', code: 'assert.deepStrictEqual(await mod.errorsOnly([Promise.resolve(1)]), []);' },
+        { name: "input order, not rejection timing", code: "const slow = new Promise((_, rej) => setTimeout(() => rej(new Error('slow')), 5)); assert.deepStrictEqual(await mod.errorsOnly([slow, Promise.reject(new Error('fast')), Promise.resolve(1)]), ['slow', 'fast']);" },
       ],
-      hints: ['allSettled, filter for rejected, map to reason.message.'],
+      hints: ["Wait for every outcome and keep only the messages of the rejected ones.", 'allSettled, filter for rejected, map to reason.message.'],
       explanation:
         'The mirror image of settledValues: here the failures are the payload — exactly what an error-summary toast or an import log wants. filter-then-map over outcome records is becoming the signature move of this lesson: async results as plain data.',
     }),
@@ -1049,6 +1079,7 @@ Line by line: every fetch runs in parallel; failures do NOT abort the rest (cont
       tests: [
         { name: 'success path unchanged', code: "assert.equal(typeof mod.loadSafely, 'function', 'export loadSafely'); assert.equal(await mod.loadSafely(true), 'real data');" },
         { name: 'failure returns the fallback (not a rejection)', code: "assert.equal(await mod.loadSafely(false), 'fallback');" },
+        { name: "every falsy flag falls back", code: "for (const f of [0, '', null]) assert.equal(await mod.loadSafely(f), 'fallback'); assert.equal(await mod.loadSafely('yes'), 'real data');" },
       ],
       hints: [
         'return mayFail(flag) hands back a PENDING promise; the try block exits successfully before it rejects.',
@@ -1137,8 +1168,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-race-first-settled',
       prompt: '`Promise.race([a, b])` — `a` REJECTS after 5ms, `b` fulfills after 20ms. What happens?',
       options: [
-        "Fulfills with b's value — race waits for a success",
-        "Rejects at ~5ms with a's error — the first SETTLEMENT wins, fulfilled or rejected",
+        "Fulfills with b's value, because race ignores rejections and waits for a success",
+        "Rejects at ~5ms with a's error: the first SETTLEMENT wins, fulfilled or rejected",
         'Fulfills with both',
         'Stays pending',
       ],
@@ -1150,8 +1181,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
       slug: 'quiz-any-aggregate',
       prompt: 'When does `Promise.any(promises)` reject, and with what?',
       options: [
-        'On the first rejection, with that error',
-        'Only when EVERY input rejects — with an AggregateError whose .errors lists all reasons',
+        'On the first rejection, with that error, just like Promise.all does',
+        'Only when EVERY input rejects, with an AggregateError whose .errors lists all reasons',
         'Never',
         'After a 30s timeout',
       ],
@@ -1178,8 +1209,8 @@ Under the hood these are small loops over "attach a handler to each input" — e
       prompt: 'What does `Promise.race([])` do?',
       options: [
         'Fulfills with undefined',
-        'Rejects with a RangeError',
-        'Stays pending FOREVER — there is no input that could ever settle it',
+        'Rejects with a RangeError, because race needs at least one input',
+        'Stays pending FOREVER, since no input could ever settle it',
         'Fulfills with []',
       ],
       answer: 2,
@@ -1191,7 +1222,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
       prompt: 'After `Promise.race([slowQuery, timeout])` rejects via the timeout, what happens to `slowQuery`?',
       options: [
         'It is cancelled automatically',
-        'It keeps running to completion — race only stopped WAITING for it; its eventual result is ignored',
+        'It keeps running to completion; race only stopped WAITING for it, and its result is ignored',
         'It rejects too',
         'It restarts',
       ],
@@ -1266,7 +1297,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'immediate beats delayed', code: "assert.equal(typeof mod.fastest, 'function', 'export fastest'); const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 30)); assert.equal(await mod.fastest([slow, Promise.resolve('quick')]), 'quick');" },
             { name: 'single promise', code: "assert.equal(await mod.fastest([Promise.resolve(1)]), 1);" },
+            { name: "a fast rejection beats a slow value", code: "const slow = new Promise((r) => setTimeout(() => r('slow'), 10)); await assert.rejects(mod.fastest([slow, Promise.reject(new Error('quick fail'))]), /quick fail/);" },
           ],
+          nudge: "Whichever input settles first decides the result, value or rejection.",
           hint: 'This one IS Promise.race.',
           why: 'A thin wrapper, but naming it documents intent at call sites. The delayed-vs-immediate test shows settlement time (not array order) picking the winner.',
         },
@@ -1288,7 +1321,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'skips a rejection', code: "assert.equal(typeof mod.firstFulfilled, 'function', 'export firstFulfilled'); assert.equal(await mod.firstFulfilled([Promise.reject(new Error('x')), Promise.resolve('win')]), 'win');" },
             { name: 'all reject → clean error', code: "await assert.rejects(mod.firstFulfilled([Promise.reject(new Error('a')), Promise.reject(new Error('b'))]), /none fulfilled/);" },
+            { name: "first in time, not in array order; an empty list", code: "const slow = new Promise((r) => setTimeout(() => r('slow'), 10)); assert.equal(await mod.firstFulfilled([slow, Promise.resolve('fast')]), 'fast'); await assert.rejects(mod.firstFulfilled([]), { message: 'none fulfilled' });" },
           ],
+          nudge: "Rejections are skipped until one input fulfills; if none does, throw the clean error.",
           hint: 'await Promise.any in a try; translate the AggregateError in the catch.',
           why: 'any does the heavy lifting; the catch swaps its AggregateError for a domain-specific message — the rethrow-with-context pattern applied to a combinator. Callers see your API’s vocabulary, not the engine’s.',
         },
@@ -1302,7 +1337,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'all fulfill → values', code: "assert.equal(typeof mod.allOrNull, 'function', 'export allOrNull'); assert.deepStrictEqual(await mod.allOrNull([Promise.resolve(1), Promise.resolve(2)]), [1, 2]);" },
             { name: 'one rejects → null', code: "assert.equal(await mod.allOrNull([Promise.resolve(1), Promise.reject(new Error('x'))]), null);" },
+            { name: "an empty list and falsy values", code: "assert.deepStrictEqual(await mod.allOrNull([]), []); assert.deepStrictEqual(await mod.allOrNull([Promise.resolve(0), Promise.resolve(null)]), [0, null]);" },
           ],
+          nudge: "Wait for all of them; one rejection turns the whole answer into null.",
           hint: 'Promise.all with one .catch on the end.',
           why: 'all’s fail-fast plus catch-to-null gives "complete set or nothing" as a plain value. When the pieces are only useful together (all config sections, all chunks), partial results are noise — null says so cleanly.',
         },
@@ -1321,7 +1358,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'counts mixed outcomes', code: "assert.equal(typeof mod.countFulfilled, 'function', 'export countFulfilled'); assert.equal(await mod.countFulfilled([Promise.resolve(1), Promise.reject(new Error('x')), Promise.resolve(2)]), 2);" },
             { name: 'empty → 0', code: 'assert.equal(await mod.countFulfilled([]), 0);' },
+            { name: "all rejected, and undefined values count", code: "assert.equal(await mod.countFulfilled([Promise.reject(new Error('a')), Promise.reject(new Error('b'))]), 0); assert.equal(await mod.countFulfilled([Promise.resolve(undefined)]), 1);" },
           ],
+          nudge: "Wait for every outcome and count the fulfilled ones.",
           hint: 'allSettled, filter by status, length.',
           why: 'Health dashboards in one line: "17 of 20 checks passing" is allSettled + filter + length. The combinator guarantees you wait for everyone before counting.',
         },
@@ -1346,7 +1385,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'splits both ways', code: "assert.equal(typeof mod.partitionSettled, 'function', 'export partitionSettled'); assert.deepStrictEqual(await mod.partitionSettled([Promise.resolve('a'), Promise.reject(new Error('b')), Promise.resolve('c')]), { fulfilled: ['a', 'c'], rejected: ['b'] });" },
             { name: 'nothing rejected', code: "assert.deepStrictEqual(await mod.partitionSettled([Promise.resolve(1)]), { fulfilled: [1], rejected: [] });" },
+            { name: "falsy values and only rejections", code: "assert.deepStrictEqual(await mod.partitionSettled([Promise.resolve(0), Promise.reject(new Error('x'))]), { fulfilled: [0], rejected: ['x'] }); assert.deepStrictEqual(await mod.partitionSettled([Promise.reject(new Error('y'))]), { fulfilled: [], rejected: ['y'] });" },
           ],
+          nudge: "Wait for every outcome, then split values and messages into two lists.",
           hint: 'The partition pattern over allSettled records.',
           why: 'Identical in spirit to collectErrors from the last lesson with a different output shape — demonstrating that once outcomes are DATA, reshaping them is ordinary array work, no promise machinery required.',
         },
@@ -1367,7 +1408,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'drops the failures', code: "assert.equal(typeof mod.settledValues, 'function', 'export settledValues'); assert.deepStrictEqual(await mod.settledValues([Promise.resolve(1), Promise.reject(new Error('x')), Promise.resolve(3)]), [1, 3]);" },
             { name: 'all fail → []', code: "assert.deepStrictEqual(await mod.settledValues([Promise.reject(new Error('a'))]), []);" },
+            { name: "falsy values are kept", code: "assert.deepStrictEqual(await mod.settledValues([Promise.resolve(0), Promise.reject(new Error('x')), Promise.resolve('')]), [0, '']);" },
           ],
+          nudge: "Wait for every outcome and keep only the fulfilled values.",
           hint: 'filter then map over the allSettled records.',
           why: 'Best-effort aggregation — show the search results that came back, skip the shards that timed out. Deliberately dropping errors is a policy decision; this helper makes it explicit and greppable instead of accidental.',
         },
@@ -1391,7 +1434,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'first fulfillment wins', code: "assert.equal(typeof mod.myRace, 'function', 'export myRace'); const slow = new Promise((resolve) => setTimeout(() => resolve('slow'), 30)); assert.equal(await mod.myRace([slow, Promise.resolve('quick')]), 'quick');" },
             { name: 'first rejection wins too', code: "const okLater = new Promise((resolve) => setTimeout(() => resolve('ok'), 30)); await assert.rejects(mod.myRace([Promise.reject(new Error('boom')), okLater]), /boom/);" },
+            { name: "later settlements are ignored", code: "assert.equal(await mod.myRace([Promise.resolve('a'), Promise.reject(new Error('b'))]), 'a'); const slow = new Promise((r) => setTimeout(() => r('slow'), 10)); assert.equal(await mod.myRace([slow, new Promise((r) => setTimeout(() => r('fast'), 1))]), 'fast');" },
           ],
+          nudge: "Build one new promise and let every input try to settle it; only the first attempt counts.",
           hint: 'Attach resolve as the success handler and reject as the failure handler of EVERY input — first caller wins.',
           why: 'Three lines, powered entirely by settle-once: every input gets permission to settle the outer promise, and whichever calls resolve/reject first wins — all later calls are the documented no-ops from the promises lesson. The "weird" rule turns out to be the feature race is built on.',
         },
@@ -1413,7 +1458,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
           tests: [
             { name: 'first success wins', code: "assert.equal(typeof mod.anyOr, 'function', 'export anyOr'); assert.equal(await mod.anyOr([Promise.reject(new Error('a')), Promise.resolve('found')], 'default'), 'found');" },
             { name: 'total failure → fallback', code: "assert.equal(await mod.anyOr([Promise.reject(new Error('a'))], 'default'), 'default');" },
+            { name: "a falsy value wins; an empty list gives the fallback", code: "assert.equal(await mod.anyOr([Promise.reject(new Error('x')), Promise.resolve(0)], 'fb'), 0); assert.equal(await mod.anyOr([], 'fb'), 'fb');" },
           ],
+          nudge: "Take the first input that fulfills; if all reject, return the fallback.",
           hint: 'Promise.any in a try; the catch returns the fallback.',
           why: 'any + catch-to-value composes "try every mirror" with "degrade gracefully" — the end state is always usable. Compare firstFulfilled (which re-throws): same mechanism, different failure policy; APIs are defined by these policy choices.',
         },
@@ -1429,7 +1476,7 @@ Under the hood these are small loops over "attach a handler to each input" — e
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1453,8 +1500,9 @@ Under the hood these are small loops over "attach a handler to each input" — e
       tests: [
         { name: 'messages in order', code: "assert.equal(typeof mod.rejectedReasons, 'function', 'export rejectedReasons'); assert.deepStrictEqual(await mod.rejectedReasons([Promise.reject(new Error('first')), Promise.resolve('ok'), Promise.reject(new Error('second'))]), ['first', 'second']);" },
         { name: 'none rejected → []', code: "assert.deepStrictEqual(await mod.rejectedReasons([Promise.resolve(1), Promise.resolve(2)]), []);" },
+        { name: "input order, not timing", code: "const slow = new Promise((_, rej) => setTimeout(() => rej(new Error('first')), 5)); assert.deepStrictEqual(await mod.rejectedReasons([slow, Promise.reject(new Error('second'))]), ['first', 'second']);" },
       ],
-      hints: ['allSettled; keep only rejected records; extract reason.message.'],
+      hints: ["Wait for every outcome and keep the messages of the rejected ones.", 'allSettled; keep only rejected records; extract reason.message.'],
       explanation:
         'Functionally this is AggregateError’s .errors list, but available even when SOME inputs succeeded — any only aggregates on total failure. Building it from allSettled shows the combinators are conveniences over one primitive: wait for everything, then inspect the records.',
     }),
@@ -1568,9 +1616,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
       prompt: 'What is the standard implementation of `delay(ms)`?',
       options: [
         '`() => setTimeout(ms)`',
-        '`new Promise((resolve) => setTimeout(resolve, ms))` — resolve itself is the timer callback',
+        '`new Promise((resolve) => setTimeout(resolve, ms))`: resolve is the timer callback',
         '`Promise.resolve(ms)`',
-        '`await setTimeout(ms)`',
+        '`await setTimeout(ms)`, since setTimeout already returns a promise in Node',
       ],
       answer: 1,
       explanation:
@@ -1581,8 +1629,8 @@ The parameter is a **function**, not a promise — a settled promise can never u
       prompt: 'Why must retry take a FUNCTION `fn` rather than a promise?',
       options: [
         'Functions are smaller than promises',
-        'A promise settles once and never changes — "retrying" it just re-reads the same failure. Only calling fn() again produces a fresh attempt',
-        'Promises cannot be stored in variables',
+        'A promise settles once and never changes, so re-awaiting it re-reads the same failure; only fn() makes a new attempt',
+        'Promises cannot be stored in variables, so the retry loop has to receive a function it can call',
         'So that this can be bound',
       ],
       answer: 1,
@@ -1593,8 +1641,8 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-race-timeout',
       prompt: 'Why is `Promise.race` the right tool for a timeout wrapper?',
       options: [
-        'It cancels the slow operation',
-        'Racing the work against a delayed REJECTION means whichever finishes first decides the outcome — result if fast enough, timeout error if not',
+        'It cancels the slow operation as soon as the deadline passes, freeing its resources',
+        'Racing the work against a delayed REJECTION: whichever finishes first decides, result or timeout error',
         'It makes the operation faster',
         'It retries until the deadline',
       ],
@@ -1614,8 +1662,8 @@ The parameter is a **function**, not a promise — a settled promise can never u
       slug: 'quiz-sequential-mapper',
       prompt: 'When is a SEQUENTIAL mapper (one item at a time) the right choice over Promise.all?',
       options: [
-        'Never — parallel is always better',
-        'When the target forbids or throttles concurrent access (rate-limited API, single DB connection, operations with ordering side effects)',
+        'Never — parallel is always better, because the total time is only as long as the slowest call',
+        'When the target forbids or throttles concurrent access (a rate-limited API, a single DB connection, ordered side effects)',
         'When the array is empty',
         'When items are strings',
       ],
@@ -1688,7 +1736,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
           tests: [
             { name: 'resolves with undefined', code: "assert.equal(typeof mod.delay, 'function', 'export delay'); const v = await mod.delay(5); assert.equal(v, undefined);" },
             { name: 'does not resolve synchronously', code: "let settled = false; const p = mod.delay(10).then(() => { settled = true; }); await Promise.resolve(); assert.equal(settled, false, 'must not settle before the timer'); await p;" },
+            { name: "waits at least ms", code: "const t0 = Date.now(); await mod.delay(60); assert.ok(Date.now() - t0 >= 45, 'resolved too early');" },
           ],
+          nudge: "Wrap setTimeout in a promise that resolves when the timer fires.",
           hint: 'Pass resolve straight into setTimeout.',
           why: 'resolve IS the timer callback — no wrapper arrow needed. The second test flushes a microtask and confirms the promise is still pending: only the macrotask timer settles it, tying this utility back to the event-loop lesson.',
         },
@@ -1701,7 +1751,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
           tests: [
             { name: 'delivers the value late', code: "assert.equal(typeof mod.delayValue, 'function', 'export delayValue'); assert.equal(await mod.delayValue('hello', 5), 'hello');" },
             { name: 'works with objects', code: "assert.deepStrictEqual(await mod.delayValue({ a: 1 }, 5), { a: 1 });" },
+            { name: "waits at least ms and keeps falsy values", code: "const t0 = Date.now(); assert.equal(await mod.delayValue(0, 60), 0); assert.ok(Date.now() - t0 >= 45, 'resolved too early');" },
           ],
+          nudge: "Wrap setTimeout in a promise that resolves with v when the timer fires.",
           hint: 'Like delay, but resolve needs an argument now — wrap it in an arrow.',
           why: 'One captured value turns delay into a late-arriving constant — ideal for simulating slow APIs in tests and demos. Note the arrow wrapper: setTimeout(resolve(v), ms) would CALL resolve immediately (the store-vs-call bug from the functions course).',
         },
@@ -1724,6 +1776,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
             { name: 'slow work rejects', code: "const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 40)); await assert.rejects(mod.withTimeout(slow, 5), /timed out/);" },
             { name: 'a failing fast promise keeps its own error', code: "await assert.rejects(mod.withTimeout(Promise.reject(new Error('real failure')), 50), /real failure/);" },
           ],
+          nudge: "Two promises compete: the work, and a timer that rejects after ms.",
           hint: 'Build a promise that REJECTS after ms, then race it against the work.',
           why: 'The deadline must REJECT — resolving would make timeouts masquerade as successful results. Race hands you whichever settles first, and the third test confirms genuine fast failures are not relabeled as timeouts. This wrapper guards every network call in production code.',
         },
@@ -1744,7 +1797,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
           tests: [
             { name: 'fast value wins', code: "assert.equal(typeof mod.timeoutOr, 'function', 'export timeoutOr'); assert.equal(await mod.timeoutOr(Promise.resolve('data'), 50, 'cached'), 'data');" },
             { name: 'timeout delivers the fallback', code: "const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 40)); assert.equal(await mod.timeoutOr(slow, 5, 'cached'), 'cached');" },
+            { name: "falsy values and falsy fallbacks", code: "assert.equal(await mod.timeoutOr(Promise.resolve(0), 50, 'fb'), 0); const slow = new Promise((r) => setTimeout(() => r('late'), 40)); assert.equal(await mod.timeoutOr(slow, 5, null), null);" },
           ],
+          nudge: "Two promises compete: the work, and a timer that fulfills with the fallback.",
           hint: 'Same race as withTimeout, but the deadline RESOLVES with the fallback.',
           why: 'One word changed — resolve instead of reject — and the policy flips from "timeouts are errors" to "timeouts degrade to a default" (show cached data if the fresh fetch is slow). Hard and soft timeouts are the same race with different deadline promises.',
         },
@@ -1773,6 +1828,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
             { name: 'all attempts fail → last error', code: "let calls = 0; const broken = async () => { calls += 1; throw new Error('fail ' + calls); }; await assert.rejects(mod.retry(broken, 3), /fail 3/); assert.equal(calls, 3);" },
             { name: 'first try succeeds → one call', code: "let calls = 0; const fine = async () => { calls += 1; return 'ok'; }; assert.equal(await mod.retry(fine, 5), 'ok'); assert.equal(calls, 1);" },
           ],
+          nudge: "Each attempt calls fn again; keep the last error for after the final attempt.",
           hint: 'A counted loop: return inside try on success; remember the error and continue on failure; throw after the loop.',
           why: 'The call-count assertions pin down the real contract: stop immediately on success, call exactly `attempts` times on total failure, surface the LAST error (the freshest diagnosis). Everything hinges on fn being a factory — each fn() mints a brand-new attempt.',
         },
@@ -1798,6 +1854,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
             { name: 'never overlaps', code: "let active = 0; let maxActive = 0; const fn = (v) => { active += 1; if (active > maxActive) maxActive = active; return new Promise((resolve) => setTimeout(() => { active -= 1; resolve(v); }, 5)); }; await mod.mapSeries([1, 2, 3], fn); assert.equal(maxActive, 1, 'one at a time');" },
             { name: 'empty → []', code: 'assert.deepStrictEqual(await mod.mapSeries([], async (x) => x), []);' },
           ],
+          nudge: "Await each fn call before starting the next one, collecting results in order.",
           hint: 'The await-in-loop pattern — here it is the specification, not a mistake.',
           why: 'mapAsync’s sequential twin: same signature, opposite concurrency contract, so the choice is explicit at the call site. The in-flight counter proving max concurrency 1 is the same deterministic instrumentation used throughout this module.',
         },
@@ -1843,7 +1900,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
           tests: [
             { name: 'returns once truthy', code: "assert.equal(typeof mod.pollUntil, 'function', 'export pollUntil'); let calls = 0; const check = async () => { calls += 1; return calls >= 3 ? 'ready' : null; }; assert.equal(await mod.pollUntil(check, 10), 'ready'); assert.equal(calls, 3);" },
             { name: 'gives up → null', code: "let calls = 0; const never = async () => { calls += 1; return false; }; assert.equal(await mod.pollUntil(never, 4), null); assert.equal(calls, 4);" },
+            { name: "stops at the first truthy answer; zero tries", code: "let calls = 0; assert.equal(await mod.pollUntil(async () => { calls++; return calls >= 2 ? 'ready' : 0; }, 5), 'ready'); assert.equal(calls, 2); assert.equal(await mod.pollUntil(async () => 'x', 0), null);" },
           ],
+          nudge: "Call check up to maxTries times and stop at the first truthy answer.",
           hint: 'Loop, await the check, return on truthy; null after the loop.',
           why: 'Polling is retry’s cousin: retry treats exceptions as "not yet", polling treats falsy values as "not yet". Real pollers insert a delay between checks (compose with delay!) — the tests here use a counter so the logic can be verified without waiting.',
         },
@@ -1869,7 +1928,9 @@ The parameter is a **function**, not a promise — a settled promise can never u
           tests: [
             { name: 'fast fulfill, slow time out', code: "assert.equal(typeof mod.timeoutAll, 'function', 'export timeoutAll'); const slow = new Promise((resolve) => setTimeout(() => resolve('late'), 40)); const out = await mod.timeoutAll([Promise.resolve('fast'), slow], 5); assert.equal(out[0].status, 'fulfilled'); assert.equal(out[0].value, 'fast'); assert.equal(out[1].status, 'rejected'); assert.equal(out[1].reason.message, 'timed out');" },
             { name: 'all fast', code: "const out = await mod.timeoutAll([Promise.resolve(1)], 50); assert.deepStrictEqual(out[0], { status: 'fulfilled', value: 1 });" },
+            { name: "an empty list and a rejection before the deadline", code: "assert.deepStrictEqual(await mod.timeoutAll([], 10), []); const r = await mod.timeoutAll([Promise.reject(new Error('own'))], 50); assert.equal(r[0].status, 'rejected'); assert.equal(r[0].reason.message, 'own');" },
           ],
+          nudge: "Give every promise its own deadline, then wait for all of their outcomes.",
           hint: 'map each promise through your withTimeout, then allSettled the lot.',
           why: 'Two utilities snap together: the per-promise race enforces the deadline, allSettled keeps one slow straggler from sinking the batch. Composing small async tools like this — rather than writing one bespoke mega-function — is the payoff of the whole course.',
         },
@@ -1885,7 +1946,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1962,6 +2023,7 @@ The parameter is a **function**, not a promise — a settled promise can never u
       tests: [
         { name: 'recovers from transient failures', code: "assert.equal(typeof mod.retryBroken, 'function', 'export retryBroken'); let calls = 0; const flaky = async () => { calls += 1; if (calls < 2) throw new Error('flake'); return 'ok'; }; assert.equal(await mod.retryBroken(flaky, 3), 'ok'); assert.equal(calls, 2, 'fn must be called fresh per attempt');" },
         { name: 'still throws when truly broken', code: "await assert.rejects(mod.retryBroken(async () => { throw new Error('always'); }, 2), /always/);" },
+        { name: "one fresh call per attempt, stopping at success", code: "let calls = 0; await assert.rejects(mod.retryBroken(async () => { calls++; throw new Error('e' + calls); }, 3), /e3/); assert.equal(calls, 3); calls = 0; assert.equal(await mod.retryBroken(async () => ++calls, 5), 1);" },
       ],
       hints: [
         'How many times does fn actually RUN in the starter? Count the fn() calls.',

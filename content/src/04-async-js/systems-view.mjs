@@ -71,7 +71,7 @@ Line by line: \`replicas.map((read) => read())\` starts **every** read before an
       skills: [SD, 'reliability'],
       prompt: 'A service sends a second, "hedged" copy of a read to another replica if the first has not answered within its p95 latency (the time 95% of requests finish within). About how much extra load does this add?',
       options: [
-        'Double the load, because every request is sent twice',
+        'Double the load, because every request is sent to two replicas at the same time',
         'About 5% more, because only the slowest ~5% of requests trigger a hedge',
         'No extra load',
         'It depends only on the number of replicas',
@@ -101,7 +101,7 @@ Line by line: \`replicas.map((read) => read())\` starts **every** read before an
       skills: [SD, 'scalability'],
       prompt: 'A nightly job must re-index 200,000 records. The database allows 20 connections, shared with live user traffic. What is the best plan?',
       options: [
-        '`Promise.all(records.map(reindex))`, which finishes fastest',
+        '`Promise.all(records.map(reindex))`, which finishes fastest and keeps every connection busy until done',
         'A worker pool such as `mapLimit(records, 5, reindex)`, which leaves most connections for user traffic',
         'One record at a time with `await` in a loop, to be safe',
         'Retry every failed record immediately in a tight loop',

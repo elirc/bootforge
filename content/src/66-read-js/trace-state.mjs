@@ -301,7 +301,7 @@ const accumulators = lesson('accumulators', 'Reading Accumulator Loops', accumul
     `),
     steps: [
       { text: '**Inputs and the first filter (line 2).** Rows are deals with `date`, `rep` and `value`. The range is half-open: `from` is included and `to` is excluded, so a row dated exactly `to` is dropped.',
-        question: 'Which variable is the main accumulator of the loop on lines 4–9?', options: ['`byRep`: one stats object per rep', '`inRange`: the filtered rows', '`lines`: the CSV rows', '`r`: the current deal'], answer: 0 },
+        question: 'Which variable is the main accumulator of the loop on lines 4–9?', options: ['`byRep`: one stats object per rep', '`inRange`: the rows kept by the date filter', '`lines`: the CSV rows', '`r`: the current deal'], answer: 0 },
       { text: '**The accumulator (lines 3–9).** `byRep` maps each rep\'s name to `{ deals, value, largest }`. Line 5 uses `??=` to create the stats object the first time a rep appears, and binds `rep` to it, so lines 6–8 mutate the object stored in `byRep`.',
         question: 'If the same rep has deals worth 5 and 12, what are their `deals`, `value`, and `largest` after the loop?', options: ['2, 17, 12', '2, 12, 12', '1, 17, 12', '2, 17, 5'], answer: 0 },
       { text: '**Two counts, one sum, one running max.** Two deals give `deals: 2`, `value: 17`, and `largest: 12`. Next, lines 10–12 turn the map into CSV lines.',

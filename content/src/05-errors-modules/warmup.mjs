@@ -47,7 +47,7 @@ Line 1 starts every fetch in parallel and waits for all of them, recording each 
       title: 'Catching a rejection',
       prompt: 'Inside an async function, which version lets the surrounding `catch` handle a rejection from `loadUser()`?',
       options: [
-        'try { return loadUser(); } catch (e) { ... }',
+        'try { return loadUser(); } catch (e) { ... } finally { }',
         'try { return await loadUser(); } catch (e) { ... }',
         'try { loadUser(); } catch (e) { ... }',
         'All three behave the same',

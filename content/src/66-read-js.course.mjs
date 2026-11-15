@@ -8,6 +8,7 @@ import crudAuth from './66-read-js/crud-auth.mjs';
 export default {
   id: 'read-js',
   order: 66,
+  strict: true,
   track: 'code-reading',
   title: 'Reading JavaScript: Traces & Bug Hunts',
   description:

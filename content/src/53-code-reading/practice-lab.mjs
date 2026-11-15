@@ -512,7 +512,7 @@ If you got a checkpoint wrong, reread the step before it and find the clue you m
     prompt: 'Bug report: "Refund emails show the wrong amount." You have never seen this service. Work through how an experienced reader proceeds.',
     steps: [
       { text: 'Start from an entry point, not from the file tree. Searching the routes for "refund" finds `POST /orders/:id/refund` handled by `refundOrder` in `orders.js`.',
-        question: 'What do you read in `refundOrder` first?', options: ['Its calls and return value, to sketch a call graph', 'Every line of every helper it calls', 'The git history of the whole file'], answer: 0 },
+        question: 'What do you read in `refundOrder` first?', options: ['Its calls and return value, to sketch a call graph', 'Every line of every helper it calls, in file order', 'The git history of the whole file'], answer: 0 },
       { text: '`refundOrder` calls `loadOrder`, `computeRefund`, `gateway.refund`, and `sendRefundEmail`. The symptom is about the amount in an email, so two branches matter: `computeRefund` and `sendRefundEmail`.',
         question: 'How can you learn what `computeRefund` promises without tracing it?', options: ['Read its tests', 'Rename it', 'Delete it and see what breaks'], answer: 0 },
       { text: 'Its tests show it returns **integer cents** and excludes shipping. Now open `sendRefundEmail` and follow the shape of the amount.',

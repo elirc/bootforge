@@ -10,13 +10,13 @@ export const ref = (moduleId, lessonId, slug) => `design-patterns/${moduleId}/${
  * - every test first asserts the export exists (CONTENT_GUIDE rule 7)
  * - tests: [name, code][]
  */
-export function cx({ fn, sig, starter, tests, hint, hints, why, explanation, ...rest }) {
+export function cx({ fn, sig, starter, tests, nudge, hint, hint2, hints, why, explanation, ...rest }) {
   const head = `assert.equal(typeof mod.${fn}, 'function', 'export a function named ${fn}');\n`;
   return codeEx({
     ...rest,
     starter: starter ?? `export function ${sig} {\n  // your code here\n}\n`,
     tests: tests.map(([name, c]) => ({ name, code: head + c })),
-    hints: hints ?? [hint],
+    hints: hints ?? [nudge, hint, hint2].filter(Boolean),
     explanation: explanation ?? why,
   });
 }

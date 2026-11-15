@@ -84,7 +84,7 @@ ${await traceViz({
 
 ### Common mistakes
 
-- TTL constants in the wrong unit, so sessions expire after 1.8 seconds, or after 50 days.
+- TTL constants in the wrong unit, so sessions expire after 1.8 seconds, or after three weeks.
 - Admin checks without a project/tenant check.
 - \`||\` where \`&&\` was meant in a permission rule.
 - Tokens that are checked but never marked as used (replayable password resets).
@@ -140,7 +140,7 @@ const authLesson = lesson('sessions-permissions', 'Sessions, Roles & Permission 
       ].join(' '));
     `),
     run: { title: 'six checks', code: AUTH + '\n\n' + PEOPLE + "\nconst other = { id: 11, ownerId: 2, projectId: 'p1' };\nconsole.log([can(ana, 'task:create'), can(vic, 'task:create'), can(ana, 'task:update', other), can(bob, 'task:delete', other), can(eve, 'task:delete', other), can(null, 'task:read')].join(' '));", probes: { 23: ['user.id', 'action'] } },
-    options: ['true false false true false false', 'true false true true true false', 'true true false true false false', 'true false false true true false'],
+    options: ['true false false true false false', 'true false true true true false', 'true false false false false false', 'true false false true true false'],
     answer: 'true false false true false false',
     hints: ['Without a resource, only the permission list matters.', 'Eve has `task:delete`, but the general rule also checks the project.'],
     explanation: 'Members may create, viewers may not. Ana doesn\'t own task 11, so she can\'t update it. Bob (admin of p1) may delete it, while Eve (admin of p2) may not, because the general rule scopes by project. A missing user is always denied.',

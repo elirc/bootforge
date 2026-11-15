@@ -190,9 +190,9 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
       { text: 'The first request had no Range header. The server replied 200 with `Accept-Ranges: bytes` and started streaming. The player now wants data starting at byte 24,000,000.',
         question: 'What header does the player send?', options: ['`Range: bytes=24000000-`', '`Range: bytes=-24000000`', '`Content-Range: bytes 24000000-`'], answer: 0 },
       { text: 'It sends `Range: bytes=24000000-`, an open-ended range. The server parses start = 24,000,000 and end = 47,999,999.',
-        question: 'What status and Content-Range come back?', options: ['206 with `bytes 24000000-47999999/48000000`', '200 with the whole file', '416 with `bytes */48000000`'], answer: 0 },
+        question: 'What status and Content-Range come back?', options: ['206 with `bytes 24000000-47999999/48000000`', '200 with the whole file', '416 with `bytes */48000000`, because the range is too large'], answer: 0 },
       { text: '206 Partial Content, `Content-Range: bytes 24000000-47999999/48000000`, `Content-Length: 24000000`. The server streams only that slice.',
-        question: 'Meanwhile the video file is replaced by a re-encoded version. How can the player avoid mixing old and new bytes on its next range request?', options: ['Send `If-Range` with the ETag it saw first', 'Send a smaller range', 'Retry until it works'], answer: 0 },
+        question: 'Meanwhile the video file is replaced by a re-encoded version. How can the player avoid mixing old and new bytes on its next range request?', options: ['Send `If-Range` with the ETag it saw first', 'Send a smaller range so the file cannot change mid-way', 'Retry until it works'], answer: 0 },
       { text: 'With `If-Range: "<old etag>"`, the server compares ETags. They differ now, so it ignores the Range and sends the full new file with 200. The player notices the status and restarts cleanly instead of splicing two different files.' },
     ],
     hints: ['Open-ended ranges, 206, and If-Range for safety.'],
@@ -235,6 +235,12 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
         assert.equal(await text(Readable.from(parts).pipe(mod.createByteRange(4, 7))), '4567');
         assert.equal(await text(Readable.from(parts).pipe(mod.createByteRange(8, 100))), '89');
         assert.equal(await text(Readable.from(parts).pipe(mod.createByteRange(50, 60))), '');`),
+      t('ranges inside one chunk or starting at a boundary; output stays binary', R`${has('createByteRange')}${PRE}
+        const parts = () => [Buffer.from([0, 1, 2, 3, 4, 5]), Buffer.from([0xf6, 0xf7, 0xf8, 0xf9])];
+        const bytes = async (s) => [...Buffer.concat(await collect(s))];
+        assert.deepStrictEqual(await bytes(Readable.from(parts()).pipe(mod.createByteRange(2, 3))), [2, 3]);
+        assert.deepStrictEqual(await bytes(Readable.from(parts()).pipe(mod.createByteRange(6, 9))), [0xf6, 0xf7, 0xf8, 0xf9]);
+        assert.deepStrictEqual(await bytes(Readable.from(parts()).pipe(mod.createByteRange(5, 6))), [5, 0xf6]);`),
     ],
     hints: ['Track the absolute position of the first byte of each chunk.', 'Convert the absolute range into indexes inside the chunk and clamp them to `[0, chunk.length]`.'],
     explanation: 'Translating the absolute range into chunk-relative indexes, then clamping, handles every case: chunks entirely before, entirely after, straddling the start, straddling the end, or containing the whole range. It is the streaming equivalent of `subarray(start, end + 1)`.',
@@ -268,6 +274,12 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
         assert.throws(() => mod.rangeStream(buf, 2, 1, 4), RangeError);
         assert.throws(() => mod.rangeStream(buf, 0, 3, 4), RangeError);
         assert.throws(() => mod.rangeStream(buf, -1, 1, 4), RangeError);`),
+      t('views start at the right offset; one chunk when chunkSize is large', R`${has('rangeStream')}${PRE}
+        const buf = Buffer.from('abcdefgh');
+        const one = await collect(mod.rangeStream(buf, 2, 4, 10));
+        assert.deepStrictEqual(one.map(String), ['cde']);
+        assert.equal(one[0].byteOffset, buf.byteOffset + 2, 'a view into buf, not a copy');
+        assert.deepStrictEqual((await collect(mod.rangeStream(buf, 0, 7, 3))).map(String), ['abc', 'def', 'gh']);`),
     ],
     hints: ['A generator can yield `buf.subarray(i, ...)` slices.', 'Clamp each slice end to `end + 1`.'],
     explanation: 'Streaming the range keeps memory flat even when a client asks for a gigabyte, and `subarray` views avoid copying bytes that already sit in memory. In a real server the source would be a file read stream opened with `{ start, end }`, which uses the same inclusive convention.',
@@ -355,7 +367,7 @@ If the client also sends \`If-Range: "etag"\`, honor the range only if the ETag 
         return 'bytes=' + received + '-' + end;
       }
     `,
-    hints: ['The last byte index is `size - 1`.'],
+    hints: ['The last byte index is `size - 1`.', "Both ends of a Range are inclusive, so the end index is one less than where the piece stops, and it can never be past `size - 1`."],
     explanation: 'After a dropped connection, the client restarts at the number of bytes it already has. Small pieces limit how much is lost on each failure, and the inclusive end means subtracting one.',
     skills: ['http-semantics', 'reliability'],
   }),
@@ -589,6 +601,11 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         const wrong = png(10, 10); wrong.write('tEXt', 12, 'latin1');
         assert.equal(mod.pngSize(wrong), null);
         assert.equal(mod.pngSize(gif(10, 10)), null);`),
+      t('dimensions are unsigned; every signature byte counts', R`${has('pngSize')}${IMG}
+        assert.deepStrictEqual(mod.pngSize(png(4294967295, 1)), { width: 4294967295, height: 1 });
+        assert.deepStrictEqual(mod.pngSize(Buffer.concat([png(7, 9), Buffer.alloc(50)])), { width: 7, height: 9 });
+        const bad = png(5, 5); bad[6] = 0x00;
+        assert.equal(mod.pngSize(bad), null);`),
     ],
     hints: ['Check the length first, then the 8 signature bytes, then the chunk type.', '`buf.readUInt32BE(16)` is the width.'],
     explanation: 'Validating length, signature, and chunk type before reading keeps the function safe on truncated or disguised input. The PNG spec requires IHDR to be the first chunk, so its position is fixed.',
@@ -609,6 +626,9 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.equal(mod.gifSize(Buffer.from('GIF89a')), null);
         assert.equal(mod.gifSize(png(1, 1)), null);
         assert.equal(mod.gifSize(Buffer.from('GIF90a\x01\x00\x01\x00')), null);`),
+      t('exactly 10 bytes is enough; width comes first', R`${has('gifSize')}${IMG}
+        assert.deepStrictEqual(mod.gifSize(gif(7, 300).subarray(0, 10)), { width: 7, height: 300 });
+        assert.equal(mod.gifSize(gif(7, 300).subarray(0, 9)), null);`),
     ],
     hints: ['Use `readUInt16LE`, not `BE`.', 'Ten bytes are needed to read both numbers.'],
     explanation: 'GIF comes from the PC world and stores numbers little-endian. Reading them big-endian turns a 10-pixel width into 2,560, a classic bug the next spot-the-bug item shows.',
@@ -652,8 +672,13 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.equal(mod.bmpSize(bmp(-5, 10)), null);
         assert.equal(mod.bmpSize(bmp(5, 10).subarray(0, 25)), null);
         assert.equal(mod.bmpSize(Buffer.alloc(54)), null);`),
+      t('26 bytes is enough; zero width and a lowercase marker are rejected', R`${has('bmpSize')}${IMG}
+        assert.deepStrictEqual(mod.bmpSize(bmp(2, -1).subarray(0, 26)), { width: 2, height: 1, topDown: true });
+        assert.equal(mod.bmpSize(bmp(0, 5)), null);
+        const lower = bmp(3, 3); lower.write('bm', 0, 'latin1');
+        assert.equal(mod.bmpSize(lower), null);`),
     ],
-    hints: ['`readInt32LE` (signed) reads negative values correctly; `readUInt32LE` would return about 4.29 billion.'],
+    hints: ['`readInt32LE` (signed) reads negative values correctly; `readUInt32LE` would return about 4.29 billion.', "Read both numbers with `readInt32LE`, reject a width of 0 or less, then report `Math.abs(height)` with `topDown` set from whether the height was negative."],
     explanation: 'Signedness matters as much as endianness: the bytes for -16 read unsigned are 4,294,967,280. Normalizing to a positive height plus a flag gives callers one simple shape.',
   }),
   parsonsEx({
@@ -679,7 +704,7 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
     prompt: 'Find the dimensions in this JPEG header (hex): `FF D8 | FF E0 00 10 <14 bytes> | FF DB 00 43 <65 bytes> | FF C0 00 11 08 01 E0 02 80 03 ...`',
     steps: [
       { text: '`FF D8` is the start-of-image marker. The next marker starts at offset 2: `FF E0` (an APP0 segment), followed by a big-endian length `00 10` = 16.',
-        question: 'Does the length 16 include the 2 marker bytes?', options: ['No; it counts itself (2 bytes) plus the payload', 'Yes, it counts the marker too', 'It counts only the payload'], answer: 0 },
+        question: 'Does the length 16 include the 2 marker bytes?', options: ['No; it counts itself (2 bytes) plus the payload', 'Yes, it counts the two marker bytes too, before the payload', 'It counts only the payload'], answer: 0 },
       { text: 'A JPEG segment length counts the two length bytes plus the payload, but not the `FF xx` marker. So the next marker is at 2 + 2 + 16 = 20. There we find `FF DB` (a quantization table) with length `00 43` = 67.',
         question: 'Where is the next marker?', options: ['20 + 2 + 67 = 89', '20 + 67 = 87', '20 + 4 + 67 = 91'], answer: 0 },
       { text: 'At offset 89: `FF C0`, a start-of-frame (SOF0) segment with length 17. Its payload is: precision (1 byte), height (2 bytes), width (2 bytes), components.',
@@ -723,6 +748,9 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.throws(() => mod.pngChunks(liar), /truncated/);
         assert.throws(() => mod.pngChunks(Buffer.concat([png(4, 4)])), /truncated/);
         assert.throws(() => mod.pngChunks(gif(1, 1)), /not a png/);`),
+      t('stops at IEND even when bytes follow', R`${has('pngChunks')}${IMG}
+        const file = Buffer.concat([png(4, 4), chunk('IEND', Buffer.alloc(0)), Buffer.from([1, 2, 3])]);
+        assert.deepStrictEqual(mod.pngChunks(file), [{ type: 'IHDR', length: 13 }, { type: 'IEND', length: 0 }]);`),
     ],
     hints: ['Each chunk occupies `12 + length` bytes in total.', 'Check `pos + 8` before reading the header and `pos + 12 + length` before accepting the chunk.'],
     explanation: 'The second check is the important one: a crafted file can claim a chunk length of nearly 4 GB, and code that trusts it will read out of bounds or allocate huge buffers. Bounds-checking every jump is the core habit of safe binary parsing.',
@@ -750,6 +778,10 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.deepStrictEqual(mod.checkPixelBudget(gif(100, 101), 10_000), { ok: false, reason: 'too many pixels' });
         assert.deepStrictEqual(mod.checkPixelBudget(png(0, 10), 100), { ok: false, reason: 'zero dimension' });
         assert.deepStrictEqual(mod.checkPixelBudget(Buffer.from('hello'), 100), { ok: false, reason: 'unknown format' });`),
+      t('exactly maxPixels is allowed; a zero GIF height is a zero dimension', R`${has('checkPixelBudget')}${IMG}
+        assert.deepStrictEqual(mod.checkPixelBudget(png(100, 100), 10000), { ok: true, width: 100, height: 100 });
+        assert.deepStrictEqual(mod.checkPixelBudget(png(4, 4), 15), { ok: false, reason: 'too many pixels' });
+        assert.deepStrictEqual(mod.checkPixelBudget(gif(5, 0), 100), { ok: false, reason: 'zero dimension' });`),
     ],
     hints: ['Try the PNG parser, then the GIF parser: `pngSize(buf) ?? gifSize(buf)`.', 'Compare the product with the budget.'],
     explanation: 'A 33-byte PNG header can claim 50,000 x 50,000 pixels, which is 10 GB of RGBA when decoded. Checking the header before handing the file to an image library is cheap and stops that attack. The budget is in pixels because memory use scales with pixels, not file size.',
@@ -788,6 +820,11 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.equal(mod.imageInfo(Buffer.alloc(0)), null);
         assert.equal(mod.imageInfo(Buffer.from('BM')), null);
         assert.equal(mod.imageInfo(png(1, 1).subarray(0, 23)), null);`),
+      t('GIF87a, a bottom-up BMP, and a BMP with no width', R`${has('imageInfo')}${IMG}
+        const old = gif(3, 4); old.write('GIF87a', 0, 'latin1');
+        assert.deepStrictEqual(mod.imageInfo(old), { type: 'gif', width: 3, height: 4 });
+        assert.deepStrictEqual(mod.imageInfo(bmp(10, 20)), { type: 'bmp', width: 10, height: 20 });
+        assert.equal(mod.imageInfo(bmp(0, 5)), null);`),
     ],
     hints: ['Write one small parser per format, each returning `null` when it does not recognize the data.', 'Try them in turn and return the first match.'],
     explanation: 'A list of independent, defensive parsers is easy to extend with new formats. Because each parser checks its own signature and length, the order does not affect correctness, and short or unknown input falls through to `null`.',
@@ -907,6 +944,9 @@ JPEG and the rest of PNG are sequences of **segments** (chunks), each with a typ
         assert.equal(mod.pngText(plain.subarray(0, plain.length - 1)), null);
         assert.equal(mod.pngText(Buffer.concat([png(1, 1)])), null);
         assert.equal(mod.pngText(gif(1, 1)), null);`),
+      t('empty text, zero bytes inside text, nothing after IEND', R`${has('pngText')}${IMG}
+        const file = Buffer.concat([png(1, 1), chunk('tEXt', Buffer.from('Comment\0', 'latin1')), chunk('tEXt', Buffer.from('Key\0a\0b', 'latin1')), chunk('IEND', Buffer.alloc(0)), chunk('tEXt', Buffer.from('Late\0x', 'latin1'))]);
+        assert.deepStrictEqual(mod.pngText(file), { Comment: '', Key: 'a\0b' });`),
     ],
     hints: ['Reuse the chunk walk, with a bounds check before using each chunk.', 'Inside a `tEXt` chunk, `data.indexOf(0)` finds the separator.'],
     explanation: 'The same bounds-checked walk as the JPEG challenge, applied to PNG chunks, extracts metadata such as titles and authors. Text chunks are also where unexpected personal data hides, which is why many upload pipelines strip metadata before publishing images.',

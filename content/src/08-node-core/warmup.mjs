@@ -61,9 +61,9 @@ These exercises re-test those habits before the runtime lessons start.
       prompt: 'Why do Node.js Core exercises take `env` or `argv` as parameters instead of reading `process.env` at the top of the module?',
       options: [
         '`process.env` is not available in ES modules',
-        'Top-level reads run once at import time and tie the module to global state, so tests cannot supply their own values',
+        'Top-level reads run once at import, so tests cannot pass their own values',
         'Parameters are faster than property access',
-        'Node forbids reading `process` outside a function',
+        'Node forbids reading `process` outside a function body in an ES module file',
       ],
       answer: 1,
       skills: ['modules'],

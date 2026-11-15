@@ -60,8 +60,8 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
       prompt:
         'A middleware validates `req.body`. When the body is invalid it calls `res.status(400).json(...)`. What should it do next?',
       options: [
-        'Call `next()` so the route handler can log the error',
-        'Return without calling `next()`',
+        'Call `next()` so that the route handler can log the error and answer the request',
+        'Return without calling `next()`: the response is already sent',
         'Throw an error so Express retries the request',
         'Call `next()` and also `res.end()` to be safe',
       ],
@@ -182,7 +182,16 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
           `db.exec(${JSON.stringify(SEED)});\n` +
           `const rows = db.prepare(mod.query).all(${params.join(', ')}).map((r) => ({ ...r }));\n` +
           `assert.deepStrictEqual(rows, ${JSON.stringify(expectedRows(params))});`,
-      })),
+      })).concat([{
+        name: 'the order comes from ORDER BY, not from how SQLite scans the table',
+        code:
+          "const { DatabaseSync } = await import('node:sqlite');\n" +
+          "const db = new DatabaseSync(':memory:');\n" +
+          `db.exec(${JSON.stringify(SEED)});\n` +
+          "db.exec('PRAGMA reverse_unordered_selects = ON');\n" +
+          'const rows = db.prepare(mod.query).all(0).map((r) => ({ ...r }));\n' +
+          `assert.deepStrictEqual(rows, ${JSON.stringify(expectedRows([0]))});`,
+      }]),
       hints: [
         '`FROM todos JOIN users ON users.id = todos.user_id`.',
         'Alias the name column: `users.name AS owner`, and filter with `WHERE todos.done = ?`.',
@@ -262,6 +271,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
             assert.strictEqual(mod.toggleTodo(state, 99), state);
           `,
         },
+        { name: 'toggling twice flips back, and the input state is never changed', code: "const state = Object.freeze({ filter: 'all', todos: Object.freeze([Object.freeze({ id: 1, title: 'a', done: false }), Object.freeze({ id: 2, title: 'b', done: true })]) }); const once = mod.toggleTodo(state, 2); assert.equal(once.todos[1].done, false); assert.equal(once.todos[0], state.todos[0]); const twice = mod.toggleTodo(once, 2); assert.deepStrictEqual(twice, { filter: 'all', todos: [{ id: 1, title: 'a', done: false }, { id: 2, title: 'b', done: true }] }); assert.equal(state.todos[1].done, true);" },
       ],
       hints: ['Spread the state, then replace `todos` with a mapped copy.', 'Check first whether any todo matches; if none does, return `state`.'],
       explanation:
@@ -272,7 +282,7 @@ Line by line: the guard checks the header. On failure it responds with 401 and *
       prompt: '`POST /todos` succeeds and inserts a row. Which response best follows HTTP semantics?',
       options: [
         '`200` with `{ ok: true }`',
-        '`201` with the created todo',
+        '`201` with the created todo (including its new id)',
         '`204` with no body',
         '`302` redirecting to `/todos`',
       ],

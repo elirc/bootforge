@@ -1178,7 +1178,7 @@ This lesson's exercises *are* the worked examples. Try this routine on each one:
     prompt: "Goal: a typed `Alert` with `tone: 'info' | 'warning' | 'error'`, a message, and an optional `onDismiss`. A dismiss button appears only when `onDismiss` is given.",
     steps: [
       { text: "Start with the props: `interface AlertProps { tone: 'info' | 'warning' | 'error'; message: string; onDismiss?: () => void }`.",
-        question: 'How should the tone map to an icon so that adding a fourth tone forces an update?', options: ['`const icons: Record<AlertProps["tone"], string> = { ... }`', '`const icons: Record<string, string> = { ... }`', 'A switch with a `default` that returns ""'], answer: 0 },
+        question: 'How should the tone map to an icon so that adding a fourth tone forces an update?', options: ['`const icons: Record<AlertProps["tone"], string> = { ... }`', '`const icons: Record<string, string> = { ... }` with every tone listed', 'A switch with a `default` that returns ""'], answer: 0 },
       { text: "`Record<AlertProps['tone'], string>` must have a key for every tone. A `Record<string, string>` or a catch-all default would let a new tone ship without an icon.",
         question: 'How do you render the dismiss button only when `onDismiss` exists?', options: ['Build the children array and add the button only `if (onDismiss)`', 'Always render it with `onClick: onDismiss`'], answer: 0 },
       { text: 'A button with `onClick: undefined` would render but do nothing, which is worse than no button. Add it conditionally.',
@@ -1258,7 +1258,7 @@ This lesson's exercises *are* the worked examples. Try this routine on each one:
     prompt: "Goal: add `{ type: 'rename'; id: number; text: string }` to an existing `TodoAction` union whose reducer has a `never` check in its default branch.",
     steps: [
       { text: "You add the new member to the union type and save. You have not touched the reducer yet.",
-        question: 'What does the compiler report?', options: ['An error at `const _exhaustive: never = action;`', 'Nothing until runtime', 'An error at every dispatch site'], answer: 0 },
+        question: 'What does the compiler report?', options: ['An error at `const _exhaustive: never = action;`', 'Nothing until runtime', 'An error at every dispatch site that sends the new action'], answer: 0 },
       { text: "In the default branch, `action` can still be the `rename` member, which is not assignable to `never`. The compiler points straight at the reducer.",
         question: "Inside the new `case 'rename':`, which fields can you read from `action`?", options: ['`id` and `text`', 'Only `type`', 'Any field, because it is a union'], answer: 0 },
       { text: "The switch narrowed `action` to the rename member. Write the case with `map` and spread: replace the matching todo's text.",
@@ -1324,7 +1324,7 @@ This lesson's exercises *are* the worked examples. Try this routine on each one:
       { text: "After typing, `values = { email: '', password: 'abc' }` and `touched = { password: true }` (the user blurred the field). Running the rules gives the errors record.",
         question: 'What is `errors`?', options: ["`{ email: 'Required', password: 'Must be at least 8 characters' }`", "`{ password: 'Must be at least 8 characters' }`"], answer: 0 },
       { text: "Validation runs for every field, touched or not. But only touched fields show their errors.",
-        question: 'Before Submit, which errors are visible?', options: ['Only the password error', 'Both errors', 'None'], answer: 0 },
+        question: 'Before Submit, which errors are visible?', options: ['Only the password error', 'Both errors, email first', 'None'], answer: 0 },
       { text: "Clicking Submit is the gesture that says \"show me everything\": `markAllTouched` sets every field to touched.",
         question: 'After `markAllTouched`, is `canSubmit` true?', options: ['No, the errors record is not empty', 'Yes, every field is touched'], answer: 0 },
       { text: "Both errors are now visible and the submit is blocked.\n\n```ts\nconst errors = validateAll(values, rules);\nconst submitted = markAllTouched(state);\nconst visible = visibleErrors({ ...submitted, errors });\nconst canSubmit = Object.keys(errors).length === 0;   // derived, never stored\n```\n\n`touched` controls what is shown; `errors` alone controls whether submitting is allowed." },

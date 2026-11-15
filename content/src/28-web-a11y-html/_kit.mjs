@@ -46,7 +46,7 @@ export function cases({ slug, title, prompt, fn, params = '', starter, sol, case
     difficulty,
     starter: starter ?? starterFor(fn, params),
     solution: sol,
-    cases: cs.map(([args, expect]) => ({ args, expect })),
+    cases: cs.map(([args, expect, label]) => ({ args, expect, ...(label ? { label } : {}) })),
     hints,
     explanation: why,
     ...(skills ? { skills } : {}),

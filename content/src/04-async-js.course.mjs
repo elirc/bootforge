@@ -4,6 +4,7 @@ import practiceLab from './04-async-js/practice-lab.mjs';
 
 export default {
   id: 'async-js',
+  strict: true,
   order: 4,
   title: 'Asynchronous JavaScript',
   description:

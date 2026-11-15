@@ -8,6 +8,7 @@ import practiceLab from './34-dom-browser/practice-lab.mjs';
 export default {
   id: 'dom-browser',
   order: 34,
+  strict: true,
   track: 'frontend',
   title: 'DOM & Browser APIs',
   description:

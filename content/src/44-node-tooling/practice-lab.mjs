@@ -249,7 +249,7 @@ In toolchain work, most bugs are exactly this size: \`dependencies\` instead of 
     title: 'Parsing env values correctly',
     prompt: 'Fill in the blanks so `PORT` becomes a number, `DEBUG` is only true for the text `"true"`, and the real environment wins over the `.env` file.',
     template: "const merged = { ...fileVars, ...___ };\nconst port = ___(merged.PORT ?? '3000');\nconst debug = merged.DEBUG ___ 'true';",
-    blanks: [['processEnv', 'process.env'], ['Number', 'parseInt'], ['===']],
+    blanks: [['processEnv', 'process.env'], ['Number', 'parseInt'], ['===', '==']],
     hints: ['With object spread, the last source wins.'],
     explanation: 'Spreading the real environment last gives it precedence. `Number` converts the string to a number. Comparing with `=== "true"` avoids the trap where `Boolean("false")` is `true`.',
   }),
@@ -568,7 +568,7 @@ Question at a checkpoint: *the registry has \`2.0.0\`, \`2.3.1\`, \`2.4.0-beta.1
     prompt: 'The registry has `1.8.0`, `1.9.4`, `1.10.0`, `1.11.0-rc.1`, and `2.0.0` for a package. `package.json` says `"^1.9.0"`, and there is no lockfile yet.',
     steps: [
       { text: 'Expand the range first: `^1.9.0` means `>=1.9.0 <2.0.0`.',
-        question: 'Which versions are inside that numeric window?', options: ['`1.9.4`, `1.10.0`, `1.11.0-rc.1`', '`1.9.4` only', 'All of them except `1.8.0`'], answer: 0 },
+        question: 'Which versions are inside that numeric window?', options: ['`1.9.4`, `1.10.0`, `1.11.0-rc.1`', '`1.9.4` only', 'All of them except `1.8.0`, prereleases too'], answer: 0 },
       { text: '`1.8.0` is too low and `2.0.0` is the excluded upper bound. Three candidates remain, compared numerically: `1.10.0` is higher than `1.9.4`.',
         question: 'Is `1.11.0-rc.1` allowed?', options: ['Yes, it is the newest in the window', 'No, the range mentions no prerelease of 1.11.0'], answer: 1 },
       { text: 'Prereleases only match ranges that opt in for the same `major.minor.patch`. So the candidates are `1.9.4` and `1.10.0`.',
@@ -585,7 +585,7 @@ Question at a checkpoint: *the registry has \`2.0.0\`, \`2.3.1\`, \`2.4.0-beta.1
     prompt: 'A teammate added `pino` to `package.json` by hand and pushed. Locally everything works. In CI, `npm ci` fails immediately.',
     steps: [
       { text: 'Start from the CI command. `npm ci` installs exactly what the lockfile says and refuses to modify it.',
-        question: 'What does `npm ci` check before installing?', options: ['That the lockfile satisfies every dependency in package.json', 'That node_modules is up to date', 'Nothing, it always installs the newest versions'], answer: 0 },
+        question: 'What does `npm ci` check before installing?', options: ['That the lockfile satisfies every dependency in package.json', 'That node_modules is up to date', 'Nothing, it always installs the newest versions allowed by the ranges'], answer: 0 },
       { text: 'The lockfile has no entry for `pino`, because nobody ran `npm install` after editing `package.json`. `npm ci` reports the lockfile as out of sync and exits.',
         question: 'Why did it work on the teammate\'s machine?', options: ['Their node_modules already had pino from an earlier experiment', 'Local installs ignore package.json', 'pino is a builtin module'], answer: 0 },
       { text: 'Local `node_modules` can contain anything left over from earlier installs, which hides the missing lockfile entry. CI starts clean, so it sees the truth.',

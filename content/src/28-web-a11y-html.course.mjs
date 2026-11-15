@@ -7,6 +7,7 @@ import practiceLab from './28-web-a11y-html/practice-lab.mjs';
 
 export default {
   id: 'web-a11y-html',
+  strict: true,
   order: 28,
   title: 'Semantic HTML, Forms & Accessibility',
   description:

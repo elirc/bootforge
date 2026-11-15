@@ -59,7 +59,7 @@ The general move is called extracting a pure core: compute the DECISION as plain
       options: [
         'It is slow; cache the Date object',
         'Its result depends on when the test runs; pass the date (or a clock function) in as a parameter',
-        'Dates cannot be compared in JavaScript; use timestamps',
+        'Dates cannot be compared in JavaScript; use numeric timestamps in milliseconds everywhere in the code instead',
         'It needs more assertions per test',
       ],
       answer: 1,
@@ -106,7 +106,7 @@ The general move is called extracting a pure core: compute the DECISION as plain
         { args: [86400000, -1], expect: 0 },
         { args: [1700000000000, 0], expect: 1700000000000 },
       ],
-      hints: ['86400000 = 24 * 60 * 60 * 1000.'],
+      hints: ['86400000 = 24 * 60 * 60 * 1000.', "Return `epochMs + days * 86400000`. A negative `days` subtracts without any special case."],
       explanation:
         'Because the current time is a parameter rather than a call to the clock, every case is a fixed pair of integers with one hand-computable answer — the test suite is a table. Compare testing a version that computed "days from now" internally: every expected value would expire the moment it was written.',
     }),
@@ -149,7 +149,7 @@ The general move is called extracting a pure core: compute the DECISION as plain
         },
         { name: 'works from an empty log', code: "assert.deepStrictEqual(mod.appendLog([], 'first'), ['first']);" },
       ],
-      hints: ['Spread the old array into a new literal and add the entry at the end.'],
+      hints: ['Spread the old array into a new literal and add the entry at the end.', "`return [...log, entry];` and never call `push` on `log`, which would change the caller's array."],
       explanation:
         'push would be shorter, but it turns the function into a hidden output: every other holder of the same array sees the change. Returning a fresh array keeps old references valid — which is exactly what makes snapshots in tests, undo stacks, and React state updates work. The identity assertion (notStrictEqual) is how a test states that requirement.',
     }),
@@ -175,7 +175,7 @@ The general move is called extracting a pure core: compute the DECISION as plain
           code: "assert.equal(mod.withStatus({ id: 2, status: 'new' }, 'cancelled').status, 'cancelled');",
         },
       ],
-      hints: ['Spread order first; a later property wins the collision.'],
+      hints: ['Spread order first; a later property wins the collision.', "`return { ...order, status };` replaces an existing status in the copy and leaves `order` untouched."],
       explanation:
         'Property order in the literal is the whole trick: spreading first and writing status after means the new value wins. The mutation test is the valuable one — it would catch the tempting order.status = status shortcut, which silently corrupts the caller’s object and every test fixture that gets reused after it.',
     }),
@@ -339,7 +339,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
       options: [
         'It makes the function run faster',
         'Tests can set the time to any fixed instant — including exactly on a boundary — and get deterministic results',
-        'It avoids importing the Date module, which is deprecated',
+        'It avoids importing the Date module, which is deprecated in current Node versions and will be removed in the next release',
         'It prevents the function from ever being async',
       ],
       answer: 1,
@@ -353,7 +353,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
       title: 'The simplest fake logger',
       prompt: 'Code under test calls deps.log(message). What is the standard test fake, and what does the test assert?',
       options: [
-        'A real file logger writing to a temp directory; assert the file exists',
+        'A real file logger writing to a temp directory; assert the file exists, then delete the directory after each test',
         'const messages = []; pass (m) => messages.push(m); assert on the exact contents of messages',
         'console.log, because it is built in',
         'A logger that throws, to prove logging is optional',
@@ -379,7 +379,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
         { args: [{ createdAt: 1000, ttlMs: 500 }, 1501], expect: true },
         { args: [{ createdAt: 0, ttlMs: 1 }, 0], expect: false },
       ],
-      hints: ['createdAt + ttlMs is the expiry instant; compare now against it with >=.'],
+      hints: ['createdAt + ttlMs is the expiry instant; compare now against it with >=.', "`return now >= session.createdAt + session.ttlMs;` so the exact expiry instant already counts as expired."],
       explanation:
         'The three consecutive timestamps 1499/1500/1501 are the signature of injected-clock testing: they bracket the boundary that the contract defines as inclusive, which would be unreachable with a live clock. Session-expiry off-by-ones are real security bugs — a > where >= belongs keeps dead sessions alive for one extra instant.',
     }),
@@ -398,7 +398,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
         { args: [1000, 600, 2000], expect: true },
         { args: [1000, 0, 1000], expect: true },
       ],
-      hints: ['Exactly intervalMs elapsed counts as due.'],
+      hints: ['Exactly intervalMs elapsed counts as due.', "`return now - lastRun >= intervalMs;`, with `>=` rather than `>`."],
       explanation:
         'Schedulers are usually tested with sleeps and real timers, which makes them slow and flaky; expressed as pure arithmetic over an injected now, the due-check becomes three instant assertions around the boundary. The zero-interval case documents a useful degenerate contract: a task with no interval is always due.',
     }),
@@ -421,7 +421,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
         { args: [0, 100], expect: [] },
         { args: [5, 1], expect: [1, 2, 4, 8, 16] },
       ],
-      hints: ['Array.from with a length and a map function builds the sequence in one expression.'],
+      hints: ['Array.from with a length and a map function builds the sequence in one expression.', "`Array.from({ length: attempts }, (_, k) => baseMs * 2 ** k)` returns `[]` for zero attempts."],
       explanation:
         'Real retry systems add random jitter — and become untestable exactly then, unless the randomness is injected like the clock was. Computing the deterministic schedule as a pure function isolates the doubling logic where a table of cases pins it exactly; jitter can be layered on top as rand-parameterized decoration with its own tests.',
     }),
@@ -447,7 +447,7 @@ Two design rules make injection pleasant. Inject at the boundary of the unit, no
           code: "const record = { id: 2 }; mod.stampRecord(record, () => 5); assert.deepStrictEqual(record, { id: 2 });",
         },
       ],
-      hints: ['The clock is already a function — call it once and put the result in the copy.'],
+      hints: ['The clock is already a function — call it once and put the result in the copy.', "`return { ...record, createdAt: clock() };` calls the injected clock exactly once, so a fake clock in the test decides the value."],
       explanation:
         'The test passes () => 1700000000000 and can therefore assert the ENTIRE result object with deepStrictEqual — impossible if the function called Date.now() itself, where the best a test could do is a vague is-it-recent range check. One parameter turns an approximate assertion into an exact one.',
     }),

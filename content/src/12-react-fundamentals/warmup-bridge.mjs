@@ -90,6 +90,7 @@ console.log(toggled[0] === todos[0]);  // true: unchanged items are reused
       cases: [
         { args: [{ id: 1, name: 'Ada', role: 'admin' }, 'Grace'], expect: { id: 1, name: 'Grace', role: 'admin' } },
         { args: [{ id: 2, name: 'Bo' }, 'Bob'], expect: { id: 2, name: 'Bob' } },
+        { args: [{"id":1,"name":"Linus","role":"admin"},"Ken"], expect: {"id":1,"name":"Ken","role":"admin"}, label: 'another input' },
       ],
       solution: code`
         export function renameUser(user, name) {
@@ -97,7 +98,7 @@ console.log(toggled[0] === todos[0]);  // true: unchanged items are reused
         }
       `,
       skills: ['immutability'],
-      hints: ['Spread the old user, then list the field that changes.'],
+      hints: ['Spread the old user, then list the field that changes.', "return { ...user, name: newName };"],
       explanation:
         '`{ ...user, name }` copies every field and then overrides `name`, because later keys win. The tests also check that the input is unchanged and that you returned a different object. React needs both before it will notice the update.',
     }),
@@ -119,7 +120,7 @@ console.log(toggled[0] === todos[0]);  // true: unchanged items are reused
         }
       `,
       skills: ['immutability', 'data-transformation'],
-      hints: ['filter keeps everything except the one you want gone.'],
+      hints: ['filter keeps everything except the one you want gone.', "return items.filter((item) => item.id !== id);"],
       explanation:
         '`filter` always returns a new array, even when nothing is removed, so it is the standard immutable delete. `splice` would remove the item from the caller\'s array, and the tests would catch that mutation.',
     }),
@@ -145,7 +146,7 @@ console.log(toggled[0] === todos[0]);  // true: unchanged items are reused
         }
       `,
       skills: ['data-transformation'],
-      hints: ['filter → map → sort. Sorting is safe here because map already made a new array.'],
+      hints: ["Three steps on the people array: keep the adults, take their names, put the names in order.", 'filter → map → sort. Sorting is safe here because map already made a new array.'],
       explanation:
         'The chain reads like the requirement: keep adults, take their names, order them. Calling `sort` at the end is safe because it sorts the brand-new array `map` returned, not `people`. Calling `people.sort(...)` directly would have reordered the caller\'s data.',
     }),
@@ -168,7 +169,7 @@ console.log(toggled[0] === todos[0]);  // true: unchanged items are reused
         }
       `,
       skills: ['data-transformation'],
-      hints: ['Object.fromEntries takes [key, value] pairs.'],
+      hints: ['Object.fromEntries takes [key, value] pairs.', "return Object.fromEntries(items.map((item) => [item.id, item]));"],
       explanation:
         'Mapping each item to an `[id, item]` pair and passing the pairs to `Object.fromEntries` builds the lookup table in one expression. Duplicate keys resolve to the last pair. A table like this makes "find the selected item" a single property lookup, which comes up again when you derive view data from state.',
     }),

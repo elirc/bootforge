@@ -72,3 +72,44 @@ export const MULBERRY = `function mulberry32(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }`;
+
+/**
+ * Wave 17 (council roadmap: "reorder the mock loops so the reference answer comes after the attempt").
+ * Builds a cold-attempt lesson that goes BEFORE a case's answer lesson: the interviewer prompt alone, and a
+ * written mock graded on the same Mid/Senior rubric as the case's `written-<case>-mock`. The model answer,
+ * the numbers worked out and the hidden requirements stay in the next lesson, so the learner commits to an
+ * answer first and reads the reference second. New ids only (`<case>-cold` / `written-<case>-cold`).
+ */
+export function coldAttempt(answerLesson, caseTitle) {
+  const mock = answerLesson.exercises.find((e) => e.type === 'written' && e.id.endsWith('-mock'));
+  if (!mock) throw new Error(`coldAttempt: ${answerLesson.id} has no written-*-mock exercise`);
+  const { reviewOf: _ignored, ...rest } = mock;
+  const exercise = {
+    ...rest,
+    id: mock.id.replace(/-mock$/, '-cold'),
+    title: `Cold attempt: ${caseTitle}`,
+    prompt: mock.prompt + '\n\nThis is a cold attempt: you have not seen this case\'s model answer yet. Write what you would say in the room, then compare it with the rubric.',
+    hints: [
+      'Start with what you were not told: what must never happen twice, what must stay fast, and what changes over time.',
+      'Put a number on the busiest moment before you choose components, then name the one mechanism an interviewer will probe hardest.',
+    ],
+    explanation: mock.explanation + ' The next lesson walks the full model answer; read it now and note what your attempt missed.',
+  };
+  const lessonId = answerLesson.id.replace(/-answer$/, '-cold');
+  return {
+    id: lessonId,
+    title: `${caseTitle}: try it cold`,
+    explanation: [
+      '## Try it before you read the answer',
+      '',
+      'This case starts the way the interview does: with a prompt and a blank page. The next lesson walks a complete model answer, so attempt it first. You remember a model answer better when you have already tried the problem yourself.',
+      '',
+      '1. Set a timer for 15 minutes.',
+      '2. Write the answer you would give: requirements (including the unstated ones), numbers, data model, the core flow, failure handling, and what you would deep-dive next.',
+      '3. Submit and check yourself against the Mid and Senior bars, then open the next lesson and compare.',
+      '',
+      'No reading ahead: the point is to find out what you would have said.',
+    ].join('\n'),
+    exercises: [exercise],
+  };
+}

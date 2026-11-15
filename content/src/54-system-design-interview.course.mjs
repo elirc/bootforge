@@ -8,6 +8,7 @@ import practiceLab from './54-system-design-interview/practice-lab.mjs';
 export default {
   id: 'system-design-interview',
   order: 54,
+  strict: true,
   track: 'system-design',
   title: 'System Design Interview Practice',
   description:

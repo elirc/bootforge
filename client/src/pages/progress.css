@@ -1,0 +1,70 @@
+/* Progress area: tabs, mastery map, weekly review, review overlay on the heatmap. */
+.progress-page, .stats-page, .learning-page { --ms-independent: var(--green); --ms-assisted: var(--gold); --ms-retried: #db6d28; --ms-tested: var(--accent); --ms-due: var(--red); }
+[data-theme='light'] .progress-page, [data-theme='light'] .stats-page, [data-theme='light'] .learning-page { --ms-retried: #bc4c00; }
+
+.progress-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 8px; }
+.progress-tab { padding: 8px 12px; min-height: 44px; display: inline-flex; align-items: center; border-radius: var(--radius); color: var(--muted); text-decoration: none; font-weight: 500; }
+.progress-tab:hover { background: var(--bg2); color: var(--text); }
+.progress-tab.active { background: var(--bg3); color: var(--text); box-shadow: inset 0 -2px 0 var(--accent); }
+.progress-tab:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+/* Heatmap overlay: days with cleared reviews get an inner ring. */
+.stats-page .heat-cell.has-reviews { box-shadow: inset 0 0 0 2px var(--accent); }
+.heatmap-legend .heat-cell.has-reviews { box-shadow: inset 0 0 0 2px var(--accent); margin-left: 10px; }
+
+/* Mastery map */
+.mastery-controls { display: grid; gap: 6px; max-width: 520px; margin: 12px 0; }
+.mastery-legend { list-style: none; padding: 0; margin: 10px 0 16px; display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.88rem; }
+.mastery-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.mastery-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 3px; flex-shrink: 0; border: 1px solid var(--border); }
+.mastery-grid { display: grid; gap: 14px; }
+.mastery-row { display: grid; gap: 6px; }
+.mastery-row.lab { margin-top: 8px; padding-top: 12px; border-top: 1px dashed var(--border); }
+.mastery-module { font-size: 0.95rem; margin: 0; overflow-wrap: anywhere; }
+.mastery-row.lab .mastery-module { color: var(--muted); }
+.mastery-cells { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.mastery-cell { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 6px; border: 1px solid var(--border); text-decoration: none; color: var(--bg); font-weight: 700; }
+.mastery-cell:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+.mastery-cell:hover { filter: brightness(1.1); }
+.mastery-check { font-size: 0.9rem; line-height: 1; }
+.mastery-legend .mastery-check { color: var(--text); }
+.ms-independent { background: var(--ms-independent); }
+.ms-assisted { background: var(--ms-assisted); }
+.ms-retried { background: var(--ms-retried); }
+.ms-tested-out { background: var(--ms-tested); }
+.ms-review-due { background: var(--bg2); border: 2px solid var(--ms-due); color: var(--ms-due); }
+.ms-started { background: repeating-linear-gradient(45deg, var(--bg3), var(--bg3) 4px, var(--bg2) 4px, var(--bg2) 8px); color: var(--text); }
+.ms-new { background: var(--bg2); color: var(--text); }
+.mastery-row.lab .mastery-cell { width: 36px; height: 36px; }
+.mastery-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.mastery-list li > a { min-width: 0; overflow-wrap: anywhere; }
+
+/* Learning page review cards */
+.review-covers { margin: 0; overflow-wrap: anywhere; }
+.reread-card { border-left: 3px solid var(--ms-due); }
+.reread-grid { margin-bottom: 12px; }
+
+/* Weekly review */
+.week-copy { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.week-days { list-style: none; margin: 0; display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; align-items: end; }
+.week-days li { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0; text-align: center; }
+.week-bar { display: flex; flex-direction: column-reverse; width: 100%; max-width: 40px; height: 110px; background: var(--bg3); border-radius: 4px; overflow: hidden; }
+.week-bar-reviews { background: var(--accent); }
+.week-bar-solves { background: var(--green); }
+.week-day-label { overflow-wrap: anywhere; }
+.week-key { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 4px 0 8px; vertical-align: middle; }
+.week-key.reviews { background: var(--accent); }
+.week-key.solves { background: var(--green); }
+.week-skills { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.week-skills li { display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.skill-progress .retried { background: var(--ms-retried); }
+.retried-text { color: var(--ms-retried); }
+
+@media (max-width: 700px) {
+  .week-copy { align-items: flex-start; }
+  .week-skills { grid-template-columns: 1fr; }
+  .week-days { gap: 3px; }
+  .week-days .muted.small { font-size: 0.7rem; }
+  .mastery-cell { width: 40px; height: 40px; }
+  .progress-tab { padding: 8px 10px; }
+}

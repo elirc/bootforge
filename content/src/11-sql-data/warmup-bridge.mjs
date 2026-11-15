@@ -99,7 +99,7 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
         }
       `,
       skills: ['data-transformation'],
-      hints: ['Start with {} and add 1 to the bucket for row[key].'],
+      hints: ["Use the value of row[key] as the bucket name; each row adds one to its bucket.", 'Start with {} and add 1 to the bucket for row[key].'],
       explanation:
         'One pass with a bucket per distinct value is exactly what `SELECT status, COUNT(*) FROM orders GROUP BY status` computes. The `?? 0` starts a bucket the first time a value appears.',
     }),
@@ -178,6 +178,7 @@ The loop visits every row once. \`spent[o.customer] ?? 0\` starts a new group th
           expect: [{ title: 'Hello', author: 'Grace' }, { title: 'Intro', author: 'Ada' }, { title: 'Orphan', author: null }],
         },
         { args: [[], [{ id: 1, name: 'Ada' }]], expect: [] },
+        { args: [[{"id":3,"userId":16,"title":"Grace"},{"id":2,"userId":7,"title":"Linus"},{"id":1,"userId":7,"title":"Grace"}],[{"id":1,"name":"Margaret"},{"id":2,"name":"Linus"}]], expect: [{"title":"Grace","author":null},{"title":"Linus","author":null},{"title":"Grace","author":null}], label: 'another input' },
       ],
       starter: 'export function withAuthors(posts, users) {\n  // your code here\n}\n',
       solution: code`

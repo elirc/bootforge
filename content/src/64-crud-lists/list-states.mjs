@@ -1,6 +1,7 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
-import { crudHelpers, pureFnEx } from '../_crud.mjs';
-import { ticketAssigneeFilter } from './_tickets.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, parsonsEx, fillEx, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB } from '../_crud.mjs';
+
+const TASKS_SQL = "db.exec(\"CREATE TABLE tasks(id INTEGER PRIMARY KEY, title TEXT, status TEXT, due_date TEXT, owner_id INTEGER); INSERT INTO tasks VALUES (1, 'Bravo', 'open', '2026-05-02', 7), (2, 'Alpha', 'done', '2026-05-09', 7), (3, 'Charlie', 'open', '2026-04-30', 8), (4, 'Delta', 'open', '2026-05-02', 7);\");";
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'list-states';
@@ -55,9 +56,9 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
     prompt: 'A user with 300 projects filters by `status = archived` and gets zero rows. What should the screen say?',
     options: [
       '"No projects match this filter" and Clear filters',
-      '"No projects yet. Create your first project."',
-      'A generic error panel with a Retry button',
-      'Nothing: the table header with an empty body',
+      '"No projects yet. Create your first project." with the onboarding illustration',
+      'A generic error panel saying something went wrong, with a Retry button',
+      'Nothing at all: the table header with an empty body underneath it',
     ],
     answer: 0,
     hints: ['Is the user\'s problem that nothing exists, or that nothing matches?'],
@@ -72,7 +73,6 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
   }),
   fnEx({
     slug: 'list-view',
-    tier: 'core',
     title: 'Derive the view state',
     prompt: 'Export `listView({ status, items, hasFilters })`. `status` is `"loading" | "error" | "success"`; `items` is `null` before the first successful load and otherwise an array (kept during refetches). Return `"loading"`, `"refreshing"`, `"error"`, `"error-stale"`, `"empty"`, `"no-matches"` or `"ready"` according to the table in the lesson.',
     fn: 'listView',
@@ -93,7 +93,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
       { args: [{ status: 'success', items: [], hasFilters: true }], expect: 'no-matches' },
       { args: [{ status: 'success', items: [{ id: 1 }], hasFilters: true }], expect: 'ready' },
     ],
-    hints: ['Branch on status first, then on whether you have rows from before.', 'Use three early returns: one for `loading`, one for `error`, and the rest is `success`. In the first two, `items === null` tells you whether there is anything from before to keep on screen.', 'Shape: `if (status === \'loading\') return items === null ? \'loading\' : \'refreshing\';`, the same pattern for `error`, then `items.length === 0` decides between `no-matches` and `empty` by `hasFilters`.'],
+    hints: ['Branch on status first, then on whether you have rows from before.', "`items === null` means nothing has loaded yet: loading becomes \"loading\" or \"refreshing\", error becomes \"error\" or \"error-stale\". Only a success with an empty array chooses between \"no-matches\" (filters on) and \"empty\"."],
     explanation: 'Two facts (request status and whether a previous result exists) give the loading/refreshing and error/stale splits. A third fact (filters active) splits empty from no-matches. Each state gets its own, more useful UI.',
     skills: ['state-management'],
   }),
@@ -114,7 +114,7 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
       { args: ['no-matches', { entity: 'invoices', filterCount: 3 }], expect: 'No invoices match 3 filters.' },
       { args: ['ready', { entity: 'projects', filterCount: 0 }], expect: null },
     ],
-    hints: ['Pluralise on `filterCount === 1`.', 'Two `if` statements on `view`, then `return null` for everything else. Build the strings with concatenation.', 'Shape of the second string: `\'No \' + entity + \' match \' + filterCount + \' \' + <filter or filters> + \'.\'`.'],
+    hints: ['Pluralise on `filterCount === 1`.', "Build the strings with the entity: `'No ' + entity + ' yet.'` for \"empty\", and `'No ' + entity + ' match ' + n + ' filter(s).'` for \"no-matches\". Any other view returns `null`."],
     explanation: 'Saying how many filters are active tells the user why the list is empty and hints at the fix. The "Clear filters" button sits next to this message.',
     skills: ['state-management'],
   }),
@@ -215,7 +215,6 @@ When a filter changes, the result set changes, so **page** goes back to 1 (page 
     explanation: 'Thinking through the transitions up front avoids blank flashes, misleading empty copy and lost context on errors.',
     skills: ['state-management'],
   }),
-  ticketAssigneeFilter,
 ]);
 
 // ---------- Lesson 2: saved views ----------
@@ -246,9 +245,24 @@ Line by line: \`legacy\` no longer exists, so it is dropped. \`owner\` maps to \
 
 Compare a **canonical** form: filter keys in sorted order, filter arrays sorted (\`['b', 'a']\` and \`['a', 'b']\` mean the same filter), and empty filters dropped. Sort and column order *are* meaningful, so compare them as-is.
 
+### Turning a view into a query
+
+A view (or the URL it produces, \`?sort=-dueDate&status=open\`) reaches the server as strings. Placeholders can bind the filter **values**, but not a column name or \`ASC\`/\`DESC\`, so the server maps each public name through an **allowlist**:
+
+\`\`\`js
+const SORTS = { title: 'title', dueDate: 'due_date', priority: 'priority_rank' };
+const desc = sort.startsWith('-');
+const key = desc ? sort.slice(1) : sort;
+if (!Object.hasOwn(SORTS, key)) return res.status(400).json({ error: 'unknown sort', allowed: Object.keys(SORTS) });
+const orderBy = SORTS[key] + (desc ? ' DESC' : ' ASC') + ', id ASC';
+\`\`\`
+
+Only strings you wrote ever reach the SQL text; the user picks among them. \`Object.hasOwn\` keeps \`constructor\` or \`__proto__\` from passing as a "known" key, and the \`id\` tie-breaker makes the order stable. Filters work the same way: an unknown filter key is a \`400\`, not silently ignored, so a typo (\`?stauts=open\`) does not return everything, and nobody can filter on a column you never meant to expose (\`?password_hash=...\`). A saved view is stored data, so it goes through the same allowlist every time it is applied.
+
 ### Common mistakes
 
 - Iterating only the saved columns, so new columns never appear for users with saved layouts.
+- Interpolating the saved sort into SQL (\`ORDER BY \${view.sort}\`). A stored value is still user input.
 - Resetting a user's whole layout whenever the column set changes.
 - Comparing filter objects with \`JSON.stringify\` directly, so key order makes an unchanged view look "modified".
 - Sharing a view by encoding its full state in a URL that breaks when columns are renamed. Share the view id instead.
@@ -260,7 +274,7 @@ Compare a **canonical** form: filter keys in sorted order, filter arrays sorted 
       'Their layout, plus `priority` appended with its default visibility',
       'Their saved layout exactly, with `priority` hidden because it was not part of what they saved',
       'The product\'s default layout, because saved layouts are discarded whenever the column set changes',
-      'An error banner asking them to re-create the saved view',
+      'An error banner asking them to delete and re-create the saved view before continuing',
     ],
     answer: 0,
     hints: ['Respect the user\'s choices, but they never chose to hide a column that did not exist.'],
@@ -332,7 +346,7 @@ Return \`[{ id, visible }]\`: first the saved columns in saved order, with renam
       { args: [[{ id: 'gone', visible: true }], [{ id: 'a', defaultVisible: false }, { id: 'b', defaultVisible: true }]], expect: ['b'] },
       { args: [[{ id: 'b', visible: true }, { id: 'a', visible: true }], [{ id: 'a', defaultVisible: true }, { id: 'b', defaultVisible: true }]], expect: ['b', 'a'] },
     ],
-    hints: ['Same two passes as the challenge, but collect only visible ids.', 'Keep a `Set` of known definition ids and a `Set` of ids already seen. Pass 1 walks `saved` and skips unknown or repeated ids; pass 2 walks `defs` for the ids pass 1 never saw.', 'Shape: in pass 1 `seen.add(col.id); if (col.visible) out.push(col.id);`, in pass 2 `if (!seen.has(def.id) && def.defaultVisible) out.push(def.id);`.'],
+    hints: ['Same two passes as the challenge, but collect only visible ids.', "Pass 1 walks `saved`, skipping ids not in `defs` and ids already seen, and pushes `col.id` when `col.visible`. Pass 2 appends each def never seen whose `defaultVisible` is true."],
     explanation: 'This is the render-time version of reconciliation. It is a pure function of the saved prefs and the current defs, so it is cheap to run on every render.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'saved-views', 'reconcile-columns'),
@@ -358,7 +372,7 @@ Return \`[{ id, visible }]\`: first the saved columns in saved order, with renam
       { args: [[{ id: 's1', scope: 'system', ownerId: null, isDefault: false }, { id: 'u1', scope: 'user', ownerId: 'U', isDefault: false }], { userId: 'U', teamId: 'T' }], expect: 's1' },
       { args: [[], { userId: 'U', teamId: 'T' }], expect: null },
     ],
-    hints: ['Try each rule in order; the first one that finds a view wins.', 'Write a small `pick(predicate)` that returns the id of the first matching view or `null`, and chain the four rules with `??`.', 'Shape: `pick((v) => v.scope === \'user\' && v.ownerId === userId && v.isDefault) ?? pick(<team rule>) ?? pick(<system default>) ?? pick(<any system view>)`.'],
+    hints: ['Try each rule in order; the first one that finds a view wins.', "Write `pick(pred) = views.find(pred)?.id ?? null` and chain the four rules with `??`: user default, team default, system default, then any system view."],
     explanation: 'Writing the fallback chain as ordered predicates makes the priority explicit and testable. Checking `ownerId` matters: another user\'s or another team\'s default must never leak into this user\'s screen.',
     skills: ['authorization'],
   }),
@@ -444,6 +458,113 @@ Permissions: personal views visible/editable by the owner only; team views visib
     hints: ['Treat views as records with owners, not as browser preferences.'],
     explanation: 'Saved views look like UI preferences but behave like shared records: they need ownership, permissions, a default rule and a migration story for the column set.',
     skills: ['schema-design', 'authorization'],
+  }),
+  codeEx({
+    slug: 'list-with-allowlisted-sort',
+    title: 'Apply a view\'s sort and filters safely (real SQLite)',
+    prompt: `Export \`listTasks(db, view)\` for \`tasks(id INTEGER PRIMARY KEY, title TEXT, status TEXT, due_date TEXT, owner_id INTEGER)\`. \`view\` is \`{ sort, filters }\` from a saved view or the URL, and every part of it is untrusted.
+
+- \`sort\` is a public name, optionally prefixed with \`-\` for descending: \`title\` → \`title\`, \`dueDate\` → \`due_date\`, \`status\` → \`status\`. Missing or empty → \`dueDate\` ascending. Always add \`id ASC\` as the tie-breaker.
+- \`filters\` may contain \`status\` and \`ownerId\` (→ \`owner_id\`), each compared with \`=\` and a bound value.
+- An unknown sort name (including anything that looks like SQL) → \`{ ok: false, status: 400, error: 'unknown sort' }\`; an unknown filter key → \`{ ok: false, status: 400, error: 'unknown filter', key }\` with the first unknown key. Nothing is queried in either case.
+- Success → \`{ ok: true, rows: [{ id, title }] }\`.
+
+Only your own fixed strings may appear in the SQL text.`,
+    starter: S('listTasks(db, view)'),
+    solution: `const SORTS = { title: 'title', dueDate: 'due_date', status: 'status' };
+const FILTERS = { status: 'status', ownerId: 'owner_id' };
+
+export function listTasks(db, view) {
+  const sort = view.sort || 'dueDate';
+  const desc = sort.startsWith('-');
+  const key = desc ? sort.slice(1) : sort;
+  if (!Object.hasOwn(SORTS, key)) return { ok: false, status: 400, error: 'unknown sort' };
+  const where = [];
+  const params = [];
+  for (const [name, value] of Object.entries(view.filters ?? {})) {
+    if (!Object.hasOwn(FILTERS, name)) return { ok: false, status: 400, error: 'unknown filter', key: name };
+    where.push(FILTERS[name] + ' = ?');
+    params.push(value);
+  }
+  const sql = 'SELECT id, title FROM tasks' + (where.length ? ' WHERE ' + where.join(' AND ') : '') + ' ORDER BY ' + SORTS[key] + (desc ? ' DESC' : ' ASC') + ', id ASC';
+  return { ok: true, rows: db.prepare(sql).all(...params).map((r) => ({ id: r.id, title: r.title })) };
+}`,
+    tests: [
+      t('sorts by an allowed name in either direction, ties by id', `${has('listTasks')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.listTasks(db, { sort: 'dueDate' }).rows.map((r) => r.id), [3, 1, 4, 2]); assert.deepStrictEqual(mod.listTasks(db, { sort: '-dueDate' }).rows.map((r) => r.id), [2, 1, 4, 3]); assert.deepStrictEqual(mod.listTasks(db, { sort: 'title' }).rows.map((r) => r.title), ['Alpha', 'Bravo', 'Charlie', 'Delta']); assert.deepStrictEqual(mod.listTasks(db, {}).rows.map((r) => r.id), [3, 1, 4, 2], 'default: dueDate ascending');`),
+      t('filters are bound values', `${has('listTasks')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(plain(mod.listTasks(db, { sort: 'title', filters: { status: 'open', ownerId: 7 } })), { ok: true, rows: [{ id: 1, title: 'Bravo' }, { id: 4, title: 'Delta' }] }); assert.deepStrictEqual(mod.listTasks(db, { filters: { status: "open' OR '1'='1" } }).rows, []);`),
+      t('edge: an injection-shaped or unknown sort is a 400 and never reaches SQL', `${has('listTasks')} ${DB} ${TASKS_SQL} const sqls = []; const p0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return p0(sql); }; for (const sort of ['title; DROP TABLE tasks', '(SELECT password FROM users)', 'owner_id', '-constructor', '__proto__']) { assert.deepStrictEqual(mod.listTasks(db, { sort }), { ok: false, status: 400, error: 'unknown sort' }, sort); } assert.ok(sqls.every((s) => !/DROP|password|constructor|proto/i.test(s)), 'the sort value reached the SQL text: ' + sqls.join(' | ')); assert.equal(sqls.length, 0, 'reject before querying'); assert.equal(p0('SELECT COUNT(*) AS n FROM tasks').get().n, 4);`),
+      t('edge: an unknown filter key is a 400, not ignored', `${has('listTasks')} ${DB} ${TASKS_SQL} assert.deepStrictEqual(mod.listTasks(db, { sort: 'title', filters: { status: 'open', stauts: 'done' } }), { ok: false, status: 400, error: 'unknown filter', key: 'stauts' }); assert.deepStrictEqual(mod.listTasks(db, { filters: { password_hash: 'x' } }), { ok: false, status: 400, error: 'unknown filter', key: 'password_hash' });`),
+    ],
+    hints: ['Strip a leading `-`, then look the rest up with `Object.hasOwn(SORTS, key)`; only the mapped column name goes into the SQL.', 'Loop over the filter entries: an unknown key returns the 400 at once, a known one adds `column = ?` and pushes its value.'],
+    explanation: 'The allowlist turns an untrusted string into one of a few strings you wrote, so `ORDER BY` can be built safely even though placeholders cannot bind identifiers. Values still travel as parameters, which is why the quoted `OR` in the filter finds nothing. Rejecting unknown sort and filter names with 400 tells the client its view is broken instead of silently returning an unsorted or unfiltered list, and keeps internal columns out of reach.',
+    skills: ['sort-filter-allowlist', 'injection-defense'],
+  }),
+  pureFnEx({
+    slug: 'parse-filter-params',
+    title: 'Reject unknown filter keys',
+    prompt: `Export \`parseFilters(query, allowed)\`. \`query\` is a parsed query string (all values are strings); \`allowed\` maps each public filter name to its type, \`'string'\` or \`'int'\`. The keys \`sort\`, \`page\` and \`limit\` belong to other code: skip them.
+
+- Any other key not in \`allowed\` (own keys only: \`constructor\` is not allowed) → \`{ ok: false, status: 400, unknown: [...] }\` listing EVERY unknown key in query order.
+- An \`'int'\` value that is not a whole number written in digits (optionally with a leading \`-\`) → \`{ ok: false, status: 400, invalid: [key] }\` for the first such key (unknown keys are reported first).
+- Otherwise \`{ ok: true, filters }\` with \`'int'\` values converted to numbers, in query order.
+
+Do not modify the inputs.`,
+    fn: 'parseFilters',
+    starter: S('parseFilters(query, allowed)'),
+    solution: `const RESERVED = new Set(['sort', 'page', 'limit']);
+
+export function parseFilters(query, allowed) {
+  const keys = Object.keys(query).filter((k) => !RESERVED.has(k));
+  const unknown = keys.filter((k) => !Object.hasOwn(allowed, k));
+  if (unknown.length) return { ok: false, status: 400, unknown };
+  const filters = {};
+  for (const k of keys) {
+    if (allowed[k] === 'int') {
+      if (!/^-?\\d+$/.test(query[k])) return { ok: false, status: 400, invalid: [k] };
+      filters[k] = Number(query[k]);
+    } else filters[k] = query[k];
+  }
+  return { ok: true, filters };
+}`,
+    cases: [
+      { args: [{ status: 'open', ownerId: '7', sort: '-dueDate' }, { status: 'string', ownerId: 'int' }], expect: { ok: true, filters: { status: 'open', ownerId: 7 } } },
+      { args: [{ stauts: 'open', page: '2' }, { status: 'string', ownerId: 'int' }], expect: { ok: false, status: 400, unknown: ['stauts'] } },
+      { args: [{ password_hash: 'x', status: 'open', role: 'admin' }, { status: 'string' }], expect: { ok: false, status: 400, unknown: ['password_hash', 'role'] }, label: 'edge: every unknown key is listed, not only the first' },
+      { args: [{ constructor: 'x' }, { status: 'string' }], expect: { ok: false, status: 400, unknown: ['constructor'] }, label: 'edge: inherited names are not allowed keys' },
+      { args: [{ ownerId: '7 OR 1=1' }, { ownerId: 'int' }], expect: { ok: false, status: 400, invalid: ['ownerId'] }, label: 'edge: a non-numeric int filter is rejected' },
+      { args: [{ ownerId: '-3', limit: '10' }, { ownerId: 'int' }], expect: { ok: true, filters: { ownerId: -3 } } },
+      { args: [{}, { status: 'string' }], expect: { ok: true, filters: {} } },
+    ],
+    hints: ['Collect the unknown keys first (skipping sort, page and limit) and return them all in one 400.', '`Object.hasOwn(allowed, key)` rejects `constructor`; `/^-?\\d+$/` accepts only whole numbers.'],
+    explanation: 'Rejecting unknown filters is what makes a typo visible: `?stauts=open` silently ignored would return every task and look like a bug in the data. Listing every unknown key in one response saves the client a round trip per mistake. The same allowlist that names the filters also decides their types, so `7 OR 1=1` never becomes a number or a query.',
+    skills: ['sort-filter-allowlist', 'crud-validation'],
+  }),
+  parsonsEx({
+    slug: 'parsons-order-by',
+    title: 'ORDER BY from an allowlist',
+    prompt: 'Arrange the lines into `orderBy(sortParam)`: a leading `-` means descending; return `null` for a name that is not an own key of `SORT_COLUMNS`; otherwise return the ORDER BY clause with an `id ASC` tie-breaker.',
+    lines: [
+      'function orderBy(sortParam) {',
+      '  const desc = sortParam.startsWith("-");',
+      '  const key = desc ? sortParam.slice(1) : sortParam;',
+      '  if (!Object.hasOwn(SORT_COLUMNS, key)) return null;',
+      '  return "ORDER BY " + SORT_COLUMNS[key] + (desc ? " DESC" : " ASC") + ", id ASC";',
+      '}',
+    ],
+    distractors: ['  return "ORDER BY " + key + (desc ? " DESC" : " ASC") + ", id ASC";'],
+    hints: ['The key depends on whether there was a `-`.', 'Which return puts the user\'s own text into SQL?'],
+    explanation: 'The direction is read first because the key is what is left after removing the `-`. The guard rejects anything that is not an allowlisted name, and the final line uses the mapped column, never `key` itself. The distractor interpolates the user\'s string, which is SQL injection through ORDER BY.',
+    skills: ['sort-filter-allowlist'],
+  }),
+  fillEx({
+    slug: 'fill-sort-allowlist',
+    title: 'Guard the sort column',
+    prompt: 'Fill the blanks so only allowlisted sort names reach the SQL and anything else is rejected as a bad request.',
+    template: "const SORTS = { title: 'title', dueDate: 'due_date' };\nif (!Object.___(SORTS, req.query.sort)) return res.status(___).json({ error: 'unknown sort' });\nconst sql = 'SELECT id, title FROM tasks ORDER BY ' + SORTS[req.query.___] + ', id ASC';",
+    blanks: [['hasOwn'], ['400'], ['sort']],
+    hints: ['A plain `in` check would also accept inherited names like `constructor`.', 'The SQL uses the mapped value, looked up by the same key you checked.'],
+    explanation: '`Object.hasOwn` accepts only the keys you defined. A bad sort is the client\'s mistake, so 400. The ORDER BY then uses `SORTS[key]`, one of your two column names, so the user chooses between fixed strings instead of writing SQL.',
+    skills: ['sort-filter-allowlist'],
   }),
   matchEx({
     slug: 'match-view-changes',

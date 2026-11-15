@@ -1,0 +1,42 @@
+/* Key ideas (wave 16): status chips, idea cards, compact panels, the module recap and checkpoint results. */
+.idea-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 0.78rem; line-height: 1.2; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg); color: var(--muted); white-space: nowrap; }
+.idea-chip.idea-taught { color: var(--text); }
+.idea-chip.idea-retrieved { color: var(--accent); border-color: var(--accent); }
+.idea-chip.idea-mastered { color: var(--green); border-color: var(--green); }
+.idea-chip.idea-shaky { color: var(--gold); border-color: var(--gold); font-weight: 600; }
+
+.key-idea { border-top: 1px solid var(--border); padding: 12px 0; min-width: 0; }
+.key-idea:first-child { border-top: 0; padding-top: 4px; }
+.key-idea-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.key-idea-title { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.key-idea-statement { margin: 6px 0; line-height: 1.5; overflow-wrap: anywhere; }
+.key-idea-links { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; }
+
+.key-ideas-panel { background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; margin: 12px 0; min-width: 0; }
+.key-ideas-panel-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.key-ideas-panel-title { font-size: 1rem; margin: 0; }
+.key-ideas-list { margin-top: 8px; }
+
+.recap-card { margin-top: 24px; }
+.recap-card h2 { margin-bottom: 4px; }
+.recap-probes { margin-top: 12px; display: grid; gap: 12px; }
+.recap-probe-label { margin: 0 0 4px; }
+
+.key-ideas-filters { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 16px; }
+.key-ideas-track { margin-bottom: 20px; }
+.key-ideas-track h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: 1.1rem; }
+
+.checkpoint-list { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; }
+.checkpoint-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; padding: 8px 0; border-top: 1px solid var(--border); }
+.checkpoint-list li:first-child { border-top: 0; }
+.checkpoint-ideas { list-style: none; padding: 0; margin: 8px 0; }
+.checkpoint-ideas li { padding: 4px 0; overflow-wrap: anywhere; }
+.checkpoint-ideas .mark { display: inline-block; width: 1.4em; font-weight: 600; }
+.checkpoint-ideas .passed .mark { color: var(--green); }
+.checkpoint-ideas .missed .mark { color: var(--red); }
+.recall-of { font-weight: 600; }
+
+@media (max-width: 600px) {
+  .key-ideas-panel { padding: 10px 12px; }
+  .key-idea-links { flex-direction: column; }
+}

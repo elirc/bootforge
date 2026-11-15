@@ -12,7 +12,7 @@ export const warmup = quiz({
   title: 'What closes a ticket?',
   prompt: 'Ticket: "Setting stock to 0 does nothing." You change one line and the reporter\'s exact request now works. What is the strongest evidence that the ticket is fixed?',
   options: [
-    'The reporter\'s request works, so the ticket can close',
+    'The reporter\'s exact request now returns the right result, and the change is so small that no neighbouring case could have been affected',
     'A test reproducing the report now passes, AND tests for neighbouring cases (omitted fields, invalid values, unchanged inputs) still pass',
     'The code coverage percentage went up',
     'The function is shorter than before',
@@ -188,6 +188,7 @@ export const exercises = [
     tests: [
       { name: 'filters, dedupes by id, and sorts with a tie-break', input: {"userId":"u1","muted":["marketing"],"limit":10}, code: `assert.equal(typeof mod.buildDigest, 'function', 'export buildDigest'); const events=[{id:'n3',userId:'u1',kind:'comment',at:20,text:'New comment'},{id:'n1',userId:'u1',kind:'mention',at:10,text:'You were mentioned'},{id:'n9',userId:'u2',kind:'comment',at:5,text:'Other user'},{id:'n3',userId:'u1',kind:'comment',at:20,text:'New comment'},{id:'n2',userId:'u1',kind:'comment',at:20,text:'New comment'},{id:'n4',userId:'u1',kind:'marketing',at:1,text:'Sale'}]; const before=structuredClone(events); assert.deepStrictEqual(mod.buildDigest(events,'u1',{muted:['marketing']},10).map(e=>e.id),['n1','n2','n3']); assert.deepStrictEqual(events,before); assert.deepStrictEqual(mod.buildDigest(events,'u1',{muted:['marketing']},2).map(e=>e.id),['n1','n2']); assert.deepStrictEqual(mod.buildDigest(events,'u2',{muted:[]},10).map(e=>e.id),['n9']);` },
       { name: 'muting nothing, empty input, and a fresh array', input: {"cases":["no mutes","empty events"]}, code: `const events=[{id:'b',userId:'u',kind:'marketing',at:3,text:'x'},{id:'a',userId:'u',kind:'comment',at:3,text:'x'}]; const out=mod.buildDigest(events,'u',{muted:[]},5); assert.deepStrictEqual(out.map(e=>e.id),['a','b']); assert.notStrictEqual(out,events); assert.deepStrictEqual(events.map(e=>e.id),['b','a']); assert.deepStrictEqual(mod.buildDigest([],'u',{muted:[]},5),[]);` },
+      { name: 'a redelivered id keeps its first copy, and limit 0 returns nothing', input: {"cases":["same id, different text","limit 0"]}, code: `const ev=[{id:'x',userId:'u',kind:'comment',at:2,text:'first copy'},{id:'y',userId:'u',kind:'comment',at:3,text:'other'},{id:'x',userId:'u',kind:'comment',at:1,text:'second copy'}]; assert.deepStrictEqual(mod.buildDigest(ev,'u',{muted:[]},5).map(e=>e.text),['first copy','other']); assert.deepStrictEqual(mod.buildDigest(ev,'u',{muted:[]},0),[]);` },
     ],
     hints: ['Array.prototype.sort sorts in place; filter into a new array first.', 'The duplicate-delivery identity is the event id, not its text.', 'Add a secondary comparison on id when at is equal, and filter by userId.'],
     explanation: 'Four defects hid behind one function: sorting the caller\'s array in place, missing the user filter, deduplicating by display text, and relying on input order for ties. Building a new list first and then sorting it keeps the event log intact. A deterministic tie-break makes the digest reproducible, which is what lets a regression test pin it down.',

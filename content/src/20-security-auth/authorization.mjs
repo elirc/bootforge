@@ -52,8 +52,8 @@ Line 1 is **deny by default**: a user object with no roles array — malformed, 
       title: 'Two different questions',
       prompt: 'A request carries a valid session for user `u7`, who then calls `DELETE /api/posts/123` — a post belonging to someone else — and it succeeds. Which control failed?',
       options: [
-        'Authentication: a session for u7 should have been rejected for this URL',
-        'Authorization: nothing checked whether u7 may delete that post',
+        'Authentication — the session should have been rejected before the handler ran',
+        'Authorization — the server never checked whether u7 MAY delete that post',
         'Encryption — the request should have been HTTPS',
         'Validation — the post id should have been an integer',
       ],
@@ -69,7 +69,7 @@ Line 1 is **deny by default**: a user object with no roles array — malformed, 
       options: [
         'Grant everything — "superuser" sounds powerful',
         'Throw an exception that bubbles up as a 500 for every request this user makes',
-        'Treat the unknown role as granting no permissions (deny by default)',
+        'Treat the unknown role as granting no permissions: deny by default',
         'Automatically add the role to the table with default permissions',
       ],
       answer: 2,
@@ -110,7 +110,7 @@ Line 1 is **deny by default**: a user object with no roles array — malformed, 
               return Array.isArray(user.roles) && user.roles.includes(role);
             }
           `,
-          hints: ['Array.isArray(user.roles) && user.roles.includes(role) — the guard comes first.'],
+          hints: ["A user without a roles array (missing, null, a string) must get false, not a crash.", 'Array.isArray(user.roles) && user.roles.includes(role) — the guard comes first.'],
           why: 'The guard is not pedantry: user objects reach authorization code from databases, tokens, and test fixtures, and any of them can be missing the roles array. `user.roles.includes` on undefined throws, taking down the request with a 500 — the shape check turns every malformed identity into a quiet, safe false.',
         },
         {
@@ -154,7 +154,7 @@ Line 1 is **deny by default**: a user object with no roles array — malformed, 
               return [...perms].sort();
             }
           `,
-          hints: ['flatMap over roles, Set for dedupe, spread + sort for a stable answer.'],
+          hints: ["Look each of the user's roles up in the permission map; an unknown role contributes nothing.", 'flatMap over roles, Set for dedupe, spread + sort for a stable answer.'],
           why: "This is the query behind every \"what buttons do I show?\" API: the UI asks once for the effective set instead of probing permission by permission. Dedup matters because roles overlap ('read' is granted twice to an editor+viewer), and sorting keeps the answer deterministic — the same user always serializes the same way.",
         },
         {
@@ -177,7 +177,7 @@ Line 1 is **deny by default**: a user object with no roles array — malformed, 
               return null;
             }
           `,
-          hints: ['Iterate the RANKING backwards (highest first), not the user\'s roles — the ranking defines the order.'],
+          hints: ['Iterate the RANKING backwards (highest first), not the user\'s roles — the ranking defines the order.', "for (let i = ranking.length - 1; i >= 0; i--) if (roles.includes(ranking[i])) return ranking[i]; then return null."],
           why: 'Hierarchies ("show the badge for their top role", "admins inherit editor powers") need an explicit ranking — role names carry no intrinsic order. Walking the ranking from the top and returning the first match keeps the authority over ordering in one array, and the null answer for unranked users is the usual deny-by-default posture.',
         },
       ],
@@ -374,10 +374,10 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
       title: 'The URL-bar attack',
       prompt: 'Logged-in user A fetches `/api/invoices/1041` (their invoice), then manually requests `/api/invoices/1042` — user B\'s invoice — and receives it. What is the vulnerability, and the fix?',
       options: [
-        'Session hijacking: A\'s session was accepted for B\'s invoice; rotate session ids',
-        'IDOR: the handler fetched by id without checking the owner; scope every lookup by the authenticated user\'s id',
+        'Session hijacking; fix by rotating session ids',
+        'IDOR: scope the lookup by the authenticated user\'s id, not just the resource id',
         'SQL injection; fix with parameterized queries',
-        'Nothing — knowing the id implies the right to read it',
+        'Nothing — anyone who knows the id is implicitly entitled to read that private resource',
       ],
       answer: 1,
       skills: ['authorization'],
@@ -389,10 +389,10 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
       title: 'Where does the owner id come from?',
       prompt: 'An update handler runs `db.update(noteId, { ...changes }) WHERE owner = ?`. Which source for the `owner` value actually provides security?',
       options: [
-        '`req.body.ownerId`, because the client knows who they are and sends it with every request',
+        'req.body.ownerId — the client knows best which account it is acting for',
         'req.query.user — visible and easy to debug',
-        '`req.userId`, set by the auth middleware from the verified session or token',
-        'A hidden form field that the server rendered into the page, since the user never sees or edits it',
+        'req.userId, set by auth middleware from the verified session or token',
+        'A hidden form field rendered into the page',
       ],
       answer: 2,
       skills: ['authorization'],
@@ -404,10 +404,10 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
       title: '403 or 404 for someone else\'s resource?',
       prompt: 'User A requests `/api/notes/n42`, which exists but belongs to user B. Many well-designed APIs return 404 here rather than 403. What is the reasoning?',
       options: [
-        'It began as a typo in an early framework and became the convention that every client now expects',
-        'A 404 skips the ownership query, so it is cheaper to compute and cannot be used to slow the API down',
-        'A 403 confirms that n42 exists, so an attacker sweeping ids learns which are real',
-        'A 403 would make the browser drop the session cookie and log the user out of every tab',
+        'It is a historical typo from an early web framework that later became convention',
+        '404 is cheaper to compute than 403',
+        'A 403 confirms n42 exists; a 404 makes "missing" and "not yours" look the same',
+        '403 would log the user out',
       ],
       answer: 2,
       skills: ['authorization'],
@@ -436,7 +436,7 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
               return { ...item };
             }
           `,
-          hints: ['Combine the two failures with ||: absent or foreign, same null.'],
+          hints: ["Find the item by id first; then check its ownerId against the user before returning it.", 'Combine the two failures with ||: absent or foreign, same null.'],
           why: 'Scoping at the lookup means no handler can forget the check — there is simply no function that fetches without it. The identical null for "absent" and "foreign" implements the existence-hiding rule from the quiz, and returning a copy keeps the store from being mutated through the returned reference.',
         },
         {
@@ -460,7 +460,7 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
                 .sort();
             }
           `,
-          hints: ['filter → map → sort, nothing more.'],
+          hints: ['filter → map → sort, nothing more.', "items.filter((i) => i.ownerId === userId).map((i) => i.id).sort()"],
           why: 'List endpoints are where horizontal leaks go industrial: one unscoped "SELECT all" exposes every user at once, and it looks fine in testing because the developer only has their own data. Baking the owner filter into the listing function makes "my stuff only" the default shape of every list the API can produce.',
         },
         {
@@ -480,7 +480,7 @@ The gate merges "does not exist" and "exists but is not yours" into a single \`n
               return Array.isArray(user.roles) && user.roles.includes('admin');
             }
           `,
-          hints: ['Two clauses joined by OR; the role clause needs the Array.isArray guard.'],
+          hints: ["Owners may always modify; otherwise only a user whose roles array contains 'admin' may.", 'Two clauses joined by OR; the role clause needs the Array.isArray guard.'],
           why: 'Most write rules in real apps are exactly this two-clause shape: the horizontal rule (you own it) plus a vertical override (admins may act on anything). Writing it as one named function gives the policy a home — handlers ask canModify and never re-derive the rule, so when the policy changes it changes everywhere at once.',
         },
       ],

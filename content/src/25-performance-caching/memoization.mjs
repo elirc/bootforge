@@ -147,7 +147,7 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
             { name: 'types stay distinct', code: "let calls = 0; const f = mod.memoizeJson((x) => { calls++; return typeof x; }); assert.equal(f(1), 'number'); assert.equal(f('1'), 'string'); assert.equal(calls, 2);" },
             { name: 'equal objects share an entry', code: 'let calls = 0; const f = mod.memoizeJson((o) => { calls++; return o.a * 2; }); f({ a: 2 }); f({ a: 2 }); assert.equal(calls, 1);' },
           ],
-          hints: ['Stringify the args array itself, not each argument joined.'],
+          hints: ["Joining the arguments with a comma makes f('a,b') and f('a', 'b') collide. Serialise the whole argument list instead.", 'Stringify the args array itself, not each argument joined.'],
           why: 'Stringifying the array encodes both the argument boundaries and the types: `["a,b"]` versus `["a","b"]`, `[1]` versus `["1"]`. It also treats equal plain objects as one key, which identity-based keys do not. The cost is a serialization per call and sensitivity to property order, so it suits small, plain arguments.',
         },
         {
@@ -178,6 +178,7 @@ Line by line: the cache lives in the closure, private to this wrapper. \`keyFn\`
           tests: [
             { name: 'evicts oldest inserted', code: "assert.equal(typeof mod.memoizeBounded, 'function', 'export memoizeBounded'); let calls = 0; const f = mod.memoizeBounded((n) => { calls++; return n * 10; }, 2); f(1); f(2); f(3); assert.equal(calls, 3); f(2); assert.equal(calls, 3, '2 is still cached'); f(1); assert.equal(calls, 4, '1 was evicted when 3 arrived'); f(3); assert.equal(calls, 4); f(2); assert.equal(calls, 5, '2 was evicted when 1 came back');" },
             { name: 'hits do not refresh order', code: 'let calls = 0; const f = mod.memoizeBounded((n) => { calls++; return n; }, 2); f("a"); f("b"); f("a"); f("c"); f("a"); assert.equal(calls, 4, "a was oldest-inserted, so c evicted it despite the hit");' },
+            { name: 'max 1 keeps only the newest entry', code: "const calls = []; const f = mod.memoizeBounded((x) => { calls.push(x); return x * 10; }, 1); assert.equal(f(1), 10); assert.equal(f(1), 10); assert.equal(f(2), 20); assert.equal(f(1), 10); assert.deepStrictEqual(calls, [1, 2, 1], 'never hold more than max entries');" },
           ],
           hints: ['A Map iterates keys in insertion order.', '`cache.keys().next().value` is the oldest key.'],
           why: 'A Map remembers insertion order, so the first key is always the oldest entry and eviction is O(1). FIFO is the simplest bound that turns an unbounded leak into a fixed memory ceiling. Its weakness, which the second test shows, is that a hot key gets evicted just for being old. The LRU caches in the next module fix that.',
@@ -343,7 +344,7 @@ Two related tools:
     quiz({
       slug: 'quiz-cache-promise',
       prompt: 'Three components call `getUser(7)` in the same tick. `getUser` checks a cache, and on a miss does `const u = await fetchUser(7); cache.set(7, u); return u;`. How many fetches happen?',
-      options: ['3, because all three miss before the first fetch finishes', '1, because the cache catches the other two', '0, because the cache is warm', '2, because the third one waits for the first'],
+      options: ['3, because all three miss before the first fetch finishes', '1, because the cache catches the other two', '0, because the cache is warm', '2, because the third call waits for the first fetch to finish'],
       answer: 0,
       hints: ['When is `cache.set` reached, compared with when the other calls check the cache?'],
       explanation:
@@ -356,7 +357,7 @@ Two related tools:
         'Every later call for "a" returns the same rejected promise and fails instantly, with no retry, until the cache is cleared',
         'The next call automatically retries',
         'The rejection is converted into undefined and cached',
-        'Node crashes on the unhandled rejection the next time "a" is requested',
+        'Node crashes the process on the unhandled rejection the next time "a" is requested from the memoized cache, so nothing is retried',
       ],
       answer: 0,
       hints: ["Can a promise that has already rejected ever resolve later?"],
@@ -420,8 +421,9 @@ Two related tools:
           tests: [
             { name: 'concurrent calls share one invocation', code: ASYNC + "assert.equal(typeof mod.memoizeAsync, 'function', 'export memoizeAsync'); let calls = 0; const d = deferred(); const get = mod.memoizeAsync((k) => { calls++; return d.promise.then((v) => v + k); }); const p1 = get('x'); const p2 = get('x'); assert.equal(calls, 1, 'second caller must reuse the pending promise'); d.resolve('val-'); assert.deepStrictEqual(await Promise.all([p1, p2]), ['val-x', 'val-x']);" },
             { name: 'later calls hit the cache', code: 'let calls = 0; const get = mod.memoizeAsync(async (k) => { calls++; return k * 2; }); assert.equal(await get(2), 4); assert.equal(await get(2), 4); assert.equal(await get(3), 6); assert.equal(calls, 2);' },
+            { name: 'each key gets its own invocation', code: "let calls = 0; const get = mod.memoizeAsync(async (k) => { calls++; return k.toUpperCase(); }); const [a, b] = await Promise.all([get('a'), get('b')]); assert.deepStrictEqual([a, b], ['A', 'B']); assert.equal(calls, 2); assert.equal(await get('a'), 'A'); assert.equal(calls, 2);" },
           ],
-          hints: ['Do not await inside the wrapper. Return the stored promise.'],
+          hints: ["If you cache only after the promise resolves, two concurrent callers both start fn. Cache something that exists immediately.", 'Do not await inside the wrapper. Return the stored promise.'],
           why: 'Because the promise is cached synchronously at call time, there is no window in which a second caller can miss. Everyone awaits the same pending work. This one change fixes the "N components, N identical fetches" problem.',
           skills: ['memoization', 'async-control-flow'],
         },
@@ -451,7 +453,7 @@ Two related tools:
             { name: 'forgets after settling', code: ASYNC + 'let calls = 0; const get = mod.singleFlight(async (k) => { calls++; return calls; }); assert.equal(await get("k"), 1); await flush(); assert.equal(await get("k"), 2, "a settled call must not be cached");' },
             { name: 'forgets after failure too', code: ASYNC + 'let calls = 0; const get = mod.singleFlight(async () => { calls++; throw new Error("no"); }); await assert.rejects(get(1)); await flush(); await assert.rejects(get(1)); assert.equal(calls, 2);' },
           ],
-          hints: ['Use `.finally` to delete the key once the promise settles.'],
+          hints: ["Share the pending promise while it runs, and remove it once it settles, whether it succeeded or failed.", 'Use `.finally` to delete the key once the promise settles.'],
           why: 'Single-flight solves the thundering herd without a staleness problem. A burst of identical requests collapses into one, but the next burst sees fresh data. It suits values that change often, such as a stock price or a feature-flag fetch, where caching would be wrong but duplicated work is wasteful.',
           skills: ['async-control-flow'],
         },
@@ -483,6 +485,7 @@ Two related tools:
           tests: [
             { name: 'one call per unique id, aligned results', code: "assert.equal(typeof mod.fetchAll, 'function', 'export fetchAll'); const calls = []; const out = await mod.fetchAll([3, 1, 3, 2, 1], async (id) => { calls.push(id); return 'v' + id; }); assert.deepStrictEqual(calls, [3, 1, 2]); assert.deepStrictEqual(out, ['v3', 'v1', 'v3', 'v2', 'v1']);" },
             { name: 'all started concurrently', code: ASYNC + 'const ds = new Map(); let started = 0; const p = mod.fetchAll(["a", "b", "a"], (id) => { started++; const d = deferred(); ds.set(id, d); return d.promise; }); await flush(); assert.equal(started, 2, "both unique fetches must start before either resolves"); ds.get("a").resolve(1); ds.get("b").resolve(2); assert.deepStrictEqual(await p, [1, 2, 1]);' },
+            { name: 'non-adjacent duplicates and empty input', code: "const calls = []; const out = await mod.fetchAll(['b', 'a', 'b', 'c', 'a'], async (id) => { calls.push(id); return id + '!'; }); assert.deepStrictEqual(out, ['b!', 'a!', 'b!', 'c!', 'a!']); assert.deepStrictEqual(calls, ['b', 'a', 'c']); assert.deepStrictEqual(await mod.fetchAll([], async () => { throw new Error('no'); }), []);" },
           ],
           hints: ['Map each unique id to its promise first.', 'Promise.all over the original ids, looking each promise up.'],
           why: 'A Map from id to promise is a per-call memo, so duplicates reuse a pending promise instead of starting a new request. Starting everything before awaiting anything lets the requests overlap, so the total wait is about the slowest request rather than the sum of all of them.',
@@ -497,8 +500,9 @@ Two related tools:
           tests: [
             { name: 'starts only missing loads', code: "assert.equal(typeof mod.warm, 'function', 'export warm'); const cache = new Map([['a', Promise.resolve('A')]]); const calls = []; const n = mod.warm(cache, ['a', 'b', 'c', 'b'], (k) => { calls.push(k); return Promise.resolve(k.toUpperCase()); }); assert.equal(n, 2); assert.deepStrictEqual(calls, ['b', 'c']); assert.equal(await cache.get('c'), 'C');" },
             { name: 'existing entries untouched', code: "const original = Promise.resolve(1); const cache = new Map([['x', original]]); mod.warm(cache, ['x'], () => Promise.resolve(2)); assert.equal(cache.get('x'), original);" },
+            { name: 'stores the promise load returned, once per key', code: "const cache = new Map(); const seen = []; const p = Promise.resolve('x'); const n = mod.warm(cache, ['k', 'k', 'j'], (k) => { seen.push(k); return p; }); assert.equal(n, 2); assert.deepStrictEqual(seen, ['k', 'j']); assert.equal(cache.get('k'), p, 'store the promise itself');" },
           ],
-          hints: ['Check `cache.has(k)` before each load. Storing the promise right away handles duplicates in the keys list.'],
+          hints: ["Skip keys already in the cache. Storing each new promise immediately also stops a repeated key in the list from loading twice.", 'Check `cache.has(k)` before each load. Storing the promise right away handles duplicates in the keys list.'],
           why: 'Prefetching hides latency by starting likely-needed loads before anyone asks, for example the next page of results. Writing into the same promise cache that readers use means a reader who arrives mid-load simply awaits the prefetch instead of starting a duplicate.',
           skills: ['memoization'],
         },

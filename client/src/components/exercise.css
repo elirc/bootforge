@@ -5,21 +5,18 @@
 .review-rubric { border:1px solid var(--border); border-radius:8px; margin:14px 0; padding:12px; }
 .review-rubric label { display:flex; gap:9px; align-items:flex-start; margin:9px 0; }
 .review-rubric input { margin-top:5px; flex-shrink:0; }
-.test-details { font-size:.85rem; color:var(--text); margin:6px 0 0; }
+.test-details { font-size:.85rem; color:var(--text); margin:8px 0; }
 .test-details dt { font-weight:600; color:var(--muted); }
 .test-details dd { margin:0; }
-.test-details pre { margin:3px 0 8px; padding:8px; background:var(--bg); border-radius:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
-.submission-history { border-top:1px solid var(--border); margin-top:16px; padding-top:14px; }
+.test-details pre { margin:3px 0 10px; padding:8px; background:var(--bg); border-radius:4px; white-space:pre-wrap; overflow-wrap:anywhere; }
+.submission-history { border-top:1px solid var(--border); margin-top:20px; padding-top:14px; }
 .submission-history summary { cursor:pointer; }
 .submission-history ol { list-style:none; padding:0; }
 .submission-history li { margin:12px 0; }
 .fail-msg { white-space:pre-wrap; overflow-wrap:anywhere; }
 .ex-head { flex-wrap:wrap; }
-.miss-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+.miss-reason { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
 .review-cleared { color: var(--accent); }
-
-/* `hidden` must win over the display rules below (dock panes stay mounted while another tab shows). */
-.ex-panel [hidden] { display: none !important; }
 
 /* Busy/unavailable actions stay focusable (aria-disabled) so keyboard focus never drops to <body>. */
 .ex-panel .btn[aria-disabled='true'] { cursor: default; }
@@ -28,141 +25,32 @@
 [data-theme='light'] .ex-panel .btn.primary[aria-disabled='true']:hover { background: #0969da; }
 .ex-panel .btn.secondary[aria-disabled='true']:hover, .ex-panel .btn.ghost[aria-disabled='true']:hover { border-color: var(--border); }
 .ex-panel .result-region:focus, .ex-panel .revealed:focus, .ex-panel .hint:focus { outline: none; }
-.ex-panel .ex-actions .btn { white-space: nowrap; }
-.ex-panel .draft-note { margin: 8px 0 0; }
-.ex-panel .hint-step { display: block; font-size: 0.75rem; font-weight: 600; color: var(--gold); text-transform: uppercase; letter-spacing: 0.04em; }
 
-.ex-panel .visually-hidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-.ex-panel .method-badge { display: inline-flex; align-items: center; gap: 5px; }
-.ex-panel .assist-note { margin: 8px 0 0; }
-/* XP chip once the solution has been opened: the amount is struck through and the chip says what is left to earn. */
-.ex-panel .xp-badge.forfeited { color: var(--muted); border-color: var(--border); white-space: nowrap; }
-.ex-panel .xp-badge.forfeited s { opacity: 0.75; margin-right: 4px; }
-.ex-panel .prediction-miss .prediction-note { margin: 6px 0 0; }
-/* After a pass only this line is scrolled into view (see showPass); keep it clear of the sticky action bar. */
-.ex-panel .grade-heading { scroll-margin-bottom: calc(var(--bottom-nav-h, 0px) + 72px); }
-.ex-panel { scroll-margin-top: 8px; }
-
-/* Solved state: Next, then a "More" disclosure that opens upward from the sticky bar. */
-.ex-panel .ex-more { position: relative; margin-left: auto; }
-.ex-panel .ex-more-toggle { display: inline-flex; align-items: center; gap: 6px; }
-.ex-panel .ex-more-toggle[aria-expanded='true'] { color: var(--text); border-color: var(--accent); }
-.ex-panel .ex-more-menu {
-  position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 6; min-width: 190px;
-  display: flex; flex-direction: column; padding: 4px;
-  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius);
-  box-shadow: 0 10px 28px -12px rgba(0, 0, 0, 0.7);
-}
-[data-theme='light'] .ex-panel .ex-more-menu { box-shadow: 0 10px 28px -12px rgba(31, 35, 40, 0.35); }
-.ex-panel .ex-more-item {
-  font: inherit; font-size: 0.9rem; text-align: left; white-space: nowrap; padding: 7px 10px; min-height: 34px;
-  border: 0; border-radius: 5px; background: transparent; color: var(--text); cursor: pointer;
-}
-.ex-panel .ex-more-item:hover, .ex-panel .ex-more-item:focus-visible { background: var(--bg3); }
-.ex-panel .ex-more-item:focus-visible { outline-offset: -2px; }
-.ex-panel .ex-more-item[aria-disabled='true'] { color: var(--muted); cursor: default; background: transparent; }
-@media (pointer: coarse) { .ex-panel .ex-more-item { min-height: 44px; } }
-
-/* ---- Results dock (code exercises): Tests / Console / Preview directly under the editor ---- */
-.ex-panel .ex-dock { margin-top: 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); overflow: hidden; }
-.ex-panel .ex-dock-tabs { display: flex; gap: 2px; padding: 0 6px; background: var(--bg3); border-bottom: 1px solid var(--border); }
-.ex-panel .ex-dock-tab {
-  font: inherit; font-size: 0.82rem; font-weight: 600; padding: 6px 10px; cursor: pointer;
-  border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--muted);
-}
-.ex-panel .ex-dock-tab:hover { color: var(--text); }
-.ex-panel .ex-dock-tab.active { color: var(--text); border-bottom-color: var(--accent); }
-.ex-panel .ex-dock-tab.fail { color: var(--red); }
-.ex-panel .ex-dock-tab.pass { color: var(--green); }
-/* Capped with its own scroll so the editor and the first failing check are on screen together. */
-.ex-panel .ex-dock-body { max-height: min(36vh, 300px); overflow-y: auto; overscroll-behavior: contain; padding: 8px 10px; }
-.ex-panel .ex-dock-body.uncapped { max-height: none; }
-.ex-panel .ex-dock .grade-result { margin-top: 0; }
-.ex-panel .ex-dock .stale-note { margin: 0 0 6px; }
-.ex-panel .ex-dock-empty { margin: 0; }
-.ex-panel .ex-dock-empty p { margin: 0; }
-.ex-panel .ex-dock .test-list { margin: 4px 0 0; padding-left: 20px; color: var(--muted); font-size: 0.85rem; overflow-wrap: anywhere; }
-.ex-panel .ex-dock .run-output { margin: 0; border: 0; padding: 4px 2px; background: transparent; }
-.ex-panel .run-caption { margin: 6px 0 4px; font-weight: 600; }
-.ex-panel .run-block.stale .run-output { color: var(--muted); }
-.ex-panel .preview-log .log-error { color: var(--red); }
-.ex-panel .ex-preview-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 8px; }
-.ex-panel .ex-preview-refresh { padding: 3px 10px; font-size: 0.8rem; }
-.ex-panel .ex-preview-frame { display: block; width: 100%; height: 220px; border: 1px solid var(--border); border-radius: 6px; background: #fff; }
-
-/* ---- Feedback ---- */
-.ex-panel .grade-heading { display: block; }
-.ex-panel .grade-result p.small { margin: 4px 0 0; }
+/* Feedback: plain-text values for option-style checks, collapsed extra failures, neutral self-ratings, stale results. */
+.ex-panel .test-details.plain dd p { margin: 3px 0 10px; overflow-wrap: break-word; }
+.ex-panel .more-failures { margin-top: 6px; }
+.ex-panel .more-failures > summary { cursor: pointer; color: var(--muted); }
 .ex-panel .grade-result.neutral { border-color: var(--border); background: var(--bg2); }
 .ex-panel .grade-result.stale { border-style: dashed; color: var(--muted); }
-.ex-panel .grade-result .explanation { margin-top: 8px; }
-.ex-panel .grade-result .explanation .md > :first-child { margin-top: 0; }
-.ex-panel .test-details.plain dd p { margin: 3px 0 8px; overflow-wrap: break-word; }
-.ex-panel .shared-fail-msg { margin: 6px 0 0; }
-
-/* Failing checks: name · expected · got on one row; the row is a disclosure when there is a message or input. */
-.ex-panel .check-list { margin: 6px 0 0; }
-.ex-panel .grade-result .check-row { color: var(--text); padding: 5px 0; border-top: 1px solid var(--border); font-size: 0.88rem; }
-.ex-panel .check-row:first-child { border-top: 0; }
-.ex-panel .check-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(0, 1fr); gap: 2px 14px; align-items: baseline; }
-.ex-panel summary.check-grid { cursor: pointer; list-style: none; }
-.ex-panel summary.check-grid::-webkit-details-marker { display: none; }
-.ex-panel summary.check-grid .check-name::after { content: ' ▸'; color: var(--muted); }
-.ex-panel details[open] > summary.check-grid .check-name::after { content: ' ▾'; }
-.ex-panel .check-name { color: var(--red); font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.ex-panel .check-val { display: flex; align-items: baseline; min-width: 0; overflow-wrap: anywhere; }
-.ex-panel .check-val > code, .ex-panel .check-val > .check-text { min-width: 0; }
-.ex-panel .check-val .check-label { flex-shrink: 0; }
-.ex-panel .check-label { color: var(--muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 6px 0 0; }
-.ex-panel p.check-label { margin: 6px 0 3px; }
-.ex-panel .check-val code { font-family: 'Cascadia Code', Consolas, monospace; font-size: 0.85rem; background: var(--bg2); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; white-space: pre-wrap; }
-.ex-panel .check-more { margin: 4px 0 2px; padding-left: 14px; border-left: 2px solid var(--border); }
-.ex-panel .check-more .fail-msg { margin: 0; }
-.ex-panel .check-row.stacked .fail-msg { margin: 4px 0 0; }
-.ex-panel .check-input summary, .ex-panel .checks-passed summary, .ex-panel .miss-reason-wrap summary, .ex-panel .grade-console summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
-.ex-panel .check-input pre, .ex-panel .check-diff pre { margin: 3px 0 0; padding: 8px; background: var(--bg); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.85rem; }
-.ex-panel .ex-dock .check-input pre, .ex-panel .ex-dock .check-diff pre, .ex-panel .ex-dock .test-details pre { background: var(--bg2); }
-.ex-panel .check-diff .diff-del { color: var(--red); }
-.ex-panel .check-diff .diff-add { color: var(--green); }
-.ex-panel .checks-passed { margin-top: 6px; }
-.ex-panel .checks-passed summary { color: var(--green); }
-.ex-panel .checks-passed ul { margin: 2px 0 0; padding-left: 18px; color: var(--muted); font-size: 0.85rem; }
-.ex-panel .miss-reason-wrap, .ex-panel .grade-console { margin-top: 6px; }
 .ex-panel .miss-reason-saved { flex-basis: 100%; }
-.ex-panel .solution-compare { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
-.ex-panel .solution-compare .code-display { margin: 0; }
-@container (max-width: 480px) {
-  .ex-panel .check-grid { grid-template-columns: minmax(0, 1fr); }
-  .ex-panel .solution-compare { grid-template-columns: minmax(0, 1fr); }
-}
+.ex-panel .run-caption { margin: 12px 0 4px; font-weight: 600; }
+.ex-panel .run-block .run-output { margin-top: 0; }
+.ex-panel .run-block.stale .run-output { border-style: dashed; color: var(--muted); }
 
 /* ---- Phones and touch (the panel is shared by the lesson and Practice pages) ---- */
-/* Feedback, hints, results and revealed solutions scroll into view; keep them clear of the sticky action bar and the fixed mobile nav. */
-.ex-panel [aria-live], .ex-panel .hint, .ex-panel .ex-dock, .ex-panel .revealed { scroll-margin-bottom: calc(var(--bottom-nav-h, 0px) + 64px); }
+/* Feedback, hints, run output, revealed solutions and actions scroll into view; keep them above the fixed mobile nav (0px on desktop). */
+.ex-panel [aria-live], .ex-panel .hint, .ex-panel .run-block, .ex-panel .revealed, .ex-panel .ex-actions .btn { scroll-margin-bottom: var(--bottom-nav-h, 0px); }
 @media (pointer: coarse) {
   /* iOS zooms into any focused field under 16px; .cm-editor carries the font size that .cm-content inherits. */
   .ex-panel .cm-editor, .ex-panel .cm-textfield { font-size: 16px; }
-  .ex-panel .ex-dock-tab { min-height: 40px; }
 }
 @media (max-width: 700px) {
   .ex-panel { padding: 12px; }
-  /* Only the main actions stick (above the tab bar); Reveal and Reset sit below them in the page flow. */
-  .ex-panel > .ex-actionbar { display: contents; }
-  .ex-panel > .ex-actionbar > .ex-actions {
-    display: flex; position: sticky; bottom: var(--bottom-nav-h, 0px); z-index: 3;
-    margin: 12px -12px 0; padding: 8px 12px; gap: 6px;
-    background: var(--bg2); border-top: 1px solid var(--border);
-  }
-  .ex-panel > .ex-actionbar > .ex-actions-minor { position: static; margin-top: 0; border-top: 0; padding-top: 0; }
-  .ex-panel > .ex-actionbar > .ex-actions-minor:empty { display: none; }
-  .ex-panel .ex-actions > .btn { flex: 1 1 auto; min-width: 0; padding-left: 10px; padding-right: 10px; }
-  /* Long "Next lesson" / "Keep practising" labels may wrap inside their buttons rather than widen the page. */
-  .ex-panel .is-done .ex-actions > .btn { white-space: normal; }
-  .ex-panel .ex-more { flex: 0 0 auto; }  /* No nested scrolling on phones: results flow with the page. */
-  .ex-panel .ex-dock-body { max-height: none; }
-  .ex-panel [aria-live], .ex-panel .hint, .ex-panel .ex-dock, .ex-panel .revealed { scroll-margin-bottom: calc(var(--bottom-nav-h, 0px) + 120px); }
+  .ex-panel .ex-actions > .btn { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .ex-panel .ex-actions > .btn.primary:first-child { flex-basis: 100%; }
   .ex-panel .quiz-opt > .md { flex: 1; min-width: 0; }
   .ex-panel .md td, .ex-panel .md th { padding: 5px 8px; overflow-wrap: break-word; }
   .ex-panel .md td code { white-space: nowrap; }
   .ex-panel .submission-history summary { overflow-wrap: anywhere; }
 }
+.ask-help { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }

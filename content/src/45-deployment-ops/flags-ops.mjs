@@ -126,7 +126,7 @@ The same user always lands in the same bucket, so their experience is stable. Ra
       'The code is deployed but not released; turning the flag on releases it without a new deploy',
       'The code is released but not deployed',
       'Nothing is in production until the flag is turned on',
-      'Turning the flag on requires rebuilding the artifact',
+      'Turning the flag on requires rebuilding the artifact, so the release is really a second deploy',
     ],
     answer: 0,
     hints: ['Where does the code physically run while the flag is off?'],
@@ -399,8 +399,10 @@ The same user always lands in the same bucket, so their experience is stable. Ra
         assert.ok(a > 2800 && a < 3200, 'about 75% in a (got ' + a + ')');
         assert.equal(mod.assignVariant('exp', 'user-7', variants), mod.assignVariant('exp', 'user-7', variants));
         assert.equal(mod.assignVariant('exp', 'x', [{ name: 'only', weight: 5 }]), 'only');`),
+      t("matches the cumulative-weight rule for several users", "const fnv = (s) => { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) >>> 0; } return h >>> 0; }; const v = [{ name: 'a', weight: 1 }, { name: 'b', weight: 2 }, { name: 'c', weight: 1 }]; for (const id of ['u1', 'u2', 'u3', 'u4', 'u5', 'u6', 'u7', 'u8']) { const p = fnv('exp:' + id) % 4; assert.equal(mod.assignVariant('exp', id, v), p < 1 ? 'a' : p < 3 ? 'b' : 'c', id); } assert.equal(mod.assignVariant('exp', 'u1', [{ name: 'only', weight: 5 }]), 'only');"),
+      t("the same user always gets the same variant", "const v = [{ name: 'control', weight: 50 }, { name: 'treatment', weight: 50 }]; const first = mod.assignVariant('checkout', 'user-42', v); for (let i = 0; i < 5; i++) assert.equal(mod.assignVariant('checkout', 'user-42', v), first); assert.ok(['control', 'treatment'].includes(first));"),
     ],
-    hints: ['Walk the variants adding weights until the running total passes `point`.'],
+    hints: ["Sum the weights first to get `total`, then `point = fnv1a(experimentKey + ':' + userId) % total`. The same user and experiment always land on the same point.", 'Walk the variants adding weights until the running total passes `point`.'],
     explanation: 'Experiments need the same stability as rollouts: a user who switched variants mid-test would pollute both groups. Weighted ranges over a hashed point give each user one permanent variant with the requested proportions.',
     skills: ['deployment'],
   }),
@@ -475,6 +477,7 @@ The same user always lands in the same bucket, so their experience is stable. Ra
         assert.deepStrictEqual(ex, { beta: { on: 2, off: 3 } });
         ex.beta.on = 99;
         assert.equal(c.exposures().beta.on, 2, 'exposures returns a copy');`),
+      t("overrides clear, updates apply, unknown flags are not counted", "const c = mod.createFlagClient([{ key: 'f', enabled: false }]); assert.deepStrictEqual(c.evaluate('nope', { id: 'u' }), { on: false, reason: 'unknown' }); c.setOverride('f', 'u', true); assert.deepStrictEqual(c.evaluate('f', { id: 'u' }), { on: true, reason: 'override' }); c.clearOverride('f', 'u'); assert.deepStrictEqual(c.evaluate('f', { id: 'u' }), { on: false, reason: 'disabled' }); c.update({ key: 'f', enabled: true, targets: { on: ['u'] } }); assert.deepStrictEqual(c.evaluate('f', { id: 'u' }), { on: true, reason: 'target-on' }); assert.deepStrictEqual(c.exposures(), { f: { on: 2, off: 1 } });"),
     ],
     hints: ['Reuse `fnv1a`, `matchRule`, and `evaluateFlag` as private helpers.', 'Keep overrides in a `Map` of `Map`s: flag key, then user id.', 'Count after computing the result, only for known flags.'],
     explanation: 'This is the core of every flag SDK: config, per-user overrides for support and QA, the standard evaluation order, and exposure counts that feed experiment analysis and tell you when a flag stopped being used. Copying config on the way in keeps a caller from changing live flags by accident.',
@@ -508,6 +511,8 @@ The same user always lands in the same bucket, so their experience is stable. Ra
         assert.deepStrictEqual(down.lost, ids.filter((id) => b(id) >= 5 && b(id) < 40));
         assert.deepStrictEqual(down.gained, []);
         assert.deepStrictEqual(mod.rolloutChange('pricing-page', ids, 25, 25), { gained: [], lost: [] });`),
+      t("0 to 100 gains everyone, in input order", "assert.deepStrictEqual(mod.rolloutChange('k', ['c', 'a', 'b'], 0, 100), { gained: ['c', 'a', 'b'], lost: [] });"),
+      t("100 to 0 loses everyone", "assert.deepStrictEqual(mod.rolloutChange('k', ['c', 'a', 'b'], 100, 0), { gained: [], lost: ['c', 'a', 'b'] }); assert.deepStrictEqual(mod.rolloutChange('k', [], 0, 50), { gained: [], lost: [] });"),
     ],
     hints: ['Compute each user\'s bucket once with a small helper.', 'Use half-open ranges: include the lower bound, exclude the upper.'],
     explanation: 'Because buckets are stable, the effect of a percentage change is exactly predictable: raising it only adds users, and lowering it only removes them. That predictability is what lets support warn the right customers before a rollback.',
@@ -603,7 +608,7 @@ In this lesson you parse log lines, compare error rates before and after deploy 
       { text: 'Deploys today: v40 at 09:00, v41 at 11:30, v42 at 14:00. Server error rate (5xx) in the 30 minutes before and after each deploy: v40 0.3% → 0.3%, v41 0.3% → 0.4%, v42 0.4% → 6.1%.',
         question: 'Which deploy is the prime suspect?', options: ['v42', 'v41', 'v40'], answer: 0 },
       { text: 'v42 is the only deploy followed by a large jump (about 15× higher). v41\'s change from 0.3% to 0.4% is within normal noise.',
-        question: 'Before rolling back, what quick check strengthens the case?', options: ['Errors grouped by version: are they almost all from v42 instances?', 'Re-reading the v40 changelog', 'Checking disk space on the CI runners'], answer: 0 },
+        question: 'Before rolling back, what quick check strengthens the case?', options: ['Errors grouped by version: are they almost all from v42 instances?', 'Re-reading the v40 changelog', 'Checking disk space on the CI runners that built and pushed the v42 artifact'], answer: 0 },
       { text: 'Grouping the 5xx log lines by their `version` field shows 97% come from v42 instances (the rest from v41 instances still draining). Old and new versions ran side by side during the rollout, so this is strong evidence.',
         question: 'What is the mitigation?', options: ['Roll back to v41', 'Roll forward with a quick fix written now', 'Restart all v42 instances'], answer: 0 },
       { text: 'Roll back to v41: it was healthy for hours and the rollback is a known, fast operation. Errors drop back to 0.4% within minutes. Then the team finds the bug in v42 calmly and adds a test so the next deploy cannot repeat it.' },
@@ -896,6 +901,7 @@ In this lesson you parse log lines, compare error rates before and after deploy 
         const lines = ['at=2026-10-17T09:59:00Z status=200', 'at=2026-10-17T09:59:30Z status=200', 'at=2026-10-17T10:00:10Z status=500', 'at=2026-10-17T10:00:20Z status=500', 'at=2026-10-17T10:00:40Z status=200', 'at=2026-10-17T10:01:10Z status=500', 'at=2026-10-17T10:01:20Z status=500'];
         const deploys = [{ version: 'b', at: '2026-10-17T10:01:00Z' }, { version: 'a', at: '2026-10-17T10:00:00Z' }];
         assert.deepStrictEqual(mod.findBadDeploy(deploys, lines, { windowMs: 60000, minErrors: 2, factor: 1.5 }), { version: 'a', at: '2026-10-17T10:00:00Z', before: 0, after: 0.6667 });`),
+      t("deploys out of order, and lines without the fields are ignored", "const L = (at, status) => 'at=' + at + ' status=' + status; const deploys = [{ version: 'v2', at: '2026-01-01T00:10:00Z' }, { version: 'v1', at: '2026-01-01T00:05:00Z' }]; const lines = [L('2026-01-01T00:06:00Z', 200), L('2026-01-01T00:07:00Z', 200), 'msg=noise status=500', L('2026-01-01T00:11:00Z', 500), L('2026-01-01T00:12:00Z', 503), L('2026-01-01T00:09:00Z', 200)]; const opts = { windowMs: 5 * 60000, minErrors: 2, factor: 2 }; assert.deepStrictEqual(mod.findBadDeploy(deploys, lines, opts), { version: 'v2', at: '2026-01-01T00:10:00Z', before: 0, after: 1 }); assert.equal(mod.findBadDeploy(deploys, lines, { ...opts, minErrors: 3 }), null);"),
     ],
     hints: ['Parse every line, keep those with `at` and `status`, and convert them to numbers once.', 'Sort a copy of the deploys by parsed time.', 'Write one `count(from, to)` helper for both windows.'],
     explanation: 'This is automated "what changed?" for incidents: parse structured logs, line them up against deploy markers, and compare equal windows. Requiring a minimum error count and a ratio keeps noise from blaming innocent deploys, and checking in time order points at the change that started the trouble.',

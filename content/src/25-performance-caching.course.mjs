@@ -7,6 +7,7 @@ import practiceLab from './25-performance-caching/practice-lab.mjs';
 
 export default {
   id: 'performance-caching',
+  strict: true,
   order: 25,
   title: 'Performance & Caching',
   description:

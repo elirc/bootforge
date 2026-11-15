@@ -1,6 +1,6 @@
 import { lesson, module_, codeEx, quiz, outputEx, flashcard, spotEx, matchEx, stepsEx, parsonsEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketPathHelpers } from './_tickets.mjs';
+import { COUNT_EXECS } from './_local.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'hierarchies';
@@ -55,7 +55,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
       'So a prefix match like `/1/4/%` cannot also match `/1/40/...`',
       'Because SQLite requires a trailing slash for the LIKE operator to use an index',
       'To leave room for appending child ids later without rewriting the stored value',
-      'Purely for readability; matching works exactly the same without the trailing slash',
+      'Only for readability; matching is the same without it',
     ],
     answer: 0,
     hints: ['Compare the strings `/1/4` and `/1/40` as prefixes.'],
@@ -76,7 +76,6 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
   }),
   pureFnEx({
     slug: 'ancestors-from-path',
-    tier: 'core',
     title: 'Breadcrumbs from a path',
     prompt: 'Export `ancestorIds(path)`. For a path like `"/1/4/9/"` return the ids of the ancestors from the root down, excluding the node itself: `[1, 4]`. The root path `"/1/"` has no ancestors.',
     fn: 'ancestorIds',
@@ -89,7 +88,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
       { args: ['/1/'], expect: [] },
       { args: ['/1/40/41/77/'], expect: [1, 40, 41] },
     ],
-    hints: ['Split on `/`, drop empty strings, drop the last id.', 'Chain array methods: `split`, a `filter` that drops the empty strings at both ends, `map(Number)`, then `slice`.', 'Shape: `<the ids of the whole path>.slice(0, -1)`. The ids come from `path.split(\'/\')` after the empty strings are filtered out.'],
+    hints: ['Split on `/`, drop empty strings, drop the last id.', "`path.split('/').filter(Boolean)` gives the id strings. Convert them with `Number`, then `slice(0, -1)` removes the node itself (the root returns `[]`)."],
     explanation: 'The path already is the breadcrumb trail, so no query is needed. Load the names of these ids in one `IN (...)` query to render it.',
     skills: ['data-transformation'],
   }),
@@ -109,7 +108,7 @@ Line by line: \`substr\` keeps everything after the old prefix, and \`||\` glues
       { args: ['/1/4/9/', '/1/'], expect: true },
       { args: ['/1/4/', '/1/4/9/12/'], expect: false },
     ],
-    hints: ['With trailing slashes, "is inside the subtree" is a plain `startsWith`.', 'The node\'s own path also starts with `nodePath`, so one test covers both "itself" and "a descendant".', 'Shape: `return !destPath.startsWith(<the path of the node being moved>);`.'],
+    hints: ['With trailing slashes, "is inside the subtree" is a plain `startsWith`.', "`destPath.startsWith(nodePath)` is true for the node itself and for every descendant, so the answer is its negation. The trailing slash is what keeps `/1/40/` out of `/1/4/`."],
     explanation: 'A node cannot become its own ancestor. With slash-terminated paths, the check is one prefix comparison, which is also why the separator matters.',
     skills: ['data-integrity'],
   }),
@@ -229,6 +228,38 @@ Use placeholders for every value. On any exception, roll back and rethrow.`,
     explanation: 'There is no best tree model, only the one whose cheap operations match your traffic. Many apps keep `parent_id` as the source of truth and add a path for fast reads.',
     skills: ['schema-design'],
   }),
+  codeEx({
+    slug: 'breadcrumbs-for-page',
+    title: 'Breadcrumbs for a whole results page (real SQLite)',
+    prompt: `A search results page shows many categories, each with its breadcrumb trail. Export \`breadcrumbsFor(db, ids)\` for \`categories(id, parent_id, name, path)\` (paths like \`/1/4/9/\`). Return one entry per input id, in input order:
+
+- \`{ id, crumbs }\` where \`crumbs\` is the list of ancestor NAMES from the root down, excluding the category itself (\`[]\` for a root);
+- \`null\` for an id that does not exist.
+
+Order crumbs by their position in the path, never by id. Execute at most TWO statements however many ids there are (one to load the requested categories' paths, one to load the names of all their ancestors together), and none for an empty list. Bind every id: only the \`?\` placeholders of an \`IN (...)\` list may be built dynamically.`,
+    starter: S('breadcrumbsFor(db, ids)'),
+    solution: `const marks = (n) => Array.from({ length: n }, () => '?').join(', ');
+
+export function breadcrumbsFor(db, ids) {
+  if (ids.length === 0) return [];
+  const nodes = db.prepare('SELECT id, path FROM categories WHERE id IN (' + marks(ids.length) + ')').all(...ids);
+  const chains = new Map(nodes.map((n) => [n.id, n.path.split('/').filter(Boolean).map(Number).slice(0, -1)]));
+  const needed = [...new Set([...chains.values()].flat())];
+  const names = new Map();
+  if (needed.length > 0) {
+    for (const row of db.prepare('SELECT id, name FROM categories WHERE id IN (' + marks(needed.length) + ')').all(...needed)) names.set(row.id, row.name);
+  }
+  return ids.map((id) => (chains.has(id) ? { id, crumbs: chains.get(id).map((a) => names.get(a)) } : null));
+}`,
+    tests: [
+      t('trails from the root down, in input order', `${has('breadcrumbsFor')} ${DB} ${CAT_SQL} assert.deepStrictEqual(plain(mod.breadcrumbsFor(db, [12, 41, 1])), [{ id: 12, crumbs: ['Home', 'Kitchen', 'Knives'] }, { id: 41, crumbs: ['Home', 'Garden'] }, { id: 1, crumbs: [] }]);`),
+      t('edge: crumbs follow the path, not the ids; unknown ids are null', `${has('breadcrumbsFor')} ${DB} ${CAT_SQL} db.exec("INSERT INTO categories VALUES (7,41,'Shears','/1/40/41/7/'),(2,7,'Blades','/1/40/41/7/2/')"); assert.deepStrictEqual(plain(mod.breadcrumbsFor(db, [2, 999, 9])), [{ id: 2, crumbs: ['Home', 'Garden', 'Tools', 'Shears'] }, null, { id: 9, crumbs: ['Home', 'Kitchen'] }]); assert.deepStrictEqual(plain(mod.breadcrumbsFor(db, [])), []);`),
+      t('edge: two statements for a page of 25 categories', `${has('breadcrumbsFor')} ${DB} ${CAT_SQL} const ins = db.prepare('INSERT INTO categories VALUES (?, ?, ?, ?)'); const ids = []; for (let i = 100; i < 125; i++) { ins.run(i, 41, 'leaf' + i, '/1/40/41/' + i + '/'); ids.push(i); } ${COUNT_EXECS} const out = mod.breadcrumbsFor(db, ids); assert.equal(out.length, 25); assert.ok(out.every((e) => e.crumbs.join('>') === 'Home>Garden>Tools')); assert.ok(execs() <= 2, 'ran ' + execs() + ' statements for 25 categories: load all ancestor names in one IN query, not one query per category or per ancestor'); assert.ok(sqlLog.every((s) => !/\\b(41|100|124)\\b/.test(s)), 'bind the ids: ' + sqlLog.join(' | '));`),
+    ],
+    hints: ['Statement 1: the requested rows `WHERE id IN (?, ...)`. Split each path into ancestor ids (drop the last id).', 'Collect the distinct ancestor ids of ALL rows, load their names with one more IN query into a Map, then map each chain of ids to names.'],
+    explanation: 'The path already holds each trail in order, so the database only has to supply names, and one IN query over the union of all ancestors serves the whole page: 2 statements for 25 categories instead of 26 (one per category) or about 75 (one per ancestor). Mapping the path ids through a Map keeps the trail order, which ORDER BY id would break as soon as a category is moved under a newer parent.',
+    skills: ['n-plus-one', 'data-transformation'],
+  }),
   flashcard({
     slug: 'card-path-tradeoff',
     front: 'What does adding a materialized path column cost you?',
@@ -252,7 +283,6 @@ Use placeholders for every value. On any exception, roll back and rethrow.`,
     explanation: 'The path gives both the set and the order of ancestors; the database only supplies the names.',
     skills: ['data-transformation'],
   }),
-  ticketPathHelpers,
 ]);
 
 export default module_(M, 'Hierarchies', [treePaths]);

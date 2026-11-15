@@ -1,5 +1,6 @@
 {
  "id": "functional-patterns",
+ "strict": true,
  "order": 23,
  "title": "Iterators, Generators & Functional Patterns",
  "description": "Advanced function craft beyond Functions Deep Dive — currying and point-free composition, the iterator and generator protocols, lazy sequences, and the memoize/debounce/immutable-update utilities every FP toolkit is made of.",
@@ -43,9 +44,9 @@
        "xp": 5,
        "options": [
         "`3`",
-        "A function waiting for `b`",
+        "A function — the inner `(b) => a + b` with `a = 1`; the extra `2` is ignored",
         "`NaN`",
-        "A TypeError, because `add` takes one argument"
+        "A TypeError is thrown"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -143,6 +144,7 @@
         }
        ],
        "hints": [
+        "repeatTimes(n) must return a function; that inner function receives the string.",
         "Configuration (n) comes first; the string comes last so the result drops into map."
        ],
        "explanation": "With the count configured first and the data last, `repeatTimes(2)` is a plain unary function — exactly the shape `map` wants, as the second test shows. Data-last ordering is the convention that makes curried helpers composable.",
@@ -181,6 +183,7 @@
         }
        ],
        "hints": [
+        "Each call takes one argument and returns the next function, until the last call returns the boolean.",
         "between returns (max) => (n) => a boolean comparing n against both bounds."
        ],
        "explanation": "The two configuration steps (min, then max) produce a predicate of one number — which filter consumes directly in the last test. Each intermediate function is a real value you can name, store, and reuse.",
@@ -215,6 +218,7 @@
         }
        ],
        "hints": [
+        "Three calls, three arguments: each function remembers what it was given and waits for the next one.",
         "Three nested arrows; the innermost concatenates open + s + close."
        ],
        "explanation": "Both delimiters are captured before any text arrives, so one configured wrapper formats any number of strings. The map test shows the payoff: `wrapWith(open)(close)` is a ready-made unary transformer.",
@@ -250,6 +254,7 @@
         }
        ],
        "hints": [
+        "The key is known first and the object later, so return a function that takes the object.",
         "Configure the key first, take the object last."
        ],
        "explanation": "`prop('name')` turns a property NAME (data) into an accessor FUNCTION (behavior) — the bridge that lets plain records flow through function pipelines. `users.map(prop('name'))` reads better than an inline arrow and reuses one definition everywhere.",
@@ -284,6 +289,7 @@
         }
        ],
        "hints": [
+        "The inner function sees both d (through the closure) and n. What does evenly divisible mean in terms of a remainder?",
         "The remainder operator % against the captured divisor."
        ],
        "explanation": "One definition produces an unlimited family of predicates: `divisibleBy(2)` is isEven, `divisibleBy(5)` checks for multiples of five. The divisor is configuration; the number being tested is data — config first, data last.",
@@ -349,9 +355,9 @@
        "xp": 5,
        "options": [
         "They are the same thing with different names",
-        "Currying makes a chain of one-argument calls; partial application presets some arguments",
+        "Currying turns a function into a chain of one-argument calls; partial application presets some arguments",
         "Partial application always runs the function immediately",
-        "Currying only works on functions with exactly two arguments"
+        "Currying only works on functions with exactly two arguments, while partial application works on any function"
        ],
        "answerIndex": 1,
        "hints": [],
@@ -370,8 +376,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'Hi, Ada!'`",
-        "`'Yo, Ada!'`",
+        "`'Hi, Ada!'` — preset arguments are evaluated when partial() is called",
+        "`'Yo, Ada!'` — presets track the variable's latest value at each call",
         "`'undefined, Ada!'`",
         "It throws a ReferenceError"
        ],
@@ -426,6 +432,7 @@
         }
        ],
        "hints": [
+        "The curried form takes one argument per call and only calls fn once it has both.",
         "Return (a) => (b) => fn(a, b) — the adapter never computes anything itself."
        ],
        "explanation": "curry2 is a pure adapter: it collects `a`, then `b`, then delegates to the original function with both. The middle test shows the practical win — `from100` is a configured function you created WITHOUT writing a new curried definition by hand.",
@@ -460,6 +467,7 @@
         }
        ],
        "hints": [
+        "Same idea as curry2, with one more nested function before fn is called.",
         "One more nesting level than curry2."
        ],
        "explanation": "Three nested arrows collect three arguments across three calls. The map test is the whole point: `clamp(1)(10)` yields a unary clamper ready for array work — the original 3-argument clamp never could have been passed to map directly.",
@@ -487,9 +495,14 @@
         {
          "name": "usable where two args are supplied together",
          "code": "const pow = mod.uncurry2((base) => (exp) => Math.pow(base, exp)); assert.deepStrictEqual([[2, 3], [10, 2]].map(([a, b]) => pow(a, b)), [8, 100]);"
+        },
+        {
+         "name": "calls fn(a) first, then its result with b",
+         "code": "const calls = []; const f = mod.uncurry2((a) => { calls.push('a:' + a); return (b) => { calls.push('b:' + b); return a * 10 + b; }; }); assert.equal(f(4, 2), 42); assert.deepStrictEqual(calls, ['a:4', 'b:2']);"
         }
        ],
        "hints": [
+        "This goes the other way from curry2: accept both arguments at once and feed them in one at a time.",
         "Take (a, b) together, make the two calls fn(a)(b) yourself."
        ],
        "explanation": "Adapters go both directions: uncurry2 wraps the two-step calling convention back into one familiar call. APIs sometimes hand you curried functions (or you built one); uncurrying lets code that supplies both arguments at once keep its natural shape.",
@@ -524,6 +537,7 @@
         }
        ],
        "hints": [
+        "Some arguments are known now and the rest arrive later; fn must get them all, presets first.",
         "Rest-collect the presets now, rest-collect the rest later, spread both into fn in order."
        ],
        "explanation": "Two rest/spread pairs do all the work: `preset` is captured at configuration time, `rest` arrives at call time, and the spread concatenates them in order. Unlike curry2, partial handles ANY number of preset and remaining arguments.",
@@ -582,9 +596,14 @@
         {
          "name": "extra args never reach fn",
          "code": "let seen = -1; const probe = mod.unary((...args) => { seen = args.length; return args[0]; }); probe('a', 'b', 'c'); assert.equal(seen, 1, 'only the first argument may be forwarded');"
+        },
+        {
+         "name": "forwards the first argument and returns the result",
+         "code": "const f = mod.unary((x, y) => [x, y]); assert.deepStrictEqual(f('only', 'extra'), ['only', undefined]); assert.equal(mod.unary((s) => s.toUpperCase())('ok'), 'OK');"
         }
        ],
        "hints": [
+        "Whatever the caller passes, fn must see exactly one argument.",
         "The wrapper declares one parameter and forwards exactly that."
        ],
        "explanation": "`map` calls its callback with (element, index, array); `parseInt` treats a second argument as a radix, so index 1 parses '2' in base 1 → NaN. `unary` is an arity adapter: it narrows any function to one argument, immunizing it against hosts that pass extras.",
@@ -612,9 +631,14 @@
         {
          "name": "flips curried concat",
          "code": "assert.equal(mod.flipC((a) => (b) => a + b)('a')('b'), 'ba');"
+        },
+        {
+         "name": "fn receives b first, then a",
+         "code": "const calls = []; const fn = (x) => { calls.push(x); return (y) => x + '/' + y; }; const g = mod.flipC(fn)('a'); assert.deepStrictEqual(calls, [], 'fn cannot be called before b arrives'); assert.equal(g('b'), 'b/a'); assert.deepStrictEqual(calls, ['b']);"
         }
        ],
        "hints": [
+        "You still take a and then b one call at a time; only the order they reach fn changes.",
         "Collect a then b as usual, but call fn with them in the other order: fn(b)(a)."
        ],
        "explanation": "Curried utilities fix their FIRST argument first — if a library curried `divide(numerator)(denominator)` but you want to configure the denominator, flipC reverses the configuration order without rewriting the function: `flipC(divide)(10)` is 'divide things BY 10'.",
@@ -684,9 +708,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The JavaScript engine binds arguments right to left, so the last parameter is the cheapest one to leave open",
-        "The configured function then takes only the data, the shape `map` and `filter` expect",
-        "Because data arguments are larger in memory, and the engine allocates the last argument most cheaply",
+        "It is required by the JavaScript engine",
+        "So the configured function takes only the data: the one-argument shape map, filter and pipelines expect",
+        "Because data arguments are larger in memory, so passing them last lets the engine avoid copying them twice",
         "To make the function run faster"
        ],
        "answerIndex": 1,
@@ -738,6 +762,7 @@
         }
        ],
        "hints": [
+        "minLength(n) returns the rule; the rule takes the string and returns null or a message.",
         "Ternary: length ok → null, otherwise build the message with the captured n."
        ],
        "explanation": "The captured `n` appears in both the check AND the message, so configuration happens exactly once. Returning null-or-message (instead of a boolean) means a form library can show the reason without a second lookup.",
@@ -765,9 +790,14 @@
         {
          "name": "other value → message",
          "code": "assert.equal(mod.oneOf(['red', 'green'])('blue'), 'must be one of: red, green');"
+        },
+        {
+         "name": "strict comparison; the message lists every allowed value",
+         "code": "const rule = mod.oneOf([1, 2, 3]); assert.equal(rule(2), null); assert.equal(rule('2'), 'must be one of: 1, 2, 3'); assert.equal(mod.oneOf(['a'])('b'), 'must be one of: a');"
         }
        ],
        "hints": [
+        "The rule needs the allowed list for both the check and the message, and the closure gives it both.",
         "includes() for the check; join(\", \") for the message."
        ],
        "explanation": "The allowed list is captured by the closure, so the rule carries its own documentation — the error message is derived from the same array that does the checking, and the two can never drift apart.",
@@ -802,6 +832,7 @@
         }
        ],
        "hints": [
+        "Both bounds arrive in the configuring call; the returned rule takes the number.",
         "Two bounds in one config call — currying does not require one argument per call for configuration."
        ],
        "explanation": "Configuration can take several values at once (min AND max); what matters is that the DATA still arrives last, alone. This two-then-one shape (config pair, then value) is the most common real-world currying layout.",
@@ -836,6 +867,7 @@
         }
        ],
        "hints": [
+        "Cents to whole units is a division by 100, and the output always shows two decimals.",
         "Divide by 100 and use toFixed(2); the symbol is already captured."
        ],
        "explanation": "The symbol is presentation configuration, the cents are data — splitting them means one formatter definition serves every locale the app supports. toFixed(2) guarantees the trailing zeros a currency display needs.",
@@ -870,6 +902,7 @@
         }
        ],
        "hints": [
+        "Configure the fill character and width once; the returned formatter pads whatever string it gets.",
         "String.prototype.padStart(width, ch) does the padding."
        ],
        "explanation": "padStart never truncates — strings already at or past the width pass through, which the second test pins down. Configured padders shine in table/report rendering where every column has its own width and fill character.",
@@ -904,6 +937,7 @@
         }
        ],
        "hints": [
+        "Strings at or under the limit come back unchanged; only longer ones are cut and get '...'.",
         "Compare length to max first; only slice when strictly longer."
        ],
        "explanation": "The exact-length case matters: truncating 'hello' at max 5 must NOT add dots, because nothing was removed. Checking `length <= max` before slicing encodes that rule; a naive unconditional slice-and-append would mangle boundary inputs.",
@@ -1019,8 +1053,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The doubled value, unchanged",
-        "`undefined`, because console.log returns undefined",
+        "The doubled value, unchanged — tap passes its input through",
+        "`undefined`, because console.log returns undefined and tap passes that on",
         "The original 5",
         "Whatever console.log returns"
        ],
@@ -1040,10 +1074,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "A function waiting for a value",
+        "A new pipeline step — a function waiting for a value",
         "The absolute value of n",
         "`true` or `false`",
-        "It throws, because no number was supplied"
+        "It throws, because no number was supplied to check against"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1089,9 +1123,14 @@
         {
          "name": "runs the side effect with the value",
          "code": "const seen = []; const step = mod.tap((x) => seen.push(x)); assert.equal(step(3), 3); assert.equal(step(4), 4); assert.deepStrictEqual(seen, [3, 4]);"
+        },
+        {
+         "name": "passes objects through by reference",
+         "code": "const obj = { n: 1 }; let got; assert.equal(mod.tap((o) => { got = o; return { n: 2 }; })(obj), obj); assert.equal(got, obj);"
         }
        ],
        "hints": [
+        "tap is for side effects: whatever fn returns, the value flowing through the pipeline must not change.",
         "Call fn(x), then return x — never return fn's result."
        ],
        "explanation": "Tap separates OBSERVING a value from TRANSFORMING it. Because the wrapper discards fn's return and forwards x, you can splice logging, metrics, or assertions into any pipeline position with zero effect on the data — and remove them just as freely.",
@@ -1126,6 +1165,7 @@
         }
        ],
        "hints": [
+        "The step either transforms x or hands it back unchanged, depending on the predicate.",
         "A ternary inside the returned arrow: pred(x) ? fn(x) : x."
        ],
        "explanation": "When turns an if-statement into a composable value: the condition and the transform are packaged together as one step. Pipelines stay linear — no step ever needs to know that another step was conditional.",
@@ -1160,6 +1200,7 @@
         }
        ],
        "hints": [
+        "This is when with the condition inverted.",
         "Same ternary as when, with the branches swapped."
        ],
        "explanation": "Unless reads the way you'd say the rule out loud: 'add a period unless there is one'. Encoding default-unless-already-fine logic as a step keeps normalization pipelines declarative — each line states a rule, not control flow.",
@@ -1194,6 +1235,7 @@
         }
        ],
        "hints": [
+        "Every function gets the same input, and the results come back in an array in the same order.",
         "Map over the collected fns, calling each with the same x."
        ],
        "explanation": "Pipelines are linear, but analysis often needs several views of the SAME value at once. Juxt fans one input out into parallel results — the extent test computes min and max in one step without reading the array twice in caller code.",
@@ -1228,6 +1270,7 @@
         }
        ],
        "hints": [
+        "First apply each fn to the input, then hand those results to combiner as separate arguments, not as one array.",
         "Map the fns over x, then spread the results into combiner."
        ],
        "explanation": "Converge is juxt plus a merge step: fan the input out through several functions, then recombine. It lets you write average, full-name, or ratio computations point-free — the input is mentioned zero times, yet flows to every branch.",
@@ -1262,6 +1305,7 @@
         }
        ],
        "hints": [
+        "Each application uses the previous result as its input; n of 0 leaves the value alone.",
         "Loop n times, feeding each result back in as the next input."
        ],
        "explanation": "Self-composition generalizes 'do it again': applyTimes(fn, n) is fn composed with itself n times. The n = 0 case returning the input untouched is the identity function — the same empty-pipeline behavior reduce gives pipe when no functions are supplied.",
@@ -1331,10 +1375,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`const shout = pipe(trim, toUpper)`",
+        "`const shout = pipe(trim, toUpper)` — built purely by combining functions",
         "`const shout = (s) => toUpper(trim(s))`",
         "`function shout(s) { return s.trim().toUpperCase(); }`",
-        "`const shout = (s) => pipe(trim, toUpper)(s)`"
+        "`const shout = (s) => pipe(trim, toUpper)(s)`, since it is built with pipe"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1389,6 +1433,7 @@
         }
        ],
        "hints": [
+        "Build a new object from the listed keys, and skip a key the input does not have.",
         "Loop the keys, copy a key only when `k in obj`."
        ],
        "explanation": "The `k in obj` guard is the subtle part: without it, picking an absent key would create a property explicitly set to undefined, which serializes differently and breaks 'key exists' checks downstream. Building a fresh object (rather than deleting from a copy) makes the no-mutation guarantee free.",
@@ -1424,6 +1469,7 @@
         }
        ],
        "hints": [
+        "The opposite of pick: walk the object's own keys and leave out the listed ones.",
         "Loop Object.keys(obj) this time, copying keys NOT in the list."
        ],
        "explanation": "Omit iterates the OBJECT keys while pick iterates the requested keys — the right loop direction follows from which set is authoritative. Omit is the safer default for stripping secrets when the record shape may grow: pick would silently drop new legitimate fields, omit only removes what you named.",
@@ -1459,6 +1505,7 @@
         }
        ],
        "hints": [
+        "Keys stay the same; only each value goes through fn, in a new object.",
         "Object.keys, copy each key, but store fn(obj[k])."
        ],
        "explanation": "mapValues is map for objects: same keys, transformed values. Arrays got .map built in; plain objects never did, so every FP toolkit ships this three-liner. It pairs naturally with pick/omit — shape the keys, then normalize the values.",
@@ -1494,6 +1541,7 @@
         }
        ],
        "hints": [
+        "Values stay where they are; each key either gets its new name from mapping or keeps its own.",
         "Look each key up in the mapping with `k in mapping`; fall back to the key itself."
        ],
        "explanation": "Key renaming is the bread and butter of boundary code — databases speak snake_case, JavaScript speaks camelCase, and renameKeys is the declarative bridge. Keeping unmapped keys as-is means one mapping object handles records that grow new fields without edits.",
@@ -1529,6 +1577,7 @@
         }
        ],
        "hints": [
+        "A key the input already has wins even when its value is falsy, so test whether the key exists, not its value.",
         "Spread the input into a copy first, then fill only keys that fail an `in` check."
        ],
        "explanation": "The falsy test is the trap this drill exists for: `out[k] = out[k] || defs[k]` would stomp a legitimate 0, '' or false. Presence (`k in out`) and truthiness are different questions, and defaults must ask the first one.",
@@ -1568,6 +1617,7 @@
         }
        ],
        "hints": [
+        "Walk the input's keys, not the transforms' keys, so keys that exist only in transforms never appear.",
         "Loop the OBJECT keys; consult transforms with `k in transforms` per key."
        ],
        "explanation": "Evolve is a declarative patch: the transforms object is a picture of which fields change and how, and everything else flows through. Iterating the input's keys (not the transforms') is what makes absent-key transforms harmless — you can share one evolve spec across records of slightly different shapes.",
@@ -1646,9 +1696,9 @@
        "xp": 5,
        "options": [
         "An object of the shape `{ value, done }`",
-        "The next value itself, or `null` once the sequence is finished",
-        "An array `[value, done]`, so the consumer can destructure it",
-        "A promise that resolves to the next value"
+        "The next value, or null once it is finished",
+        "An array `[value, done]`",
+        "A promise resolving to the next value"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1666,9 +1716,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{ value: undefined, done: true }` again",
+        "`{ value: undefined, done: true }` again — exhaustion is permanent",
         "It should throw an error",
-        "It restarts and returns the first value of the sequence again",
+        "It restarts from the first value, as if the iterator were brand new",
         "Whatever the last real value was"
        ],
        "answerIndex": 0,
@@ -1726,6 +1776,7 @@
         }
        ],
        "hints": [
+        "An iterator is an object with next(). Keep a counter in a closure and decide between a value and done on each call.",
         "A closure variable holds the cursor; next() increments it and picks the done or value branch."
        ],
        "explanation": "The cursor lives in the closure, so each countTo call manufactures an independent iterator — the last test proves two iterators never share position. The permanent-done behavior falls out naturally: once n passes limit, the first branch wins on every later call.",
@@ -1760,6 +1811,7 @@
         }
        ],
        "hints": [
+        "Keep your own index in a closure and return done once it reaches the array length.",
         "Keep an index i; when i reaches arr.length switch to the done result."
        ],
        "explanation": "This is essentially what the built-in array iterator does under the hood: a cursor plus bounds check. Writing it once demystifies for...of — the loop is just sugar for calling next() until done, and the array itself is never consumed or changed.",
@@ -1794,6 +1846,7 @@
         }
        ],
        "hints": [
+        "Without Symbol.iterator, spread and for...of fail. Call next() yourself until it reports done.",
         "Call next() once before the loop, keep looping while result.done is false."
        ],
        "explanation": "Drain is the consumer side of the protocol: pull, check done, repeat. The test iterator has no Symbol.iterator, so spread and for...of are unavailable — exactly the situation the while-loop pattern exists for. Note the inherent cost: discovering the end takes one extra next() call that yields no value.",
@@ -1831,6 +1884,7 @@
         }
        ],
        "hints": [
+        "Stop at n values or when the iterator runs out, whichever comes first. The iterator keeps its own position.",
         "A counted for-loop; break when a pull comes back done."
        ],
        "explanation": "Because the iterator owns its own cursor, pullN gets batching for free: the second pull naturally resumes where the first stopped, with no bookkeeping in pullN itself. The test iterator here is INFINITE (never done) — pullN works anyway, something no array-converting approach could do.",
@@ -1865,6 +1919,7 @@
         }
        ],
        "hints": [
+        "Return the current value, then move it forward by step; stop before end.",
         "Capture the current n BEFORE adding step, and return that captured value."
        ],
        "explanation": "The capture-then-advance ordering inside next() is the detail that trips people: returning n after incrementing skips the first value. The exclusive end bound matches how ranges work across languages and makes empty ranges (start >= end) fall out with no special case.",
@@ -1899,6 +1954,7 @@
         }
        ],
        "hints": [
+        "Count how many values are left; once none remain, report done.",
         "Count down a remaining counter in the closure."
        ],
        "explanation": "The iterator stores a countdown, not a prebuilt array — repeatedly(bigObject, 1000000) costs almost nothing because the value is handed out by reference on demand. That is the core promise of iterators: describe a sequence without materializing it.",
@@ -1967,10 +2023,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An iterable has `[Symbol.iterator]()`, which returns an iterator; an iterator has `next()`",
+        "An iterable’s `[Symbol.iterator]()` RETURNS an iterator; an iterator has `next()` and holds one pass’s position",
         "They are two names for the same protocol",
-        "An iterator is lazy and can be infinite; an iterable is always an array that already holds its values",
-        "An iterable has `next()` and holds the position; an iterator has `[Symbol.iterator]()`, which returns it"
+        "An iterator is lazy, an iterable is always an array",
+        "An iterable has `next()`; an iterator has `[Symbol.iterator]()` and creates a fresh iterable for every new loop"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -1988,7 +2044,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "An empty array",
+        "An empty array — the first spread already exhausted the shared iterator",
         "The same values again",
         "A TypeError",
         "The values in reverse order"
@@ -2048,6 +2104,7 @@
         }
        ],
        "hints": [
+        "An iterable makes a fresh iterator each time Symbol.iterator is called. Where must the cursor live for that to work?",
         "Declare the cursor INSIDE [Symbol.iterator]() so every call starts fresh."
        ],
        "explanation": "The cursor must be born inside [Symbol.iterator]() — that placement is the entire reusability guarantee, which the double-spread test checks. Put `let n = start` outside the method and the object still \"works\" once, then silently turns into an empty sequence.",
@@ -2085,6 +2142,7 @@
         }
        ],
        "hints": [
+        "Track your position in the array and how many full rounds are done; an empty array or zero rounds yields nothing.",
         "Track an index and a completed-rounds counter; reset the index and bump the counter at the end of each round."
        ],
        "explanation": "Two pieces of cursor state (index within the round, rounds completed) replace what would otherwise be a times-fold copy of the array. The empty-array guard is the sneaky case: without it the index never reaches arr.length, the round counter never advances, and spread hangs forever.",
@@ -2122,6 +2180,7 @@
         }
        ],
        "hints": [
+        "Wrap the input's own iterator and pair each value with a counter you keep yourself.",
         "Inside [Symbol.iterator](), grab a fresh inner iterator from the input and keep your own index counter beside it."
        ],
        "explanation": "Enumerate is an iterator TRANSFORMER: it delegates the pulling to the wrapped iterable and decorates each result with a counter. Acquiring the inner iterator inside [Symbol.iterator]() — not outside — is what keeps the wrapper reusable whenever the source iterable is.",
@@ -2155,6 +2214,7 @@
         }
        ],
        "hints": [
+        "No copying: read from the array itself, starting at the end, each time an iteration begins.",
         "Read arr.length when [Symbol.iterator]() is called, not when reversedView is called."
        ],
        "explanation": "Because the start index is computed inside [Symbol.iterator](), each iteration snapshots the length at that moment — the view stays current without ever copying. Compare arr.slice().reverse(): correct but O(n) memory per call, and frozen at copy time. Views trade isolation for cheapness; both are valid tools once you can build either.",
@@ -2193,6 +2253,7 @@
         }
        ],
        "hints": [
+        "Each new iteration should start from the first key again.",
         "Capture Object.keys(obj) inside [Symbol.iterator]() and walk it with an index."
        ],
        "explanation": "Plain objects are the one everyday container that is NOT iterable — for...of on an object throws. pairsOf retrofits iteration by snapshotting the keys per pass, which is exactly what Object.entries does eagerly; this version just does it on demand, and the [key, value] pair shape destructures directly in the loop head.",
@@ -2234,6 +2295,7 @@
         }
        ],
        "hints": [
+        "Every iteration of the result starts the input again from the beginning and stops after n values or when the input ends.",
         "Per pass: fresh inner iterator, fresh taken counter, and TWO done conditions (count reached, or source ended)."
        ],
        "explanation": "Take has two independent stop conditions — the quota and the source ending — and the tests probe both. Making it an iterable-returning wrapper rather than an iterator-consuming function changes its character completely: the same takeIterable value can be iterated, logged, and iterated again, because each pass re-derives everything from the source.",
@@ -2310,10 +2372,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Nothing yet",
+        "Nothing — the body does not run until the first next() call",
         "'running'",
         "'running' followed by 1",
-        "It throws: generator functions cannot be called directly"
+        "It throws: generator functions cannot be called directly like this"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2389,6 +2451,7 @@
         }
        ],
        "hints": [
+        "In a generator, yield hands out one value at a time; the loop decides when to stop.",
         "A while loop with a yield inside — the language handles value/done for you."
        ],
        "explanation": "Five lines replace the nested object-with-closure from last module, and the control flow reads top to bottom like ordinary code. The loop LOOKS eager but is not: each iteration runs only when a consumer pulls, because yield suspends the whole function mid-loop.",
@@ -2422,6 +2485,7 @@
         }
        ],
        "hints": [
+        "Yield the same value inside a loop that runs times times.",
         "A counted for loop around one yield."
        ],
        "explanation": "The generator stores only the loop counter between pulls, never an array of copies — yielding the same reference `times` times costs nothing extra. Where the iterator version needed explicit countdown state, here the paused for-loop IS the state.",
@@ -2455,6 +2519,7 @@
         }
        ],
        "hints": [
+        "Count down from from and stop after 1; from = 0 means the loop never runs.",
         "Loop from `from` down while n >= 1."
        ],
        "explanation": "Direction is just a loop detail — the yield pattern is identical to rangeGen. The 0 case needs no special handling: the loop condition fails immediately, the body returns, and the generator is born exhausted.",
@@ -2488,6 +2553,7 @@
         }
        ],
        "hints": [
+        "Walk the object's own keys in order and yield one [key, value] pair per key.",
         "for...of over Object.keys(obj), yielding a two-element array per key."
        ],
        "explanation": "Compare this three-liner to the pairsOf iterable you hand-built last lesson — same behavior, but the keys snapshot, index, and done bookkeeping all disappear into the paused loop. This is the moment generators earn their syntax.",
@@ -2525,6 +2591,7 @@
         }
        ],
        "hints": [
+        "Alternate between the arrays index by index, and keep going until both are used up.",
         "Loop to the LONGER length; guard each yield with a bounds check."
        ],
        "explanation": "Multiple yields per loop iteration are perfectly fine — the generator simply pauses twice per lap. Looping to the max length with per-array guards handles the leftovers without a separate cleanup phase, which an index-juggling iterator version would need.",
@@ -2562,6 +2629,7 @@
         }
        ],
        "hints": [
+        "Keep the last two numbers, yield while the current one is within max, and step the pair forward.",
         "Keep two locals a and b; yield a, then shift the pair forward."
        ],
        "explanation": "The two running locals stay frozen across pauses, so the sequence state machine needs no external storage at all. Writing the bound INTO the generator makes every consumer safe — spread cannot hang — which previews the next lesson, where unbounded generators push that responsibility onto the consumer.",
@@ -2674,10 +2742,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "It never terminates",
+        "It never terminates — spread keeps pulling until done, and done never comes",
         "It returns the first 1000 numbers",
         "It throws a RangeError immediately",
-        "It returns an empty array because the generator is lazy"
+        "It returns an empty array, because the generator is lazy and never starts running"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -2739,6 +2807,7 @@
         }
        ],
        "hints": [
+        "Pull from the source one value at a time and stop as soon as you have n; never read one extra.",
         "for...of the source; yield, increment a counter, and return once the counter reaches n."
        ],
        "explanation": "Take is the universal bound that makes infinite sequences usable. The pull-count test enforces the subtle contract: checking the quota AFTER yielding means the source runs exactly n times — the sloppy pull-then-check version would execute one extra production step, which matters when each value costs a computation or a query.",
@@ -2778,6 +2847,7 @@
         }
        ],
        "hints": [
+        "Stop for good at the first value that fails, even if later values would pass.",
         "Check the predicate BEFORE yielding; return (not continue) on failure."
        ],
        "explanation": "takeWhile is a condition-shaped bound where take is a count-shaped one. The first test pins the semantic people get wrong: it is not filter — one failure ends the sequence for good, which is exactly what makes it safe on infinite sources where filter would search forever after the last match.",
@@ -2812,6 +2882,7 @@
         }
        ],
        "hints": [
+        "Do the work only when a value is requested: pull one value from the source, transform it, yield it.",
         "for...of the source and yield fn(value) — the generator machinery supplies the laziness."
        ],
        "explanation": "The body is identical in shape to eager map, but yield changes the execution model: each fn call happens at pull time, interleaved with the consumer. The manual-next test proves it — after two pulls, only two source values ever existed. Lazy map over an infinite source is a perfectly ordinary value you can pass around.",
@@ -2851,6 +2922,7 @@
         }
        ],
        "hints": [
+        "Pull values on demand and yield only those that pass; rejected values are simply skipped.",
         "for...of with an if around the yield — skipped values just loop again."
        ],
        "explanation": "A skipped value does not pause the generator — the loop continues pulling until something passes, so one consumer pull may trigger several source pulls (the produced-count test shows 5 pulls for the first multiple of 5). That is lazy filter’s contract: demand flows through it, amplified as needed, but never runs ahead of demand.",
@@ -2894,6 +2966,7 @@
         }
        ],
        "hints": [
+        "Collect values into a buffer and yield it whenever it reaches size. Do not forget what is left at the end.",
         "Accumulate into a buffer array; yield and reset it at size; flush the leftover after the loop."
        ],
        "explanation": "Chunked buffers at most one chunk at a time, so it can batch a stream far larger than memory — the shape behind paginated API writes and bulk database inserts. The after-loop flush is the classic off-by-one spot: forget it and every input whose length is not a multiple of size silently loses its tail.",
@@ -2933,6 +3006,7 @@
         }
        ],
        "hints": [
+        "Walk the array in steps of pageSize and number the pages from 1.",
         "Step an index by pageSize and slice [i, i + pageSize); slice clamps the last page for you."
        ],
        "explanation": "Yielding pages on demand mirrors how UIs actually consume them — the manual-next test is literally a \"load more\" button. slice’s clamping makes the partial last page free, and the loop condition makes the no-empty-page rule automatic: exact multiples simply end the loop.",
@@ -3013,7 +3087,7 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The caller can then inspect, pre-seed, clear, share or size-limit the cache",
+        "The caller can then inspect, pre-seed, clear, share, or size-limit the cache — none of which a hidden internal Map allows",
         "Maps created inside functions are slower",
         "It is required for the closure to work",
         "It prevents the cache from ever growing"
@@ -3034,9 +3108,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "When a cached result is itself `undefined`: it is recomputed on every call",
-        "It never goes wrong: `get` and `has` are interchangeable for every key and every stored value",
-        "When the key is a number, because `get` converts keys to strings and `has` does not",
+        "Whenever a legitimately cached result IS undefined — it recomputes on every call instead of hitting the cache",
+        "It never goes wrong; get and has are interchangeable, because a missing key and a stored undefined look the same",
+        "Only when the key is a number",
         "When the cache is empty"
        ],
        "answerIndex": 0,
@@ -3094,6 +3168,7 @@
         }
        ],
        "hints": [
+        "keyFn turns the arguments into one cache key; the cache passed in stores the results.",
         "Rest-collect the args, derive the key, then the has/get/set dance against the INJECTED cache."
        ],
        "explanation": "The pre-seeded-cache test is the proof of injection: the wrapper honors state it did not create, returning 99 for a sum it never computed. keyFn is the other degree of freedom — the caller decides what \"same arguments\" means, whether that is a joined string, a single id field, or JSON of the whole list.",
@@ -3127,6 +3202,7 @@
         }
        ],
        "hints": [
+        "Count calls in a closure and compare the count with n before calling fn.",
         "A counter in the closure, checked BEFORE incrementing and calling."
        ],
        "explanation": "limitCalls generalizes once: once is limitCalls(fn, 1) minus the result caching. The check-before-call ordering matters — increment after the guard, or the count drifts. Wrappers like this gate retries, cap notifications, and protect APIs during incident response.",
@@ -3161,6 +3237,7 @@
         }
        ],
        "hints": [
+        "Remember whether the first call has already happened, and pick first or later from that.",
         "One boolean flag; flip it before returning the first result."
        ],
        "explanation": "Where once (from Functions Deep Dive) silently replays a cached result, onceOrElse makes the second path EXPLICIT — initialize versus warn, create versus update. Flipping the flag before calling first also pins down reentrancy: even if first itself triggers the wrapper again, the second path runs.",
@@ -3195,6 +3272,7 @@
         }
        ],
        "hints": [
+        "Both methods need the same cache, so create it once outside them.",
         "Both methods close over one shared Map — the make-counter-object pattern applied to caching."
        ],
        "explanation": "The two methods share one closure Map, giving you controlled access to hidden state: callers cannot poke the cache directly, but they get exactly the operations you exported. This sits between the fully hidden cache (uncontrollable) and the fully injected one (caller-managed) — a deliberate API design point, not an accident.",
@@ -3260,9 +3338,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Debounce waits for a quiet gap after the last event; throttle runs at most once per interval",
+        "Debounce waits for a quiet gap after the LAST event; throttle runs at most once per interval while events keep coming",
         "They are the same technique with different names",
-        "Throttle delays every event; debounce drops every event",
+        "Throttle delays every event by the interval; debounce drops every event that arrives while an earlier timer is still pending",
         "Debounce is for clicks, throttle is for keyboards"
        ],
        "answerIndex": 0,
@@ -3281,9 +3359,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "With time as an input the function is pure, so tests can replay any timeline",
-        "`Date.now()` is too slow to call in a loop, and a throttle step runs once for every event",
-        "Parameters are read from the stack, which is faster than a `Date.now()` call inside a hot loop",
+        "With time as an explicit input the function is pure — tests can replay any timeline instantly and get identical results every run",
+        "Date.now() is too slow to call in a loop",
+        "Parameters are hoisted, so it runs faster",
         "Date.now() only works in browsers"
        ],
        "answerIndex": 0,
@@ -3341,6 +3419,7 @@
         }
        ],
        "hints": [
+        "Decide whether enough time has passed since lastRun; only a run changes the state, and the state is never mutated.",
         "Two branches: the run branch returns a NEW object with lastRun: now; the skip branch returns the same state."
        ],
        "explanation": "Returning [nextState, decision] keeps the two concerns separate: the caller owns the state between events, the step owns the policy. Returning the SAME state object on skip (rather than a copy) is deliberate and cheap — nothing changed, so nothing new is allocated — while the run branch builds a fresh object instead of assigning into the old one.",
@@ -3371,7 +3450,7 @@
           ],
           50
          ],
-         "code": "\n      assert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\n      const got = mod.debouncedTimes(...[[0,10,200],50]);\n      assert.deepStrictEqual(got, [60,250]);\n    "
+         "code": "\nassert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,10,200],50]);\nlet got;\ntry { got = mod.debouncedTimes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'debouncedTimes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [60,250]);\n\n"
         },
         {
          "name": "debouncedTimes([0,40,80], 50) → [130]",
@@ -3383,40 +3462,26 @@
           ],
           50
          ],
-         "code": "\n      assert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\n      const got = mod.debouncedTimes(...[[0,40,80],50]);\n      assert.deepStrictEqual(got, [130]);\n    "
+         "code": "\nassert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,40,80],50]);\nlet got;\ntry { got = mod.debouncedTimes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'debouncedTimes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [130]);\n\n"
         },
         {
-         "name": "debouncedTimes([0,100,130], 50) → [50,180]",
-         "input": [
-          [
-           0,
-           100,
-           130
-          ],
-          50
-         ],
-         "code": "\n      assert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\n      const got = mod.debouncedTimes(...[[0,100,130],50]);\n      assert.deepStrictEqual(got, [50,180]);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,100,130],50]);\nlet got;\ntry { got = mod.debouncedTimes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'debouncedTimes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [50,180]);\n\n"
         },
         {
-         "name": "debouncedTimes([0], 100) → [100]",
-         "input": [
-          [
-           0
-          ],
-          100
-         ],
-         "code": "\n      assert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\n      const got = mod.debouncedTimes(...[[0],100]);\n      assert.deepStrictEqual(got, [100]);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0],100]);\nlet got;\ntry { got = mod.debouncedTimes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'debouncedTimes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [100]);\n\n"
         },
         {
-         "name": "debouncedTimes([], 50) → []",
-         "input": [
-          [],
-          50
-         ],
-         "code": "\n      assert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\n      const got = mod.debouncedTimes(...[[],50]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.debouncedTimes, 'function', 'export a function named debouncedTimes');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[],50]);\nlet got;\ntry { got = mod.debouncedTimes(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'debouncedTimes must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, []);\n\n"
         }
        ],
        "hints": [
+        "For each event, look at the next one: does it arrive before this event's timer would fire?",
         "An event fires unless the NEXT event arrives strictly before its timer expires. The last event always fires."
        ],
        "explanation": "Modeling debounce as array-in, array-out makes the whole policy checkable at a glance: each event either survives its delay window or is cancelled by its successor. This is the same logic a setTimeout/clearTimeout implementation performs — but as a pure function, the burst [0, 40, 80] collapsing to one firing at 130 is a one-line assertion instead of a timed test.",
@@ -3448,7 +3513,7 @@
           ],
           100
          ],
-         "code": "\n      assert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\n      const got = mod.throttledEvents(...[[0,50,120,130,260],100]);\n      assert.deepStrictEqual(got, [0,120,260]);\n    "
+         "code": "\nassert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,50,120,130,260],100]);\nlet got;\ntry { got = mod.throttledEvents(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'throttledEvents must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [0,120,260]);\n\n"
         },
         {
          "name": "throttledEvents([0,100,200], 100) → [0,100,200]",
@@ -3460,42 +3525,26 @@
           ],
           100
          ],
-         "code": "\n      assert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\n      const got = mod.throttledEvents(...[[0,100,200],100]);\n      assert.deepStrictEqual(got, [0,100,200]);\n    "
+         "code": "\nassert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,100,200],100]);\nlet got;\ntry { got = mod.throttledEvents(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'throttledEvents must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [0,100,200]);\n\n"
         },
         {
-         "name": "throttledEvents([5], 1) → [5]",
-         "input": [
-          [
-           5
-          ],
-          1
-         ],
-         "code": "\n      assert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\n      const got = mod.throttledEvents(...[[5],1]);\n      assert.deepStrictEqual(got, [5]);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[5],1]);\nlet got;\ntry { got = mod.throttledEvents(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'throttledEvents must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [5]);\n\n"
         },
         {
-         "name": "throttledEvents([], 100) → []",
-         "input": [
-          [],
-          100
-         ],
-         "code": "\n      assert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\n      const got = mod.throttledEvents(...[[],100]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[],100]);\nlet got;\ntry { got = mod.throttledEvents(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'throttledEvents must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, []);\n\n"
         },
         {
-         "name": "throttledEvents([0,99,100,199,200], 100) → [0,100,200]",
-         "input": [
-          [
-           0,
-           99,
-           100,
-           199,
-           200
-          ],
-          100
-         ],
-         "code": "\n      assert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\n      const got = mod.throttledEvents(...[[0,99,100,199,200],100]);\n      assert.deepStrictEqual(got, [0,100,200]);\n    "
+         "name": "hidden case 5",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.throttledEvents, 'function', 'export a function named throttledEvents');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[0,99,100,199,200],100]);\nlet got;\ntry { got = mod.throttledEvents(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'throttledEvents must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [0,100,200]);\n\n"
         }
        ],
        "hints": [
+        "Walk the timeline remembering when the last event passed; let an event through only when interval has elapsed.",
         "Fold over the events carrying lastPassed — exactly the throttleStep logic applied to a whole timeline."
        ],
        "explanation": "This is throttleStep folded over a timeline: the lastPassed variable is the state, each timestamp is an input, and the output is the filtered schedule. Seeing the fold spelled out shows why the step formulation matters — one pure function serves both the live, one-event-at-a-time use and whole-history analysis like this.",
@@ -3541,6 +3590,7 @@
         }
        ],
        "hints": [
+        "Handle each action type separately, and for each one ask whether the current status allows that move.",
         "A switch on action.type; each case checks whether the current status allows the transition."
        ],
        "explanation": "Returning the identical state object for ignored actions is not pedantry — frameworks like Redux and React use reference equality to decide whether anything changed, so an unnecessary copy triggers unnecessary re-renders. Encoding which transitions are legal makes impossible states unrepresentable by construction: RESOLVE can never smuggle data into an idle machine.",
@@ -3615,8 +3665,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`{ admin: [a-record, c-record], user: [b-record] }`",
-        "An array of `[role, user]` pairs, one pair per user, in input order",
+        "`{ admin: [a-record, c-record], user: [b-record] }` — each key maps to the ARRAY of matching items",
+        "An array of [role, user] pairs",
         "`{ admin: 2, user: 1 }`",
         "A Map with role keys"
        ],
@@ -3636,8 +3686,8 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'string'`",
-        "`'number'`",
+        "`'string'` — object keys are always strings, even when the key function returned a number",
+        "`'number'`, because the key function returned numbers and object keys keep their original type",
         "`'undefined'`",
         "It depends on the word lengths"
        ],
@@ -3696,6 +3746,7 @@
         }
        ],
        "hints": [
+        "Each key needs an array; create it the first time the key appears, then push items in order.",
         "Create the bucket with an `in` check before pushing."
        ],
        "explanation": "The bucket-creation guard is the whole trick: the first item of each group finds no array to push into unless you make one. Everything else is a single ordered pass, which is why groupBy is O(n) and why order within buckets mirrors the input — a property reports and tests quietly rely on.",
@@ -3731,6 +3782,7 @@
         }
        ],
        "hints": [
+        "Like groupBy, but each key holds one item, and a later item with the same key replaces the earlier one.",
         "Like groupBy but assign instead of push — no bucket arrays."
        ],
        "explanation": "indexBy trades groupBy’s arrays for single slots, converting an O(n) scan-per-lookup list into an O(1) lookup table — the natural shape for \"find user by id\". Last-wins is a real decision you should make consciously: it means later records silently overwrite earlier ones, which is either deduplication or data loss depending on your data.",
@@ -3765,7 +3817,7 @@
            "c"
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.zip, 'function', 'export a function named zip');\n      const got = mod.zip(...[[1,2,3],[\"a\",\"b\",\"c\"]]);\n      assert.deepStrictEqual(got, [[1,\"a\"],[2,\"b\"],[3,\"c\"]]);\n    "
+         "code": "\nassert.equal(typeof mod.zip, 'function', 'export a function named zip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[1,2,3],[\"a\",\"b\",\"c\"]]);\nlet got;\ntry { got = mod.zip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'zip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[1,\"a\"],[2,\"b\"],[3,\"c\"]]);\n\n"
         },
         {
          "name": "zip([1,2,3], [\"a\"]) → [[1,\"a\"]]",
@@ -3779,30 +3831,17 @@
            "a"
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.zip, 'function', 'export a function named zip');\n      const got = mod.zip(...[[1,2,3],[\"a\"]]);\n      assert.deepStrictEqual(got, [[1,\"a\"]]);\n    "
+         "code": "\nassert.equal(typeof mod.zip, 'function', 'export a function named zip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[1,2,3],[\"a\"]]);\nlet got;\ntry { got = mod.zip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'zip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[1,\"a\"]]);\n\n"
         },
         {
-         "name": "zip([], [1,2]) → []",
-         "input": [
-          [],
-          [
-           1,
-           2
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.zip, 'function', 'export a function named zip');\n      const got = mod.zip(...[[],[1,2]]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.zip, 'function', 'export a function named zip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[],[1,2]]);\nlet got;\ntry { got = mod.zip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'zip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, []);\n\n"
         },
         {
-         "name": "zip([\"x\"], [\"y\"]) → [[\"x\",\"y\"]]",
-         "input": [
-          [
-           "x"
-          ],
-          [
-           "y"
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.zip, 'function', 'export a function named zip');\n      const got = mod.zip(...[[\"x\"],[\"y\"]]);\n      assert.deepStrictEqual(got, [[\"x\",\"y\"]]);\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.zip, 'function', 'export a function named zip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[\"x\"],[\"y\"]]);\nlet got;\ntry { got = mod.zip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'zip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[\"x\",\"y\"]]);\n\n"
         }
        ],
        "hints": [
@@ -3840,29 +3879,21 @@
            ]
           ]
          ],
-         "code": "\n      assert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\n      const got = mod.unzip(...[[[1,\"a\"],[2,\"b\"]]]);\n      assert.deepStrictEqual(got, [[1,2],[\"a\",\"b\"]]);\n    "
+         "code": "\nassert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[[1,\"a\"],[2,\"b\"]]]);\nlet got;\ntry { got = mod.unzip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'unzip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[1,2],[\"a\",\"b\"]]);\n\n"
         },
         {
-         "name": "unzip([]) → [[],[]]",
-         "input": [
-          []
-         ],
-         "code": "\n      assert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\n      const got = mod.unzip(...[[]]);\n      assert.deepStrictEqual(got, [[],[]]);\n    "
+         "name": "hidden case 2",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[]]);\nlet got;\ntry { got = mod.unzip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'unzip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[],[]]);\n\n"
         },
         {
-         "name": "unzip([[true,0]]) → [[true],[0]]",
-         "input": [
-          [
-           [
-            true,
-            0
-           ]
-          ]
-         ],
-         "code": "\n      assert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\n      const got = mod.unzip(...[[[true,0]]]);\n      assert.deepStrictEqual(got, [[true],[0]]);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.unzip, 'function', 'export a function named unzip');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[[true,0]]]);\nlet got;\ntry { got = mod.unzip(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'unzip must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [[true],[0]]);\n\n"
         }
        ],
        "hints": [
+        "Split each pair into two arrays: one for first elements, one for second.",
         "Two output arrays; destructure each pair in the loop head."
        ],
        "explanation": "Unzip runs the pairing in reverse, splitting rows back into columns — handy when one function hands you pairs but the next API wants parallel arrays. The empty case returning [[], []] (not []) keeps the contract stable: consumers can always destructure the result into two arrays.",
@@ -3901,6 +3932,7 @@
         }
        ],
        "hints": [
+        "Remember the keys already seen; an item is kept only when its key is new.",
         "A Set of seen keys; push only when the key is new."
        ],
        "explanation": "A Set makes each duplicate check O(1), so deduplication stays a single pass. Note the contrast with indexBy: uniqueBy keeps the FIRST item per key, indexBy the LAST — both are one policy decision away from each other, and picking the wrong one silently keeps the wrong record.",
@@ -3929,7 +3961,7 @@
            "b": "y"
           }
          ],
-         "code": "\n      assert.equal(typeof mod.invert, 'function', 'export a function named invert');\n      const got = mod.invert(...[{\"a\":\"x\",\"b\":\"y\"}]);\n      assert.deepStrictEqual(got, {\"x\":\"a\",\"y\":\"b\"});\n    "
+         "code": "\nassert.equal(typeof mod.invert, 'function', 'export a function named invert');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"a\":\"x\",\"b\":\"y\"}]);\nlet got;\ntry { got = mod.invert(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'invert must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"x\":\"a\",\"y\":\"b\"});\n\n"
         },
         {
          "name": "invert({\"a\":\"x\",\"b\":\"x\"}) → {\"x\":\"b\"}",
@@ -3939,24 +3971,17 @@
            "b": "x"
           }
          ],
-         "code": "\n      assert.equal(typeof mod.invert, 'function', 'export a function named invert');\n      const got = mod.invert(...[{\"a\":\"x\",\"b\":\"x\"}]);\n      assert.deepStrictEqual(got, {\"x\":\"b\"});\n    "
+         "code": "\nassert.equal(typeof mod.invert, 'function', 'export a function named invert');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"a\":\"x\",\"b\":\"x\"}]);\nlet got;\ntry { got = mod.invert(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'invert must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"x\":\"b\"});\n\n"
         },
         {
-         "name": "invert({}) → {}",
-         "input": [
-          {}
-         ],
-         "code": "\n      assert.equal(typeof mod.invert, 'function', 'export a function named invert');\n      const got = mod.invert(...[{}]);\n      assert.deepStrictEqual(got, {});\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.invert, 'function', 'export a function named invert');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{}]);\nlet got;\ntry { got = mod.invert(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'invert must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {});\n\n"
         },
         {
-         "name": "invert({\"one\":1,\"two\":2}) → {\"1\":\"one\",\"2\":\"two\"}",
-         "input": [
-          {
-           "one": 1,
-           "two": 2
-          }
-         ],
-         "code": "\n      assert.equal(typeof mod.invert, 'function', 'export a function named invert');\n      const got = mod.invert(...[{\"one\":1,\"two\":2}]);\n      assert.deepStrictEqual(got, {\"1\":\"one\",\"2\":\"two\"});\n    "
+         "name": "hidden case 4",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.invert, 'function', 'export a function named invert');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([{\"one\":1,\"two\":2}]);\nlet got;\ntry { got = mod.invert(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'invert must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, {\"1\":\"one\",\"2\":\"two\"});\n\n"
         }
        ],
        "hints": [
@@ -4029,10 +4054,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "`'Paris'`",
-        "`'London'`",
+        "`'Paris'` — the spread copied only the top level, so a and b share the SAME address object",
+        "`'London'` — b is a full copy",
         "`undefined`",
-        "It throws, because address is frozen"
+        "It throws, because the spread freezes the nested address object so it can be shared safely between a and b"
        ],
        "answerIndex": 0,
        "hints": [],
@@ -4093,6 +4118,7 @@
         }
        ],
        "hints": [
+        "Copy only the objects along the path. Everything off the path is shared by reference.",
         "Destructure [head, ...rest]; base case replaces one key, recursive case spreads and recurses into obj[head]."
        ],
        "explanation": "Each level of recursion does one spread and one key replacement, so the copies made equal the path length — never the size of the state. The shared-reference test is the point of the whole technique: consumers comparing next.b === state.b can trust that b truly did not change, which is how React, memoized selectors, and change detection stay honest.",
@@ -4159,6 +4185,7 @@
         }
        ],
        "hints": [
+        "Make a new array where only index i differs; the other elements are the same references.",
         "map with an index comparison — the FP idiom for \"copy with one change\"."
        ],
        "explanation": "map produces the fresh array and the ternary swaps exactly one slot; every other element is carried over by reference, preserving change signals for anything memoizing on them. This is the array sibling of the spread-one-level object update.",
@@ -4229,6 +4256,7 @@
         }
        ],
        "hints": [
+        "Map over the array: matching items go through fn, the others are returned as they are.",
         "map + ternary again; the caller’s fn does the item-level copying."
        ],
        "explanation": "updateWhere is the list-of-records update: change the matching rows, pass the rest through untouched. The division of labor matters — updateWhere handles WHICH items change, fn handles HOW, and both stay immutable. This exact shape appears in every reducer that toggles one todo.",
@@ -4271,6 +4299,7 @@
         }
        ],
        "hints": [
+        "Merge recursively only when both values are plain objects. Arrays and everything else: b's value replaces a's.",
         "Start from { ...a }; per key of b, recurse only when BOTH sides pass a plain-object check."
        ],
        "explanation": "The plain-object check is where deep merges live or die: arrays, null, and class instances must NOT be recursed into (typeof null is \"object\" — the classic trap), so the guard handles them by replacement. This both-sides-are-objects rule is how config systems layer defaults under user settings without user arrays being mangled.",
@@ -4344,9 +4373,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "So that replaying the same log always produces exactly the same state",
+        "So replaying the same log always produces the same state, which lets rebuilds, snapshots and replicas agree",
         "Because impure functions cannot be passed to reduce",
-        "Pure functions run faster, which matters during replay",
+        "Pure functions run faster, which matters during replay because a very long log must be processed within seconds",
         "So the replica does not need a log at all"
        ],
        "answerIndex": 0,
@@ -4368,9 +4397,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Memory: the generator pipeline holds roughly one item at a time",
-        "Speed: the generator version runs each line through fewer functions",
-        "Throughput: generators run the stages in parallel on several CPU cores",
+        "Memory: the array version builds a full intermediate array at each stage, while the generator pipeline holds roughly one item at a time",
+        "The generator version runs each line through fewer functions",
+        "Generators run the stages in parallel on several CPU cores",
         "There is no difference, because JavaScript optimizes both into the same code"
        ],
        "answerIndex": 0,
@@ -4392,10 +4421,10 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "Remember which event ids it has applied and skip any event it has already seen",
+        "Remember which event ids (or the highest sequence number) it has applied and skip any event it has already seen",
         "Nothing: \"at least once\" means exactly once in practice",
         "Apply every event twice, so that the count is predictable",
-        "Acknowledge the message before applying it so the queue never redelivers"
+        "Acknowledge the message before applying it, so the queue never redelivers it and duplicates cannot happen at all"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4416,9 +4445,9 @@
        "difficulty": 1,
        "xp": 5,
        "options": [
-        "The generator body only runs when the consumer calls `next()`",
-        "Nothing does; the consumer has to add a separate rate limiter in front of the generator",
-        "The JavaScript engine pauses generators that use too much memory",
+        "Generators are pull-based: the generator body only runs when the consumer calls next(), so it can never get ahead of the consumer",
+        "Nothing; you must add a separate rate limiter",
+        "The JavaScript engine automatically pauses any generator that uses too much memory, then resumes it later once the consumer catches up",
         "The API refuses to send more pages"
        ],
        "answerIndex": 0,
@@ -4693,6 +4722,10 @@
         {
          "name": "works lazily on endless streams",
          "code": "\nassert.equal(typeof mod.mergeSorted, 'function', 'export a generator function named mergeSorted');\nfunction* evens() { for (let i = 0; ; i += 2) yield i; }\nfunction* triples() { for (let i = 0; ; i += 3) yield i; }\nconst it = mod.mergeSorted(evens(), triples(), (n) => n);\nconst first = [];\nfor (let k = 0; k < 7; k++) first.push(it.next().value);\nassert.deepStrictEqual(first, [0, 0, 2, 3, 4, 6, 6]);\n"
+        },
+        {
+         "name": "orders by key(), not by the raw values",
+         "code": "assert.equal(typeof mod.mergeSorted, 'function', 'export a generator function named mergeSorted'); assert.deepStrictEqual([...mod.mergeSorted(['ccc', 'dddd'], ['z', 'yy', 'xxxxx'], (s) => s.length)], ['z', 'yy', 'ccc', 'dddd', 'xxxxx']);"
         }
        ],
        "hints": [
@@ -4811,34 +4844,17 @@
           ],
           1000
          ],
-         "code": "\n      assert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\n      const got = mod.windowStats(...[[{\"t\":0,\"status\":200,\"ms\":10},{\"t\":400,\"status\":500,\"ms\":31},{\"t\":1000,\"status\":200,\"ms\":5},{\"t\":3100,\"status\":503,\"ms\":70},{\"t\":3900,\"status\":404,\"ms\":20}],1000]);\n      assert.deepStrictEqual(got, [{\"start\":0,\"count\":2,\"errors\":1,\"avgMs\":21,\"maxMs\":31},{\"start\":1000,\"count\":1,\"errors\":0,\"avgMs\":5,\"maxMs\":5},{\"start\":3000,\"count\":2,\"errors\":1,\"avgMs\":45,\"maxMs\":70}]);\n    "
+         "code": "\nassert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"t\":0,\"status\":200,\"ms\":10},{\"t\":400,\"status\":500,\"ms\":31},{\"t\":1000,\"status\":200,\"ms\":5},{\"t\":3100,\"status\":503,\"ms\":70},{\"t\":3900,\"status\":404,\"ms\":20}],1000]);\nlet got;\ntry { got = mod.windowStats(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'windowStats must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [{\"start\":0,\"count\":2,\"errors\":1,\"avgMs\":21,\"maxMs\":31},{\"start\":1000,\"count\":1,\"errors\":0,\"avgMs\":5,\"maxMs\":5},{\"start\":3000,\"count\":2,\"errors\":1,\"avgMs\":45,\"maxMs\":70}]);\n\n"
         },
         {
-         "name": "windowStats([], 1000) → []",
-         "input": [
-          [],
-          1000
-         ],
-         "code": "\n      assert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\n      const got = mod.windowStats(...[[],1000]);\n      assert.deepStrictEqual(got, []);\n    "
+         "name": "hidden case 2",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[],1000]);\nlet got;\ntry { got = mod.windowStats(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'windowStats must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, []);\n\n"
         },
         {
-         "name": "windowStats([{\"t\":59999,\"status\":200,\"ms\":3},{\"t\":60000,\"status\":200,\"ms\":4}], 60000) → [{\"start\":0,\"count\":1,\"errors\":0,\"avgMs\":3,\"maxMs\":3},{\"start\":60000,\"count\":1,\"errors\":0,\"avgMs\":4,\"maxMs\":4}]",
-         "input": [
-          [
-           {
-            "t": 59999,
-            "status": 200,
-            "ms": 3
-           },
-           {
-            "t": 60000,
-            "status": 200,
-            "ms": 4
-           }
-          ],
-          60000
-         ],
-         "code": "\n      assert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\n      const got = mod.windowStats(...[[{\"t\":59999,\"status\":200,\"ms\":3},{\"t\":60000,\"status\":200,\"ms\":4}],60000]);\n      assert.deepStrictEqual(got, [{\"start\":0,\"count\":1,\"errors\":0,\"avgMs\":3,\"maxMs\":3},{\"start\":60000,\"count\":1,\"errors\":0,\"avgMs\":4,\"maxMs\":4}]);\n    "
+         "name": "hidden case 3",
+         "hidden": true,
+         "code": "\nassert.equal(typeof mod.windowStats, 'function', 'export a function named windowStats');\nconst freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };\nconst args = freeze([[{\"t\":59999,\"status\":200,\"ms\":3},{\"t\":60000,\"status\":200,\"ms\":4}],60000]);\nlet got;\ntry { got = mod.windowStats(...args); }\ncatch (error) {\n  if (error instanceof TypeError && /read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i.test(error.message)) {\n    const message = 'windowStats must not modify its inputs: build and return a new value instead (' + error.message + ')';\n    throw Object.assign(new Error(message), { bootforgePublic: message });\n  }\n  throw error;\n}\nassert.deepStrictEqual(got, [{\"start\":0,\"count\":1,\"errors\":0,\"avgMs\":3,\"maxMs\":3},{\"start\":60000,\"count\":1,\"errors\":0,\"avgMs\":4,\"maxMs\":4}]);\n\n"
         }
        ],
        "hints": [

@@ -1,4 +1,5 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
+import { centsMathExtras } from './w16-key-ideas.mjs';
 import { ref, S, drill, tsDrill, tested, TS_TYPES, TS_GUARDS, PARSE_AMOUNT, FORMAT_USD, SPLIT_EVENLY, ALLOCATE } from './_kit.mjs';
 
 const M = 'contract';
@@ -504,7 +505,7 @@ Splitting $10.00 three ways cannot give three equal integer amounts. Give everyo
       [[[{ amountCents: 10 }, { amountCents: 20 }, { amountCents: 70 }]], 100],
       [[[{ amountCents: 500 }, { amountCents: 250, deleted: true }, { amountCents: 1 }]], 501],
     ],
-    hints: ['`reduce` with a starting value of 0.'],
+    hints: ['`reduce` with a starting value of 0.', "`expenses.reduce((sum, e) => (e.deleted === true ? sum : sum + e.amountCents), 0)` skips deleted rows and returns 0 for an empty list."],
     explanation: 'Summing integers is exact, so three $19.99 items total exactly 5997 cents. The initial value of 0 also makes the empty list safe.',
     skills: ['data-transformation'],
   }),
@@ -537,7 +538,7 @@ Splitting $10.00 three ways cannot give three equal integer amounts. Give everyo
       [[2, 4], [1, 1, 0, 0]],
       [[0, 2], [0, 0]],
     ],
-    hints: ['Floor first, then count the leftover cents.'],
+    hints: ['Floor first, then count the leftover cents.', "`const base = Math.floor(totalCents / n)` and `const extra = totalCents % n`; part `i` is `base + (i < extra ? 1 : 0)`."],
     explanation: 'The leftover is always less than `n`, so giving one cent each to the first `leftover` parts distributes it exactly. The parts differ by at most one cent and always sum to the total.',
   }),
   spotEx({
@@ -581,7 +582,7 @@ Splitting $10.00 three ways cannot give three equal integer amounts. Give everyo
       [[0, 1000], 0],
       [[12345, 0], 0],
     ],
-    hints: ['Multiply before dividing so the intermediate stays an integer.'],
+    hints: ['Multiply before dividing so the intermediate stays an integer.', "`Math.round((amountCents * rateBps) / 10000)` rounds halves up for non-negative amounts."],
     explanation: 'Rates in basis points are integers, so `amountCents * rateBps` is an exact integer and only the final division produces a fraction. Rounding that once gives a whole number of cents. 100 cents at 0.5% is exactly half a cent, which rounds up to 1.',
   }),
   drill({
@@ -602,6 +603,7 @@ Splitting $10.00 three ways cannot give three equal integer amounts. Give everyo
     hints: ['Compute exact shares, then floors, then how many cents are left over.', 'Sort indices by fractional part, descending, breaking ties by index.'],
     explanation: 'Flooring every share can only lose less than one cent per part, so the leftover is smaller than the number of parts. Handing it out by largest remainder keeps each part as close as possible to its exact share while the total stays exact.',
   }),
+  ...centsMathExtras,
   tested({
     slug: 'settle-shared',
     title: 'Challenge: settle shared expenses',
@@ -659,7 +661,7 @@ export function refundByItem(items, refundCents) {
       [[[{ name: 'x', amountCents: 500 }], 501], null],
       [[[{ name: 'x', amountCents: 500 }], -1], null],
     ],
-    hints: ['Reuse `allocate` with the item amounts as weights.'],
+    hints: ['Reuse `allocate` with the item amounts as weights.', "Check the refund range first; then floor each share, and hand the leftover cents to the items with the largest remainders (earlier item on ties)."],
     explanation: 'Proportional splitting is the same problem as a weighted bill split, so the largest remainder method applies directly. The parts add up to the refund exactly, and a full refund gives every item back its own amount.',
     reviewOf: ref(M, 'cents-math', 'settle-shared'),
   }),
@@ -764,7 +766,7 @@ Not every currency has two decimals. The yen has none: 500 yen is stored as \`50
       [[-505], '-$5.05'],
       [[100000000], '$1,000,000.00'],
     ],
-    hints: ['Create the formatter outside the function.'],
+    hints: ['Create the formatter outside the function.', "Call `formatter.format(cents / 100)` inside the function; building a new `Intl.NumberFormat` on every call is slow."],
     explanation: 'Building the formatter once and dividing at the last moment keeps cents as the source of truth. The formatter supplies the symbol, separators, sign placement and two decimals.',
   }),
   drill({
@@ -785,7 +787,7 @@ export function formatSigned(cents) {
       [[1], '+$0.01'],
       [[-123456], '-$1,234.56'],
     ],
-    hints: ['`signDisplay: "exceptZero"` puts a sign on everything except zero.'],
+    hints: ['`signDisplay: "exceptZero"` puts a sign on everything except zero.', "Create one formatter with `{ style: 'currency', currency: 'USD', signDisplay: 'exceptZero' }` and format `cents / 100`; it already treats `-0` as zero."],
     explanation: '`exceptZero` adds `+` to positive values, keeps `-` on negatives, and shows zero without a sign. Adding `0` first turns a stray `-0` into `0`, which would otherwise print as `-$0.00` under the default sign display.',
   }),
   parsonsEx({
@@ -850,7 +852,7 @@ export function formatMoney(amountMinor, currency) {
       [[100, 'XYZ'], null],
       [[100, 'toString'], null],
     ],
-    hints: ['Use `Object.hasOwn` so `"toString"` is not found on the prototype.'],
+    hints: ['Use `Object.hasOwn` so `"toString"` is not found on the prototype.', "Keep a table from currency to its minor digits, then format `amountMinor / 10 ** digits` with `minimumFractionDigits` and `maximumFractionDigits` set to those digits."],
     explanation: 'Storing amounts in each currency\'s minor unit keeps them integers. The formatter needs the major-unit value, so divide by `10 ** digits`. An own-property check rejects codes the table does not list.',
   }),
   drill({
@@ -877,7 +879,7 @@ export function splitFormatted(cents) {
       [[7], { sign: '', symbol: '$', whole: '0', fraction: '07' }],
       [[123456789], { sign: '', symbol: '$', whole: '1,234,567', fraction: '89' }],
     ],
-    hints: ['Filter parts by `type` and join their values.'],
+    hints: ['Filter parts by `type` and join their values.', "`sign` comes from the `minusSign` part, `symbol` from `currency`, `whole` from the `integer` and `group` parts in order, and `fraction` from `fraction`."],
     explanation: 'Selecting parts by type keeps the code independent of punctuation. The whole-dollar text has several `integer` pieces separated by `group` pieces, so joining both types in order rebuilds `1,234,567`.',
   }),
   drill({
@@ -937,7 +939,7 @@ export function formatRemaining(budgetCents, spentCents) {
       [[100000, 0], '$1,000.00 left'],
       [[0, 1], '$0.01 over'],
     ],
-    hints: ['Do the subtraction in cents, then format the absolute value.'],
+    hints: ['Do the subtraction in cents, then format the absolute value.', "`const diff = budgetCents - spentCents`: zero is `'On budget'`, positive is `format(diff) + ' left'`, negative is `format(-diff) + ' over'`."],
     explanation: 'The math happens in integer cents and only the final label is formatted. Showing the overspend as a positive number with the word "over" is easier to read than a negative currency value.',
     reviewOf: ref(M, 'currency-format', 'summary-line'),
   }),

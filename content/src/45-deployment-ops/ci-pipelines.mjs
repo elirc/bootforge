@@ -500,7 +500,7 @@ Start with one empty combination. For each key, every existing combination is co
     prompt: 'Decide which jobs run for a change in a repository with `api/`, `web/`, and `docs/`.',
     steps: [
       { text: 'Jobs: `api-test` (paths `api/`, `shared/`), `web-test` (paths `web/`, `shared/`), `docs-build` (paths `docs/`), `deploy-api` (needs api-test, paths `api/`), `lint` (no paths: always runs). The change touches `docs/intro.md` only.',
-        question: 'Which jobs run?', options: ['lint and docs-build', 'Every job', 'Only docs-build'], answer: 0 },
+        question: 'Which jobs run?', options: ['lint and docs-build', 'Every job', 'Only docs-build and deploy'], answer: 0 },
       { text: '`docs-build` matches `docs/`. `lint` has no filter, so it always runs. Nothing else matches. Next change: `shared/format.js`.',
         question: 'Which jobs run now?', options: ['lint, api-test, web-test', 'lint and shared-test', 'lint, api-test, web-test, deploy-api'], answer: 0 },
       { text: 'Both test jobs list `shared/`, so they run with `lint`. `deploy-api` only lists `api/`, so it does not. Third change: `api/routes.js`.',
@@ -558,6 +558,7 @@ Start with one empty combination. For each key, every existing combination is co
         assert.equal(k('a', 'v22.1.0'), k('a', 'v22.9.3'), 'minor versions share a cache');
         assert.notEqual(k('a'), k('b'), 'lockfile change');
         assert.notEqual(k('a', 'v20.1.0'), k('a', 'v22.1.0'), 'major version change');`),
+      t("only the major version and the lockfile matter", "const { createHash } = await import('node:crypto'); const a = mod.cacheKey({ os: 'linux', nodeVersion: 'v20.1.0', lockfile: 'x' }); assert.equal(a.key, 'linux-node20-' + createHash('sha256').update('x').digest('hex').slice(0, 12)); assert.deepStrictEqual(a.restoreKeys, ['linux-node20-']); assert.equal(mod.cacheKey({ os: 'linux', nodeVersion: '20.9.9', lockfile: 'x' }).key, a.key, 'minor and patch must not change the key'); assert.notEqual(mod.cacheKey({ os: 'linux', nodeVersion: 'v20.1.0', lockfile: 'y' }).key, a.key);"),
     ],
     hints: ['Strip a leading `v`, then split on `.`.', 'Build the prefix once and reuse it for both fields.'],
     explanation: 'Native modules compiled for one OS or Node major version break on another, so those go in the key. Minor versions are compatible, so they share a cache. The lockfile hash makes the key change exactly when dependencies do.',
@@ -797,6 +798,7 @@ Start with one empty combination. For each key, every existing combination is co
         assert.deepStrictEqual(mod.planRun(jobs, { branch: 'main', changedFiles: ['docs/a.md'] }), [{ name: 'docs', needs: [] }]);
         assert.deepStrictEqual(mod.planRun(jobs, { branch: 'main', changedFiles: ['api/x.js'] }).map((j) => j.name), ['api-test', 'api-deploy', 'api-smoke']);
         assert.deepStrictEqual(mod.planRun(jobs, { branch: 'dev', changedFiles: ['api/x.js', 'docs/b.md'] }).map((j) => j.name), ['api-test', 'docs']);`),
+      t("branch and path filters, then pruning of orphaned needs", "const jobs = [{ name: 'lint', needs: [] }, { name: 'deploy', needs: ['test'], branches: ['main'] }, { name: 'test', needs: ['lint'], paths: ['src/'] }]; assert.deepStrictEqual(mod.planRun(jobs, { branch: 'dev', changedFiles: ['docs/a.md'] }), [{ name: 'lint', needs: [] }]); assert.deepStrictEqual(mod.planRun(jobs, { branch: 'main', changedFiles: ['src/x.js'] }), [{ name: 'lint', needs: [] }, { name: 'deploy', needs: ['test'] }, { name: 'test', needs: ['lint'] }]); assert.deepStrictEqual(mod.planRun(jobs, { branch: 'main', changedFiles: ['README.md'] }), [{ name: 'lint', needs: [] }], 'deploy needs a job that was filtered out');"),
     ],
     hints: ['Do the three steps in order: filter, prune until stable, expand.', 'Build a map from each kept job name to its expanded names, then use it for both the output names and the needs.'],
     explanation: 'This is roughly what a CI service does when it reads your workflow file for a push: evaluate rules, drop what cannot run, and expand matrices into concrete jobs. Wiring needs to every expansion is what makes `deploy` wait for all Node versions, not just the first to finish.',

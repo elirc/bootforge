@@ -84,7 +84,7 @@ const label = order.customer.name.toUpperCase();
       { text: 'The error was reading `.toUpperCase`, so the value before it, `user.profile.nickname`, was undefined. `user.profile` existed, otherwise the message would say `(reading \'nickname\')`.',
         question: 'What is the most useful next question?', options: ['Which users have a profile but no nickname?', 'Is `toUpperCase` broken in this Node version?', 'Should we wrap the line in try/catch?'], answer: 0 },
       { text: 'Checking the data: users who signed up before nicknames existed have `profile` but no `nickname`. That is the cause. The message pointed straight at it once it was read precisely.',
-        question: 'Which fix addresses the cause?', options: ['Fall back to another field: `(user.profile.nickname ?? user.profile.fullName).toUpperCase()`', 'Catch the error and return an empty string', 'Delete old users'], answer: 0 },
+        question: 'Which fix addresses the cause?', options: ['Fall back to another field: `(user.profile.nickname ?? user.profile.fullName).toUpperCase()`', 'Wrap the call in try/catch and return an empty string, so the page still renders without any name', 'Delete old users'], answer: 0 },
       { text: 'Falling back to `fullName` handles the real data shape. Catching and returning `""` would hide the problem and show blank names. Add a test with a nickname-less user so the case stays covered.' },
     ],
     hints: ['Find the property after "reading", then look at what it was read from.'],
@@ -268,6 +268,10 @@ const label = order.customer.name.toUpperCase();
         assert.equal(typeof mod.NotFoundError, 'function', 'keep exporting NotFoundError');
         assert.throws(() => mod.getUserName([{ id: 1, name: 'Ada' }], 7), (e) => e instanceof mod.NotFoundError && e.name === 'NotFoundError' && e.message === 'user 7 not found');
         assert.throws(() => mod.getUserName([], 'abc'), (e) => e instanceof mod.NotFoundError && e.message === 'user abc not found');`),
+      t('falsy ids and exact id matches', `${has('getUserName')}
+        const users = [{ id: 0, name: 'Root' }, { id: 1, name: 'Ada' }];
+        assert.equal(mod.getUserName(users, 0), 'Root');
+        assert.throws(() => mod.getUserName(users, '1'), (e) => e instanceof mod.NotFoundError && e.message === 'user 1 not found');`),
     ],
     hints: ['`find` returns `undefined` when nothing matches.', 'Check the result before reading `.name` from it.'],
     explanation: 'The TypeError was a symptom: the real situation, "this user does not exist", was never handled. Throwing a named error at the point where you know what happened lets the route map it to 404, and the message says which id was missing.',
@@ -542,7 +546,7 @@ The location is split from the **right**, because Windows paths and \`file://\` 
     prompt: 'In a Node stack trace, what does the first `at ...` line tell you?',
     options: [
       'The function and position that was running when the error was created',
-      'The function that contains the root cause of the bug',
+      'The function that contains the root cause of the bug, which is always the line you need to change',
       'The first function your program called at startup',
       'The function that caught the error',
     ],
@@ -564,7 +568,7 @@ The location is split from the **right**, because Windows paths and \`file://\` 
       { text: '```\nTypeError: Cannot read properties of undefined (reading \'price\')\n    at lineTotal (/app/src/cart.js:8:21)\n    at Array.reduce (<anonymous>)\n    at cartTotal (/app/src/cart.js:12:16)\n    at checkout (/app/src/routes/checkout.js:30:19)\n    at Layer.handle (/app/node_modules/express/lib/router/layer.js:95:5)\n```',
         question: 'Where was the error thrown?', options: ['`lineTotal`, cart.js line 8', '`Layer.handle` in express', '`Array.reduce`'], answer: 0 },
       { text: 'The top frame is `lineTotal` at `cart.js:8`, which is `return item.price * item.qty;`. So `item` was undefined. But `lineTotal` just uses what it is given.',
-        question: 'Which frame decided what `item` would be?', options: ['A caller further down: `cartTotal` or `checkout`', 'The express frame', 'Nothing; `lineTotal` is the cause'], answer: 0 },
+        question: 'Which frame decided what `item` would be?', options: ['A caller further down: `cartTotal` or `checkout`', 'The express frame', 'Nothing; `lineTotal` is the top app frame, so it must be the cause'], answer: 0 },
       { text: '`cartTotal` (line 12) runs `items.reduce((sum, item) => sum + lineTotal(item), 0)`. It passes each element through unchanged, so the array itself must contain `undefined`. Keep going down: `checkout.js:30` builds that array.',
         question: 'Line 30 is `const items = cart.ids.map((id) => catalog[id]);`. What produces undefined?', options: ['An id that is not in the catalog', 'A typo in `reduce`', 'Express passing the wrong request'], answer: 0 },
       { text: 'An id for a discontinued product is not in `catalog`, so the lookup yields `undefined`, which travels through `cartTotal` into `lineTotal`. The fix belongs at line 30: drop or report unknown ids there. The top frame only showed where the bad value finally got used.' },
@@ -749,6 +753,20 @@ The location is split from the **right**, because Windows paths and \`file://\` 
         ],
       },
       { args: [[]], expect: [] },
+      {
+        args: [[
+          'Error\n    at async saveOrder (/app/src/orders.js:40:11)',
+          'Error: boom\n    at saveOrder (/app/src/orders.js:40:3)',
+          'TypeError: x is not a function\n    at Object.<anonymous> (/app/node_modules/lib/index.js:1:1)\n    at /app/src/boot.js:7:2',
+          'AbortError: cancelled\n    at processTicksAndRejections (node:internal/process/task_queues:95:5)',
+        ]],
+        expect: [
+          { signature: 'Error at saveOrder (/app/src/orders.js:40)', count: 2 },
+          { signature: 'AbortError at <unknown>', count: 1 },
+          { signature: 'TypeError at <anonymous> (/app/src/boot.js:7)', count: 1 },
+        ],
+        label: 'edge: async and anonymous frames, a name with no message, columns ignored',
+      },
     ],
     starter: S('groupByTopFrame(stacks)'),
     solution: code`
@@ -938,6 +956,22 @@ The location is split from the **right**, because Windows paths and \`file://\` 
         assert.deepStrictEqual(out, before);
         assert.notEqual(out[0], frames[0], 'return copies, not the same objects');
         assert.deepStrictEqual(frames, before, 'do not mutate frames');`),
+      t('an exact column match counts, and maps are not modified', `${has('symbolicate')}
+        const maps = Object.freeze({ 'b.js': Object.freeze([
+          Object.freeze({ genLine: 4, genCol: 30, source: 'src/b.js', line: 9, column: 1, name: 'save' }),
+          Object.freeze({ genLine: 4, genCol: 0, source: 'src/a.js', line: 2, column: 0 }),
+          Object.freeze({ genLine: 5, genCol: 10, source: 'src/c.js', line: 7, column: 3 }),
+        ]) });
+        const frames = [
+          { fn: 'x', file: 'b.js', line: 4, column: 0 },
+          { fn: 'y', file: 'b.js', line: 4, column: 29 },
+          { fn: 'z', file: 'b.js', line: 4, column: 30 },
+        ];
+        assert.deepStrictEqual(mod.symbolicate(frames, maps), [
+          { fn: 'x', file: 'src/a.js', line: 2, column: 0 },
+          { fn: 'y', file: 'src/a.js', line: 2, column: 0 },
+          { fn: 'save', file: 'src/b.js', line: 9, column: 1 },
+        ]);`),
     ],
     hints: ['Filter mappings to the same generated line and a column at or before the frame\'s column.', 'Keep the one with the largest `genCol`; the list is not sorted.'],
     explanation: 'A mapping covers the generated code from its column up to the next mapping, so the right one is the closest mapping at or before the error column. This is the core lookup every error tracker does with real source maps, which encode the same table compactly.',

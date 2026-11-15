@@ -60,9 +60,9 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-why-transactions',
       prompt: 'A money transfer debits account A, then credits account B. Without a transaction, what can go wrong?',
       options: [
-        'If the credit fails after the debit committed, the money is gone',
+        'If the credit fails after the debit already auto-committed, the money is simply gone: a half-applied operation persists',
         'Nothing — each statement is atomic, so the pair is too',
-        'The database detects related statements and groups them automatically',
+        'The database detects that the two statements are related and quietly groups them into a single transaction automatically',
         'Only read queries can interleave incorrectly; writes are safe',
       ],
       answer: 0,
@@ -74,9 +74,9 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-rollback-semantics',
       prompt: 'Inside a transaction, two UPDATEs have succeeded when the third statement throws. You run ROLLBACK. What is the state?',
       options: [
-        'All three are undone and the connection is ready for new work',
+        'All three are undone: the database returns to its state at BEGIN and the connection is ready for new work',
         'The two successful updates stay; only the failed one is undone',
-        'The data reverts but the connection must be closed and reopened',
+        'The data reverts to its state at BEGIN, but the connection is left unusable and must be closed and reopened',
         'ROLLBACK only works before any statement has succeeded',
       ],
       answer: 0,
@@ -88,10 +88,10 @@ The try/catch shape is not optional decoration. Skip the ROLLBACK and the connec
       slug: 'quiz-forgot-rollback',
       prompt: 'Your code runs BEGIN, a statement throws, you catch the error and return — without ROLLBACK. What happens on this connection\'s next `db.exec("BEGIN")`?',
       options: [
-        "It throws, because the old transaction is still open",
+        "It throws 'cannot start a transaction within a transaction': the old one is still open, its changes still pending",
         'Nothing — BEGIN silently commits the previous transaction first',
         'The new BEGIN works and the old changes are auto-rolled-back',
-        'SQLite detects the earlier error and rolls back automatically in all cases',
+        'SQLite detects the earlier error and rolls the failed transaction back automatically in all cases, so the new BEGIN just succeeds',
       ],
       answer: 0,
       skills: ['sql-transactions'],
@@ -364,6 +364,23 @@ db.exec('BEGIN');
 db.prepare("INSERT INTO subscribers (email, plan, status) VALUES ('linus@example.com', 'pro', 'active')").run();
 db.exec('COMMIT');
 assert.equal(db.prepare('SELECT COUNT(*) AS n FROM subscribers').get().n, 3, 'the migration script must COMMIT — a dangling transaction would break this');
+`,
+        },
+        {
+          name: 'new rows default to active and status can never be NULL',
+          code: `
+db.prepare("INSERT INTO subscribers (email, plan) VALUES ('linus@example.com', 'free')").run();
+assert.equal(db.prepare("SELECT status FROM subscribers WHERE email = 'linus@example.com'").get().status, 'active', 'the DEFAULT applies to new rows; the backfill ran once');
+assert.throws(() => db.prepare("INSERT INTO subscribers (email, plan, status) VALUES ('ken@example.com', 'pro', NULL)").run(), /NOT NULL/, 'status must be declared NOT NULL');
+`,
+        },
+        {
+          name: 'both statements sit between BEGIN and COMMIT',
+          code: `
+const sql = mod.migration.replace(/--[^\\n]*/g, '').trim();
+assert.match(sql, /^BEGIN\\b/i, 'start the script with BEGIN;');
+assert.match(sql, /\\bCOMMIT\\s*;?$/i, 'end the script with COMMIT;');
+assert.match(sql, /BEGIN[\\s\\S]*ALTER TABLE[\\s\\S]*UPDATE[\\s\\S]*COMMIT/i, 'the ALTER and the backfill UPDATE both go inside the transaction');
 `,
         },
       ],

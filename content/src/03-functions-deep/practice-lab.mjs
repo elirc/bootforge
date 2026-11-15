@@ -932,7 +932,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: `makeCounter(start = 0)` returns a function that returns `start + 1`, `start + 2`, ... on each call. Two counters must not affect each other.',
     steps: [
       { text: 'The count must survive between calls, so it cannot live inside the function that gets called. Put it in the factory\'s scope: `let count = start;`.',
-        question: 'Where does the returned function find `count` when it runs later?', options: ['In the global scope', 'In the closure over makeCounter\'s scope', 'It gets a fresh copy on each call'], answer: 1 },
+        question: 'Where does the returned function find `count` when it runs later?', options: ['In the global scope', 'In the closure over makeCounter\'s scope', 'It gets a fresh copy of the count on each call'], answer: 1 },
       { text: 'The returned function closes over the factory\'s variables. Each call to `makeCounter` creates a new scope, so each counter has its own `count`.\n\n' + js(code`
         function makeCounter(start = 0) {
           let count = start;
@@ -953,7 +953,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: `once(fn)` returns a wrapper that calls `fn` the first time and returns that first result on every later call, without calling `fn` again.',
     steps: [
       { text: 'The wrapper needs memory between calls, so it is a closure. Two pieces of state are needed: whether `fn` has run, and what it returned.',
-        question: 'Why not just check `if (result !== undefined)` instead of keeping a separate flag?', options: ['It would be slower', '`fn` might legitimately return `undefined`, and then it would run again', 'Closures cannot hold undefined'], answer: 1 },
+        question: 'Why not just check `if (result !== undefined)` instead of keeping a separate flag?', options: ['It would be slower', '`fn` might legitimately return `undefined`, and then it would run again', 'Closures cannot hold undefined, so the cached result would always be lost'], answer: 1 },
       { text: 'A separate boolean flag is safer: a setup function that returns nothing would otherwise run on every call. Now write the wrapper.\n\n' + js(code`
         function once(fn) {
           let called = false;
@@ -1002,7 +1002,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
       { text: 'This is a factory: configure the base once, use it many times. The returned function closes over `base`.',
         question: 'How do you turn `{ page: 2, sort: "name" }` into `"page=2&sort=name"`?', options: ['`Object.entries(params).map(([k, v]) => k + "=" + v).join("&")`', '`String(params)`', '`params.join("&")`'], answer: 0 },
       { text: '`Object.entries` gives `[key, value]` pairs, `map` formats each, and `join("&")` glues them. (Real code would also encode values with `encodeURIComponent`.)',
-        question: 'With `params = {}`, what does that expression produce, and what should the URL look like?', options: ['"", and the URL should have no "?"', 'undefined, so it throws', '"?", so the URL ends in "?"'], answer: 0 },
+        question: 'With `params = {}`, what does that expression produce, and what should the URL look like?', options: ['"", and the URL should have no "?"', 'undefined, so it throws', '"?", so every such URL ends in a bare "?"'], answer: 0 },
       { text: 'An empty object gives an empty string, so only add `?` when there is a query. Final version:\n\n' + js(code`
         function makeUrlBuilder(base) {
           return (path, params = {}) => {
@@ -1022,7 +1022,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: `addItem(cart, item)` returns a new cart. If the item id is already present, increase its `qty` by 1; otherwise append the item with `qty: 1`. The input cart must never change.',
     steps: [
       { text: 'First check whether the item is already in the cart: `const exists = cart.some((line) => line.id === item.id);`.',
-        question: 'If it exists, which tool builds the new cart with one line changed?', options: ['`cart.find(...)` and then `line.qty++`', '`cart.map(...)` returning a new object for the matching line', '`cart.push(...)`'], answer: 1 },
+        question: 'If it exists, which tool builds the new cart with one line changed?', options: ['`cart.find(...)` to get the matching line, and then `line.qty++`', '`cart.map(...)` returning a new object for the matching line', '`cart.push(...)`'], answer: 1 },
       { text: '`map` builds a new array; for the matching line return `{ ...line, qty: line.qty + 1 }`, and return other lines unchanged. `line.qty++` would mutate the caller\'s object.',
         question: 'If it does not exist, which expression appends without mutating?', options: ['`cart.push({ ...item, qty: 1 })`', '`[...cart, { ...item, qty: 1 }]`', '`cart.length += 1`'], answer: 1 },
       { text: 'Spread into a new array. (`concat` would also work; `push` mutates.) Final version:\n\n' + js(code`
@@ -1127,7 +1127,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
       { text: 'Retry number `i` (starting at 0) waits `base * 2 ** i`. With `base = 100`: 100, 200, 400, 800, ...',
         question: 'With `max = 500`, what should retry 3 wait?', options: ['800', '500', '0'], answer: 1 },
       { text: 'Cap each delay with `Math.min(max, base * 2 ** i)`, so retry 3 waits 500 instead of 800. A cap keeps a long outage from producing absurd waits.',
-        question: 'Why do production systems also add *jitter* (a random spread) to these delays?', options: ['To make retries slower on purpose', 'So many clients do not all retry at the same instant', 'Because timers are inaccurate'], answer: 1 },
+        question: 'Why do production systems also add *jitter* (a random spread) to these delays?', options: ['To make every retry slower on purpose, which protects the server', 'So many clients do not all retry at the same instant', 'Because timers are inaccurate'], answer: 1 },
       { text: 'Without jitter, every client that failed at the same moment retries at the same moment and can knock the recovering service over again. Inject `random()` so tests stay deterministic. Final schedule function:\n\n' + js(code`
         function backoffSchedule(retries, base, max) {
           const delays = [];
@@ -1147,7 +1147,7 @@ The examples below follow the course in order: callbacks, closures, factories, p
     prompt: 'Goal: `makeLimiter(limit, windowMs, now)` returns `allow()`, which returns `true` for at most `limit` calls per window of `windowMs` milliseconds, then `false` until the next window.',
     steps: [
       { text: 'The limiter needs memory: when the current window started, and how many calls it has allowed. Both live in the closure: `let windowStart = now(); let count = 0;`.',
-        question: 'On each call, what must be checked first?', options: ['Whether `count` is below `limit`', 'Whether the current window has ended', 'Nothing; just increment'], answer: 1 },
+        question: 'On each call, what must be checked first?', options: ['Whether `count` is still below `limit`', 'Whether the current window has ended', 'Nothing; just increment'], answer: 1 },
       { text: 'If `now() - windowStart >= windowMs`, a new window has begun: reset `windowStart = now()` and `count = 0`. Only then compare against the limit.',
         question: 'With `limit = 2` and `windowMs = 1000`, starting at t = 0, what do calls at t = 0, 10, 20, 1000 return?', options: ['true, true, true, true', 'true, true, false, true', 'true, false, false, true'], answer: 1 },
       { text: 'Two calls fit in the first window, the third is rejected, and at t = 1000 a new window starts. Final version:\n\n' + js(code`

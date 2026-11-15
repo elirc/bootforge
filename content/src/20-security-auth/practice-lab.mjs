@@ -52,7 +52,7 @@ Card: *What does a valid token signature prove, and what does it not prove?*
   flashcard({ slug: 'card-deny-default', front: 'A user has the role `"superuser"`, which is not in the role-to-permission table. What should a permission check return?', back: '`false`. Unknown roles grant nothing. Authorization should fail closed: when in doubt, deny.', explanation: 'Failing open turns every typo or stale role into an accidental privilege grant.', skills: ['authorization'] }),
   flashcard({ slug: 'card-parameterized', front: 'Why do parameterized queries stop SQL injection, and what can a `?` placeholder not hold?', back: 'The SQL text and the values travel separately, so a value can never change the query\'s structure. A placeholder can hold **values** only, not identifiers such as column names. Those need an allowlist.', explanation: '`ORDER BY ?` binds a constant, not a column, so sort columns must come from a fixed menu.', skills: ['injection-defense'] }),
   flashcard({ slug: 'card-csrf', front: 'Why does CSRF work, and what are two defenses?', back: 'The browser attaches cookies to any request to your site, even one triggered by another site. Defend with a per-session CSRF token that the attacker cannot read, and with `SameSite` cookies.', explanation: 'CSRF abuses the browser\'s automatic credentials, so the defense requires something the attacker\'s page cannot supply.', skills: ['authentication'] }),
-  flashcard({ slug: 'card-open-redirect', front: 'Why is `//evil.example` dangerous as a post-login `?next=` value, even though it starts with `/`?', back: 'A leading `//` is a protocol-relative URL, so the browser goes to `evil.example`. Accept only paths that start with a single `/`, with no second slash or backslash.', explanation: 'Open redirects make phishing links look like they come from your domain.' }),
+  flashcard({ slug: 'card-open-redirect', front: 'Why is `//evil.example` dangerous as a post-login `?next=` value, even though it starts with `/`?', back: 'A leading `//` is a protocol-relative URL, so the browser goes to `evil.example`. Accept only paths that start with a single `/`, with no second slash, no backslash and no control characters (the URL parser deletes tab and newline, so `/` + tab + `/evil.example` also becomes `//evil.example`).', explanation: 'Open redirects make phishing links look like they come from your domain. A sturdier check resolves the target with `new URL(target, base)`, requires the same origin, and redirects to its pathname, search and hash.' }),
 ]);
 
 const parsons = lesson('parsons', 'Parsons Problems', `
@@ -112,10 +112,10 @@ Reasoning: the signature must be checked **before** the payload is parsed and re
   }),
   parsonsEx({
     slug: 'parsons-safe-redirect', title: 'Safe post-login redirect',
-    prompt: 'Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/` and containing no backslash. Otherwise return `"/"`.',
-    lines: ['function safeRedirect(target) {', '  if (typeof target !== "string" || !target.startsWith("/")) return "/";', '  if (target.startsWith("//") || target.includes("\\\\")) return "/";', '  return target;', '}'],
+    prompt: 'Arrange the lines into `safeRedirect(target)`: return `target` only when it is a string starting with a single `/`, containing no backslash and no ASCII control character. Otherwise return `"/"`.',
+    lines: ['function safeRedirect(target) {', '  if (typeof target !== "string" || !target.startsWith("/")) return "/";', '  if (target.startsWith("//") || target.includes("\\\\") || /[\\x00-\\x1f\\x7f]/.test(target)) return "/";', '  return target;', '}'],
     hints: ['The second check calls string methods, so something must guarantee a string first.'],
-    explanation: 'The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example` and backslash tricks. Only safe relative paths reach the return.',
+    explanation: 'The first guard rejects non-strings and absolute URLs, which also protects the second line from calling methods on a non-string. The second rejects protocol-relative `//evil.example`, backslash tricks, and control characters: the browser deletes tab, CR and LF while parsing, so `/` + tab + `/evil.example` would become `//evil.example`. Only safe relative paths reach the return.',
   }),
   parsonsEx({
     slug: 'parsons-sha256', title: 'A SHA-256 hex digest', difficulty: 1,
@@ -126,12 +126,12 @@ Reasoning: the signature must be checked **before** the payload is parsed and re
   }),
   parsonsEx({
     slug: 'parsons-verify-password', title: 'Verify a salted password',
-    prompt: 'Arrange the lines into `verifyPassword(password, stored)`: `stored` is `"salt:hash"`. Recompute `sha256hex(salt + ":" + password)` and compare it with the stored hash in constant time.',
-    lines: ['function verifyPassword(password, stored) {', '  const [salt, hash] = stored.split(":");', '  const attempt = createHash("sha256").update(salt + ":" + password).digest("hex");', '  return constantTimeEqual(attempt, hash);', '}'],
-    distractors: ['  const attempt = createHash("sha256").update(password).digest("hex");'],
-    hints: ['The attempt must be hashed exactly the way the stored hash was made.'],
-    explanation: 'The stored record carries its own salt, so verification splits it out and rebuilds the same input. The distractor forgets the salt and never matches. Comparing in constant time avoids leaking how many characters matched.',
-    skills: ['authentication'],
+    prompt: 'Arrange the lines into `verifyPassword(password, stored)`: `stored` is `"salt:hash"`, where `hash` is the hex of `scryptSync(password, salt, 64)`. Reject a stored key that is not 64 bytes, then recompute scrypt with the stored salt and compare the bytes in constant time.',
+    lines: ['function verifyPassword(password, stored) {', '  const [salt, hash] = stored.split(":");', '  const expected = Buffer.from(hash, "hex");', '  if (expected.length !== 64) return false;', '  return timingSafeEqual(scryptSync(password, salt, 64), expected);', '}'],
+    distractors: ['  return scryptSync(password, salt, 64).toString("hex") === hash;', '  const attempt = createHash("sha256").update(salt + ":" + password).digest("hex");'],
+    hints: ['The attempt must be derived exactly the way the stored key was made, with the stored salt.', '`timingSafeEqual` throws on Buffers of different lengths, so the length guard comes before it.'],
+    explanation: 'The stored record carries its own salt, so verification splits it out and re-runs scrypt with it. `timingSafeEqual` reads every byte, while the `===` distractor stops at the first mismatch and leaks timing. The SHA-256 distractor is a fast hash, which lets anyone holding a stolen table test billions of guesses per second.',
+    skills: ['authentication', 'password-storage'],
   }),
   parsonsEx({
     slug: 'parsons-constant-time', title: 'Constant-time comparison',
@@ -196,11 +196,11 @@ Reasoning: the signature must be checked **before** the payload is parsed and re
   }),
   parsonsEx({
     slug: 'parsons-param-login', title: 'Injection-proof login',
-    prompt: 'Arrange the lines into `login(db, username, password)`: look up the account with a parameterized query, hash the attempt with its salt in JavaScript, and return the id on a match or `null`.',
-    lines: ['function login(db, username, password) {', '  const row = db.prepare("SELECT id, salt, password_hash FROM accounts WHERE username = ?").get(username);', '  if (!row) return null;', '  const attempt = sha256hex(row.salt + ":" + password);', '  return attempt === row.password_hash ? row.id : null;', '}'],
+    prompt: 'Arrange the lines into `login(db, username, password)`: look up the account with a parameterized query, derive the attempt with scrypt and the row\'s salt in JavaScript, compare it with the stored key using `safeEqual` (a length check plus `timingSafeEqual`), and return the id on a match or `null`.',
+    lines: ['function login(db, username, password) {', '  const row = db.prepare("SELECT id, salt, password_hash FROM accounts WHERE username = ?").get(username);', '  if (!row) return null;', '  const attempt = scryptSync(password, row.salt, 64);', '  return safeEqual(attempt, Buffer.from(row.password_hash, "hex")) ? row.id : null;', '}'],
     distractors: ['  const row = db.prepare("SELECT id, salt, password_hash FROM accounts WHERE username = \'" + username + "\'").get();'],
     hints: ['User input should travel as a bound value, never as SQL text.'],
-    explanation: 'The `?` placeholder sends `username` separately from the SQL, so `x\' OR \'1\'=\'1` is just an odd name. The concatenated distractor lets the input rewrite the query. The salted hash uses the row\'s salt, so a missing row must be handled first.',
+    explanation: 'The `?` placeholder sends `username` separately from the SQL, so `x\' OR \'1\'=\'1` is just an odd name. The concatenated distractor lets the input rewrite the query. The scrypt call uses the row\'s salt, so a missing row must be handled first.',
     skills: ['injection-defense', 'authentication'],
   }),
   parsonsEx({
@@ -512,31 +512,32 @@ Symptom: \`isValidSlug("post<script>")\` returns \`true\`. Trace it: the type ch
   }),
   spotEx({
     slug: 'spot-unsalted', title: 'Same password, same hash',
-    prompt: 'Users with different salts but the same password `hunter2` get identical digest parts in their records, so cracking one cracks all of them. Click the buggy line.',
+    prompt: 'Users with different salts but the same password `hunter2` get identical hash parts in their records, so cracking one cracks all of them. Click the buggy line.',
     code: code`
-      function hashPassword(password, salt) {
-        const digest = sha256hex(password);
-        return salt + ":" + digest;
+      function hashPassword(password) {
+        const salt = randomBytes(16).toString("hex");
+        const hash = scryptSync(password, "app-salt", 64).toString("hex");
+        return salt + ":" + hash;
       }`,
-    bugLines: [2],
-    hints: ['Is the salt actually part of what gets hashed?'],
-    explanation: 'The salt is stored on line 3 but never mixed into the hash on line 2, so it protects nothing. The digest must cover the salt too: `sha256hex(salt + ":" + password)`.',
-    skills: ['debugging', 'authentication'],
+    bugLines: [3],
+    hints: ['Is the random salt actually part of what gets hashed?'],
+    explanation: 'A fresh salt is generated on line 2 and stored on line 4, but line 3 derives the key with the fixed string `"app-salt"`, so every user with the same password gets the same key. Line 3 must pass the per-user salt: `scryptSync(password, salt, 64)`.',
+    skills: ['debugging', 'password-storage'],
   }),
   spotEx({
     slug: 'spot-slice-colon', title: 'Nobody can log in',
-    prompt: '`verifyPassword("hunter2", hashPassword("hunter2", "s1"))` returns `false` for the correct password. Click the buggy line.',
+    prompt: '`verifyPassword("hunter2", hashPassword("hunter2"))` returns `false` for the correct password. Click the buggy line.',
     code: code`
       function verifyPassword(password, stored) {
         const sep = stored.indexOf(":");
         const salt = stored.slice(0, sep);
-        const hash = stored.slice(sep);
-        const attempt = sha256hex(salt + ":" + password);
-        return attempt === hash;
+        const expected = Buffer.from(stored.slice(sep), "hex");
+        const attempt = scryptSync(password, salt, 64);
+        return attempt.length === expected.length && timingSafeEqual(attempt, expected);
       }`,
     bugLines: [4],
-    hints: ['Does `hash` include the separator?'],
-    explanation: '`stored.slice(sep)` starts at the colon, so `hash` is `":abc..."` and never equals the 64-character attempt. Line 4 needs `stored.slice(sep + 1)`.',
+    hints: ['Does the text passed to `Buffer.from` include the separator?'],
+    explanation: '`stored.slice(sep)` starts at the colon. Hex decoding stops at the first character that is not a hex digit, so `expected` is an empty Buffer, the length check fails and every login is refused. Line 4 needs `stored.slice(sep + 1)`.',
     skills: ['debugging', 'authentication'],
   }),
   spotEx({
@@ -923,7 +924,7 @@ This lesson's exercises *are* the worked examples. They follow the course: valid
         question: 'Does the salt need to be kept secret?', options: ['No, it is stored next to the hash', 'Yes, or the scheme fails'], answer: 0 },
       { text: 'Salts only need to be unique. Now each hash must be attacked separately. But SHA-256 is fast.',
         question: 'Why is a fast hash still a problem?', options: ['Attackers can test billions of guesses per second against each salted hash', 'Fast hashes produce collisions'], answer: 0 },
-      { text: 'The answer is a deliberately slow, tunable key-derivation function such as `scrypt` (in `node:crypto`), bcrypt, or Argon2, still with a per-user salt. Verification recomputes with the stored salt and compares in constant time.\n\nThe course exercises use salted SHA-256 so results are deterministic and fast to grade. Real systems use a slow KDF.' },
+      { text: 'The answer is a deliberately slow, tunable key-derivation function such as `scrypt` (in `node:crypto`), bcrypt, or Argon2, still with a per-user salt. Verification recomputes with the stored salt and compares in constant time.\n\n```js\nconst salt = randomBytes(16).toString("hex");\nconst record = salt + ":" + scryptSync(password, salt, 64).toString("hex");\n```\n\nThis is the format the course exercises store.' },
     ],
     hints: ['Think about an attacker who already has the database.'],
     explanation: 'Salts defeat shared hashes and precomputed tables, and a slow KDF makes each guess expensive. Together they turn a database leak from instant cracking into a costly per-user search.',
@@ -1001,9 +1002,9 @@ This lesson's exercises *are* the worked examples. They follow the course: valid
         question: 'What does the SQL become?', options: ['`... WHERE username = \'admin\' --\' AND password_hash = ...`, so the password check is commented out', 'A syntax error that blocks the attack'], answer: 0 },
       { text: '`--` starts a SQL comment, so the attacker logs in as admin with no password. Doubling quotes is fragile. The real fix is a placeholder: `WHERE username = ?` with `.get(u)`.',
         question: 'With the placeholder, what does `O\'Brien` do?', options: ['Matches the user named O\'Brien', 'Causes a syntax error'], answer: 0 },
-      { text: 'Bound values are never parsed as SQL, so apostrophes are just characters. Also move the password check into JavaScript: fetch `salt, password_hash` by username, hash the attempt with that salt, and compare.',
+      { text: 'Bound values are never parsed as SQL, so apostrophes are just characters. Also move the password check into JavaScript: fetch `salt, password_hash` by username, derive the attempt with scrypt and that salt, and compare in constant time.',
         question: 'A new feature lets users sort by a column from `?sort=`. Can `ORDER BY ?` bind it?', options: ['No, placeholders hold values, not column names; use an allowlist', 'Yes, placeholders work anywhere'], answer: 0 },
-      { text: 'Final version:\n\n```js\nfunction login(db, username, password) {\n  const row = db.prepare("SELECT id, salt, password_hash FROM accounts WHERE username = ?").get(username);\n  if (!row) return null;\n  const attempt = sha256hex(row.salt + ":" + password);\n  return attempt === row.password_hash ? row.id : null;\n}\n\nconst col = ["name", "age"].includes(sort) ? sort : "name"; // identifiers: allowlist\n```' },
+      { text: 'Final version:\n\n```js\nfunction login(db, username, password) {\n  const row = db.prepare("SELECT id, salt, password_hash FROM accounts WHERE username = ?").get(username);\n  if (!row) return null;\n  const expected = Buffer.from(row.password_hash, "hex");\n  const attempt = scryptSync(password, row.salt, 64);\n  return attempt.length === expected.length && timingSafeEqual(attempt, expected) ? row.id : null;\n}\n\nconst col = ["name", "age"].includes(sort) ? sort : "name"; // identifiers: allowlist\n```' },
     ],
     hints: ['Run the attacker\'s exact string through the concatenation.'],
     explanation: 'Concatenation lets input change the query\'s structure. Placeholders keep values out of the SQL text entirely, and identifiers, which cannot be bound, come from a fixed menu.',

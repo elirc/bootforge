@@ -52,8 +52,8 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       prompt: 'Why does `Select<T>` take `getLabel: (opt: T) => string` instead of reading `opt.label` itself?',
       options: [
         'Property access is slow',
-        'So Select works for any option type, with the accessor checked against T',
-        'Because `opt.label` on a generic `T` compiles but returns undefined at runtime',
+        'So Select works for any option type; the caller knows its own shape',
+        'Because generic code cannot access properties on a value of a type parameter at all',
         'To avoid re-renders',
       ],
       answer: 1,
@@ -64,14 +64,14 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       slug: 'quiz-erasure',
       prompt: 'What remains of `function List<T>(props: ListProps<T>)` in the JavaScript that actually runs?',
       options: [
-        'A runtime `Array.isArray` check on `items`, emitted from the `T[]` annotation',
-        '`function List(props)`, with no trace of `T`',
+        'A runtime type check on items',
+        'Just `function List(props)` — generics and annotations are erased at compile time',
         'A hidden `T` argument',
-        'A Proxy around `props` that checks each property read against `T`',
+        'A Proxy that validates property access',
       ],
       answer: 1,
       explanation:
-        'TypeScript types exist only before transpilation; generics and annotations are erased at compile time, so emitted JS has no trace of them. That is why our grader tests behavior — and why "it compiles" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.',
+        'TypeScript types exist only before transpilation; emitted JS has no trace of them. That is why our grader tests behavior — and why "it compiles" never replaces tests: the types verify CONSISTENCY between call sites, the tests verify what the code does.',
     }),
     outputEx({
       slug: 'output-coldef',
@@ -189,7 +189,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           `,
         },
       ],
-      hints: ['map options; call the two accessors per option; compare getValue(opt) to selected.'],
+      hints: ["The component never inspects T itself: it only calls getValue and getLabel on each option.", 'map options; call the two accessors per option; compare getValue(opt) to selected.'],
       explanation:
         'Currencies and plain strings render through the SAME component — the two tests are the generic’s proof. Select touches options only through getValue/getLabel, so it is closed to domain changes: a new option type means new accessors at the call site, never a new Select.',
     }),
@@ -233,7 +233,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
         },
         { name: 'empty input → empty record', code: 'assert.deepStrictEqual(mod.keyBy([], (x) => String(x)), {});' },
       ],
-      hints: ['Loop and assign out[getKey(item)] = item.'],
+      hints: ['Loop and assign out[getKey(item)] = item.', "const out: Record<string, T> = {}; for (const item of items) out[getKey(item)] = item; return out;"],
       explanation:
         'The lookup-building workhorse behind normalized state: O(1) access by id instead of repeated array.find. Generic + accessor again: keyBy knows indexes, the caller knows identity. "Last duplicate wins" makes re-keying a refreshed server list idempotent.',
     }),
@@ -264,6 +264,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: 'Loop + early return; fall through to the fallback.',
+          hint2: "for (const item of items) if (pred(item)) return item; return fallback;",
           why: 'Like Array.find but total: the fallback removes `undefined` from the return type, so callers never need a null check. Encoding "this cannot be missing" in a signature is a small generic utility doing real API design.',
         },
         {
@@ -290,6 +291,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: 'Two accumulators, one pass, return them as a tuple.',
+          hint2: "const yes: T[] = [], no: T[] = []; for (const item of items) (pred(item) ? yes : no).push(item); return [yes, no];",
           why: 'The tuple return type `[T[], T[]]` tells destructuring callers exactly what each position holds: `const [done, todo] = partition(...)`. UIs partition constantly — active/archived, read/unread — in one pass instead of two filters.',
         },
         {
@@ -332,7 +334,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           starter: `export function ${p.fn}<T>(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
           tests: p.tests.map((t) => ({ name: t.name, code: t.codeStr })),
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -374,6 +376,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: 'Copy first, compare with </> (works for both key types), multiply by a direction sign.',
+          hint2: "const sign = dir === 'asc' ? 1 : -1; return [...items].sort((a, b) => (getKey(a) < getKey(b) ? -sign : getKey(a) > getKey(b) ? sign : 0));",
           why: 'The </> comparator handles numbers AND strings, unlike subtraction (NaN for strings). The direction as a ±1 multiplier avoids duplicating the comparator. Copy-before-sort carries the immutability rule into generic utilities — table sorting must never reorder state.',
         },
         {
@@ -387,6 +390,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
               codeStr: `assert.equal(typeof mod.groupBy, 'function', 'export groupBy'); const xs = [{ t: 'a', v: 1 }, { t: 'b', v: 2 }, { t: 'a', v: 3 }]; assert.deepStrictEqual(mod.groupBy(xs, (x) => x.t), { a: [{ t: 'a', v: 1 }, { t: 'a', v: 3 }], b: [{ t: 'b', v: 2 }] });`,
             },
             { name: 'empty input', codeStr: `assert.deepStrictEqual(mod.groupBy([], (x) => String(x)), {});` },
+            { name: 'keys come from the accessor and buckets keep input order', code: "const items = [{ n: 'a', t: 'x' }, { n: 'b', t: 'y' }, { n: 'c', t: 'x' }]; assert.deepStrictEqual(mod.groupBy(items, (i) => i.t), { x: [items[0], items[2]], y: [items[1]] }); assert.deepStrictEqual(Object.keys(mod.groupBy(items, (i) => i.n)), ['a', 'b', 'c']);" },
           ],
           sol: code`
             export function groupBy<T>(items: T[], getKey: (item: T) => string): Record<string, T[]> {
@@ -400,6 +404,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: 'Initialize the bucket on first sight, then push.',
+          hint2: "const key = getKey(item); (out[key] ??= []).push(item);",
           why: 'groupBy feeds every sectioned list UI: transactions by month, tickets by status. The lazy bucket initialization (`if (!out[key])`) is the one moving part; everything else is a loop. Kanban boards are groupBy + a column order array.',
         },
         {
@@ -430,6 +435,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: 'Track best + bestScore starting at -Infinity; strict > keeps the first tie.',
+          hint2: "let best: T | null = null, bestScore = -Infinity; for (const item of items) { const s = getScore(item); if (s > bestScore) { best = item; bestScore = s; } } return best;",
           why: '-Infinity as the seed makes all-negative arrays work (a 0 seed would return null-ish wrongly). `T | null` is honest about emptiness — callers must handle it, unlike a sneaky undefined.',
         },
       ],
@@ -442,7 +448,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           starter: `export function ${p.fn}<T>(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
           tests: p.tests.map((t) => ({ name: t.name, code: t.codeStr })),
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -490,8 +496,9 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             assert.equal(mod.countBy([], () => true), 0);
           `,
         },
+        { name: 'empty inputs give 0 and negative numbers are summed', code: "assert.equal(mod.sumBy([], (x) => x), 0); assert.equal(mod.countBy([], () => true), 0); assert.equal(mod.sumBy([{ v: -2 }, { v: 5 }], (i) => i.v), 3); assert.equal(mod.countBy([1, 2, 3, 4], (n) => n % 2 === 0), 2);" },
       ],
-      hints: ['Both are reduce with a 0 seed; countBy adds 1 or 0.'],
+      hints: ['Both are reduce with a 0 seed; countBy adds 1 or 0.', "sumBy: items.reduce((s, i) => s + getNum(i), 0); countBy: items.reduce((n, i) => n + (pred(i) ? 1 : 0), 0)."],
       explanation:
         'The two aggregations behind every stat tile: `sumBy(cart, l => l.cents)` and `countBy(todos, t => !t.done)`. Accessor-parameterized, they never need to know the row type — and the 0 seed makes empty data a non-event instead of an edge case.',
     }),
@@ -628,6 +635,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
               return label;
             }
           `,
+          nudge: "Like base 26, except there is no zero digit: Z is followed by AA, not BA.",
           hint: 'Bijective base-26: work with n-1 at each step; build the string right to left.',
           why: "There is no zero digit in spreadsheet labels (no column before A), which is why ordinary base-26 fails and the (n-1) adjustment appears at both steps. A classic 'looks trivial, isn't' — now in your toolbox for any grid header.",
           d: 2,
@@ -652,6 +660,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
               };
             }
           `,
+          nudge: "prev and next wrap around the ends: the item before index 0 is the last one.",
           hint: 'The +n before % n handles index 0 going to the last element.',
           why: 'Image carousels preload prev/next; the wrap arithmetic is cycleIndex from the hooks lesson applied twice. The single-item case needs no special code — the modulo collapses everything to index 0 naturally.',
           d: 2,
@@ -690,6 +699,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
             }
           `,
           hint: "'none' returns rows untouched (the unsorted original IS the answer); otherwise copy + sort.",
+          hint2: "if (dir === 'none') return rows; const sign = dir === 'asc' ? 1 : -1; return [...rows].sort((a, b) => (a[key] < b[key] ? -sign : a[key] > b[key] ? sign : 0));",
           why: "The 'none' state is why tables keep their ORIGINAL row order around: unsorted means server order, not 'sorted by nothing'. Returning the same reference for none also lets memoized rows skip re-rendering when a user cycles back to unsorted.",
           d: 2,
         },
@@ -704,7 +714,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -713,13 +723,13 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       prompt: 'mapPage-style helpers use TWO type parameters: `map<T, U>(items: T[], fn: (t: T) => U): U[]`. Why not just one?',
       options: [
         'Two parameters run faster',
-        'The output type can differ from the input type, as when users map to strings',
+        'Input and output types differ: User in, string out needs two parameters',
         'U is required for arrays',
-        'With one parameter, TypeScript infers `T` as `unknown` and the callback loses its types',
+        'One parameter is a syntax error when the function both receives and returns values',
       ],
       answer: 1,
       explanation:
-        'Each type parameter is an independent degree of freedom. Mapping users to strings needs T=User, U=string; `<T>` alone could only type transformations T→T, forcing fn to return the type it received; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.',
+        'Each type parameter is an independent degree of freedom. `<T>` alone could only type transformations T→T; the second parameter lets the compiler infer the OUTPUT type from the callback and flow it onward — which is exactly how Array.prototype.map is typed in the standard library.',
     }),
     quiz({
       slug: 'quiz-generic-constraint',
@@ -732,7 +742,7 @@ Walk it: the table component loops rows × columns calling \`col.cell(row)\` —
       ],
       answer: 1,
       explanation:
-        'A generic constraint: `T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. The non-generic `rows: { id: string }[]` version type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.',
+        '`T extends { id: string }` keeps the full row type flowing through (cells still see every field) while guaranteeing the one property the component itself reads. Option 3 type-checks but NARROWS rows to just `{id}` inside — your cell accessors lose their fields.',
     }),
     tsCodeEx({
       slug: 'table-challenge',

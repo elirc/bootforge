@@ -8,6 +8,7 @@ import practiceLab from './50-project-expenses/practice-lab.mjs';
 export default {
   id: 'project-expenses',
   order: 50,
+  strict: true,
   track: 'projects',
   title: 'Project: Expense Tracker (React + API)',
   description:

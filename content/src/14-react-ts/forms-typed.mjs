@@ -46,27 +46,27 @@ const minLength = (n: number): Validator =>
       slug: 'quiz-partial-record',
       prompt: 'In `errors: Partial<Record<keyof T, string>>`, what does each piece contribute?',
       options: [
-        '`keyof T` lists field values; `Record` makes every key required; `Partial` adds extra keys',
-        '`keyof T` limits keys to field names; `Record` maps each to a string; `Partial` makes each optional',
+        'Record makes it an array; Partial sorts it',
+        'Keys are real field names, values are messages, and each one is optional',
         'Partial allows extra unknown keys',
-        '`keyof T` is erased to `string`, so the whole type equals `{ [k: string]: string }`',
+        'It is equivalent to `{ [k: string]: string }`, just with a longer name for readers',
       ],
       answer: 1,
       explanation:
-        'Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial), so a missing key means the field is valid. The plain index signature `{ [k: string]: string }` would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.',
+        'Three types compose into a precise contract: only real fields (keyof T), each mapped to a message (Record), each omittable (Partial). The plain index signature in option 4 would accept `errors.anything` — including typos — which is exactly what keyof exists to prevent.',
     }),
     quiz({
       slug: 'quiz-touched-why',
       prompt: 'Why track `touched` separately instead of just showing every error?',
       options: [
-        'Validating on every keystroke is too slow, so touched limits validation to visited fields',
-        'So a field’s error shows only after the user has visited it',
+        'Errors are expensive to compute, so they are only worked out for visited fields',
+        'A field\'s error shows only after the user visited it, not on a fresh form',
         'touched is required by the DOM',
-        'Errors for untouched fields are never computed, which keeps canSubmit accurate',
+        'It prevents double submits',
       ],
       answer: 1,
       explanation:
-        'A pristine form should not open covered in red. Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving "visible errors" = errors ∩ touched.',
+        'Validation state and PRESENTATION state are different things: errors are recomputed continuously (so canSubmit is always accurate), but each field shows its message only once touched (or after a submit attempt, which conventionally marks everything touched). Deriving "visible errors" = errors ∩ touched.',
     }),
     outputEx({
       slug: 'output-validator-run',
@@ -158,6 +158,7 @@ const minLength = (n: number): Validator =>
           expect: { values: { q: 'y' }, errors: { q: 'bad' }, touched: { q: true } },
           freshRef: 0,
         },
+        { args: [{ values: { email: 'a@b.c', pw: 'x' }, errors: { pw: 'Too short' }, touched: { pw: true } }, 'pw', 'longer-pw'], expect: {"values":{"email":"a@b.c","pw":"longer-pw"},"errors":{"pw":"Too short"},"touched":{"pw":true}}, label: "errors and touched pass through" },
       ],
       difficulty: 2,
       starter: code`
@@ -182,7 +183,7 @@ const minLength = (n: number): Validator =>
           return { ...state, values: { ...state.values, [field]: value } };
         }
       `,
-      hints: ['Nested update: spread state, spread values, computed key.'],
+      hints: ['Nested update: spread state, spread values, computed key.', "return { ...state, values: { ...state.values, [field]: value } };"],
       explanation:
         'The form version of the nested-update catalog entry: two spreads along the changed path, computed key for the dynamic field. `T[keyof T]` types the value as "whatever this form’s fields hold" — precise enough without per-field overloads.',
     }),
@@ -239,6 +240,7 @@ const minLength = (n: number): Validator =>
           ],
           sol: "export function required(value: string): string | null {\n  return value.trim() === '' ? 'Required' : null;\n}",
           hint: 'Trim first — whitespace-only is empty for humans.',
+          hint2: "return value.trim() === '' ? 'Required' : null;",
           why: 'The null-means-valid convention makes validators composable: the runner keeps the first non-null. Trimming inside the validator means every form gets the "spaces are not content" rule for free.',
         },
         {
@@ -267,6 +269,7 @@ const minLength = (n: number): Validator =>
                 value.length < n ? 'Must be at least ' + n + ' characters' : null;
             }
           `,
+          nudge: "minLength(n) does not validate anything itself; it returns the function that does.",
           hint: 'Close over n; return the validator arrow.',
           why: 'Configuration (the 8) flows in through the factory, so rule sets read declaratively: `password: [required, minLength(8)]`. The closure keeps the message and the check in lockstep with the same n.',
         },
@@ -291,6 +294,7 @@ const minLength = (n: number): Validator =>
               return null;
             }
           `,
+          nudge: "Check the rules in order: exactly one @, something before it, and a dot somewhere after it.",
           hint: 'indexOf for the first @, indexOf from at+1 for a second one, then look for a dot in the tail.',
           why: 'Front-end email validation should be a cheap sanity gate — the real verification is the confirmation email. Three string checks catch the common typos without the infamous 400-character RFC regex that still gets it wrong.',
         },
@@ -325,6 +329,7 @@ const minLength = (n: number): Validator =>
               };
             }
           `,
+          nudge: "The value arrives as a string from an input; convert it, and treat an empty string as not a number.",
           hint: "Empty-string guard first (Number('') is 0!), then NaN, then the range.",
           why: 'Two distinct failure messages from one validator: WHAT is wrong (not a number) vs WHERE it falls (out of range) — users fix different mistakes differently. The empty-string guard dodges the `Number("") === 0` trap yet again; it will bite every form that forgets it.',
         },
@@ -339,7 +344,7 @@ const minLength = (n: number): Validator =>
               starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
               solution: p.sol,
               tests: p.custom.map((t) => ({ name: t.name, code: t.codeStr })),
-              hints: [p.hint],
+              hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
               explanation: p.why,
             })
           : tsFnEx({
@@ -351,7 +356,7 @@ const minLength = (n: number): Validator =>
               difficulty: 2,
               starter: `export function ${p.fn}(value: string): string | null {\n  // your code here\n}\n`,
               solution: p.sol,
-              hints: [p.hint],
+              hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
               explanation: p.why,
             })
     ),
@@ -464,7 +469,7 @@ const minLength = (n: number): Validator =>
           return out;
         }
       `,
-      hints: ['Loop the errors; copy the entry only when touched[field] is truthy.'],
+      hints: ['Loop the errors; copy the entry only when touched[field] is truthy.', "const out = {}; for (const [field, msg] of Object.entries(errors)) if (touched[field]) out[field] = msg; return out;"],
       explanation:
         'The UX rule as a pure intersection: validation stays always-on (errors is complete), display is gated by touched. On submit, mark every field touched and the full error set becomes visible through this same function — no special "submitted" rendering path.',
     }),
@@ -510,12 +515,14 @@ const minLength = (n: number): Validator =>
               name: 'accepts matching values',
               codeStr: `const v = mod.matches(/^[a-z0-9-]+$/, 'nope'); assert.equal(v('good-slug-42'), null);`,
             },
+            { name: 'each validator keeps its own pattern and message', codeStr: "const digits = mod.matches(/^[0-9]+$/, 'digits only'); const lower = mod.matches(/^[a-z]+$/, 'lowercase only'); assert.equal(digits('123'), null); assert.equal(digits('12a'), 'digits only'); assert.equal(lower('abc'), null); assert.equal(lower('ABC'), 'lowercase only'); assert.equal(digits(''), 'digits only');" },
           ],
           sol: code`
             export function matches(pattern: RegExp, message: string): (value: string) => string | null {
               return (value: string) => (pattern.test(value) ? null : message);
             }
           `,
+          nudge: "The factory stores pattern and message; the returned validator tests one value.",
           hint: 'pattern.test(value); the message comes from the factory.',
           why: 'Taking the message as a parameter keeps the factory generic: the same `matches` builds slug, zip-code, and username validators, each with copy written for ITS field. Validators are configuration; `matches` is the engine.',
         },
@@ -529,7 +536,7 @@ const minLength = (n: number): Validator =>
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
           tests: p.custom.map((t) => ({ name: t.name, code: t.codeStr })),
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -551,6 +558,7 @@ const minLength = (n: number): Validator =>
           args: [{ values: {}, errors: {}, touched: {} }],
           expect: { values: {}, errors: {}, touched: {} },
         },
+        { args: [{ values: { q: '' }, errors: {}, touched: { q: false } }], expect: {"values":{"q":""},"errors":{},"touched":{"q":true}}, label: "overwrites false" },
       ],
       difficulty: 2,
       starter: code`
@@ -573,7 +581,7 @@ const minLength = (n: number): Validator =>
           return { ...state, touched };
         }
       `,
-      hints: ['Build the touched record from Object.keys(state.values), then spread it in.'],
+      hints: ['Build the touched record from Object.keys(state.values), then spread it in.', "const touched = Object.fromEntries(Object.keys(state.values).map((k) => [k, true])); return { ...state, touched };"],
       explanation:
         'The submit gesture in form UX: validation was always running, but touching everything flips every error visible at once through visibleErrors — no separate "submitted" rendering mode needed. Driving the keys from VALUES (not from errors) marks even currently-valid fields, which keeps later errors visible too.',
     }),
@@ -606,7 +614,7 @@ const minLength = (n: number): Validator =>
           return false;
         }
       `,
-      hints: ['Union the key sets with a Set, compare each; missing keys read as undefined and differ naturally.'],
+      hints: ['Union the key sets with a Set, compare each; missing keys read as undefined and differ naturally.', "const keys = new Set([...Object.keys(values), ...Object.keys(initial)]); return [...keys].some((k) => values[k] !== initial[k]);"],
       explanation:
         'isDirty powers "unsaved changes" warnings and disabled Save buttons — and it is a DERIVATION over values + the remembered initial snapshot, never a flag toggled by handlers (which drifts the first time code mutates values some other way). The key-union handles added/removed dynamic fields.',
     }),
@@ -778,12 +786,12 @@ const minLength = (n: number): Validator =>
       options: [
         'A useState updated by every input handler',
         'Derived each render: `Object.keys(validateAll(values, rules)).length === 0`',
-        'A useEffect on `[values]` that runs validateAll and stores the result in canSubmit state',
+        'A useEffect that sets a canSubmit state when errors change',
         'The submit button’s onClick checks it after the click',
       ],
       answer: 1,
       explanation:
-        'canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only in the button’s onClick works but leaves the button enabled-looking while invalid.',
+        'canSubmit is a derivation of values (through validation) — the derived-state rule from the state course applies unchanged in TypeScript. The state and effect versions both create a second truth that can lag; checking only on click (option 4) works but leaves the button enabled-looking while invalid.',
     }),
     ...variants(
       [
@@ -808,6 +816,7 @@ const minLength = (n: number): Validator =>
             }
           `,
           hint: 'Walk fieldOrder (not Object.keys(errors)) and return the first hit.',
+          hint2: "return fieldOrder.find((f) => errors[f]) ?? null;",
           why: 'Focus must land on the first error THE USER SEES — visual order — which only the explicit fieldOrder knows. Iterating the errors object instead would focus whatever key insertion order happened to produce: a classic subtle a11y bug.',
           d: 2,
         },
@@ -863,7 +872,7 @@ const minLength = (n: number): Validator =>
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -871,14 +880,14 @@ const minLength = (n: number): Validator =>
       slug: 'quiz-generic-form-payoff',
       prompt: 'FormState<T>, validateAll<T>, formReducer — after all this typing, what is the practical payoff when you build the NEXT form?',
       options: [
-        'The next form needs no tests, since the compiler checks every rule against T',
-        'A new form is a values interface plus a rules map; the rest is reused',
+        'The next form needs no validation, because the generic types already check it all',
+        'A new form is just a values type plus rules; the rest is reused',
         'Forms render faster',
-        'TypeScript infers the rules map from the values interface, so validation is written once',
+        'TypeScript generates the form UI',
       ],
       answer: 1,
       explanation:
-        'The state shape, reducer, and helpers are generic, so they are reused with the new T and compiler-checked end to end. That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.',
+        'That is the generic-abstraction endgame: invest once in typed machinery, then each concrete form is declarative data (field types + rules) with every field name checked against T everywhere it appears. Form libraries (react-hook-form, formik) are this idea productized — you now know what their types are doing.',
     }),
     tsCodeEx({
       slug: 'registration-challenge',

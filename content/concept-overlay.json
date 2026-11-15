@@ -1,0 +1,5012 @@
+{
+ "about": "Concept-id overlay applied to exercise.skills at load (server/content.ts). add: extra concept ids; remove: ids to drop; merge: old id -> new id everywhere. skills[0] (the module skill) is never touched. Seeded by tools/concept-overlay.mjs; see content/CONTENT_GUIDE.md \"Key ideas and the concept overlay\".",
+ "merge": {
+  "alerting": "observability",
+  "circuit-breaker": "reliability",
+  "complexity": "big-o",
+  "consistent-hashing": "partitioning",
+  "job-queues": "background-jobs",
+  "outbox": "delivery-semantics",
+  "percentiles": "observability",
+  "request-validation": "crud-validation",
+  "structured-logging": "observability",
+  "tracing": "observability",
+  "validation": "regex-basics"
+ },
+ "add": {
+  "ai-assisted-dev/hygiene/untrusted-input/spot-injected-issue": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/hygiene/what-you-share/quiz-disclosure": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/hygiene/what-you-share/quiz-licence": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/hygiene/what-you-share/quiz-pasted-key": [
+   "reading-errors"
+  ],
+  "ai-assisted-dev/hygiene/what-you-share/steps-safe-bug-prompt": [
+   "debugging-loop"
+  ],
+  "ai-assisted-dev/practice-lab/matching/match-lab-ask-defect": [
+   "time-zones",
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/practice-lab/matching/match-lab-claim-check": [
+   "debugging-loop"
+  ],
+  "ai-assisted-dev/practice-lab/matching/match-lab-share": [
+   "debugging-loop",
+   "reading-errors"
+  ],
+  "ai-assisted-dev/practice-lab/parsons/parsons-lab-brief": [
+   "soft-delete"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-negative-total": [
+   "time-zones"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-slice-end": [
+   "time-zones"
+  ],
+  "ai-assisted-dev/practice-lab/worked-examples/steps-lab-verify": [
+   "debugging-loop"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/match-finding-names": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/quiz-comment-vs-code": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/quiz-mirror-test": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-assert-nothing": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/fix-cache-key": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/fix-daily-revenue": [
+   "time-zones"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/quiz-verify-api": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-ts-non-null": [
+   "reading-errors"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/steps-review-page-count": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/specifying/what-to-delegate/parsons-bug-brief": [
+   "debugging-loop"
+  ],
+  "ai-assisted-dev/steering/restart-or-patch/quiz-design-options": [
+   "trade-offs"
+  ],
+  "ai-assisted-dev/steering/restart-or-patch/quiz-drift-signal": [
+   "regression-tests"
+  ],
+  "ai-assisted-dev/steering/small-diffs/match-hunk-concern": [
+   "verify-ai-output"
+  ],
+  "ai-assisted-dev/verifying/evidence-over-claims/fix-business-days": [
+   "debugging-loop"
+  ],
+  "ai-assisted-dev/verifying/tests-that-expose/quiz-same-source": [
+   "verify-ai-output"
+  ],
+  "algorithms/practice-lab/spot-the-bug/spot-ring-no-wrap": [
+   "reading-errors"
+  ],
+  "api-design/error-contracts/choosing-status-codes/quiz-conflict": [
+   "server-state-cache"
+  ],
+  "api-design/error-contracts/error-envelopes/quiz-500-leak": [
+   "reading-errors"
+  ],
+  "api-design/evolution-robustness/idempotency-etags/check-if-match": [
+   "lost-updates"
+  ],
+  "api-design/evolution-robustness/idempotency-etags/conditional-update": [
+   "lost-updates"
+  ],
+  "api-design/evolution-robustness/idempotency-etags/quiz-if-match": [
+   "lost-updates"
+  ],
+  "api-design/evolution-robustness/systems-view/output-fanout-settled": [
+   "async-error-handling"
+  ],
+  "api-design/evolution-robustness/versioning-migration/quiz-version-placement": [
+   "trade-offs"
+  ],
+  "api-design/pagination-filtering/offset-pagination/list-endpoint": [
+   "url-state"
+  ],
+  "api-design/validation-contracts/coercion-dto/patch-resource": [
+   "patch-semantics"
+  ],
+  "api-integrations/client-design/auth-headers/redact-headers": [
+   "cookie-security"
+  ],
+  "api-integrations/errors-retries/timeouts-retries/with-timeout": [
+   "test-doubles"
+  ],
+  "api-integrations/errors-retries/timeouts-retries/worked-retry-trace": [
+   "test-doubles"
+  ],
+  "api-integrations/limits-pagination/rate-limits/daily-quota": [
+   "time-zones"
+  ],
+  "api-integrations/mapping-environments/dto-mapping/to-minor-units": [
+   "money-rounding"
+  ],
+  "architecture-decisions/edges/api-style/quiz-senior-api-style": [
+   "n-plus-one"
+  ],
+  "architecture-decisions/edges/rendering-client-data/cache-layers": [
+   "server-state-cache"
+  ],
+  "architecture-decisions/edges/rendering-client-data/match-page-strategy": [
+   "server-state-cache"
+  ],
+  "architecture-decisions/edges/rendering-client-data/quiz-optimistic-where": [
+   "optimistic-updates"
+  ],
+  "architecture-decisions/edges/rendering-client-data/quiz-senior-rendering": [
+   "server-state-cache"
+  ],
+  "architecture-decisions/edges/rendering-client-data/worked-product-pages": [
+   "optimistic-updates",
+   "server-state-cache"
+  ],
+  "architecture-decisions/judgment/cost-models/monthly-cost": [
+   "money-rounding"
+  ],
+  "architecture-evolution/smells/distributed-monolith/output-chatty": [
+   "money-rounding"
+  ],
+  "architecture-evolution/strangler/parallel-run/parallel-runner": [
+   "async-error-handling"
+  ],
+  "arrays-objects/data-shaping/transformations/label-bands": [
+   "money-rounding"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-missing-optional-chain": [
+   "reading-errors"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-reduce-no-return": [
+   "reading-errors"
+  ],
+  "arrays-objects/practice-lab/worked-examples/worked-storage-codec": [
+   "lost-updates"
+  ],
+  "async-js/foundations/async-await/load-dashboard-challenge": [
+   "money-rounding"
+  ],
+  "async-js/foundations/async-await/output-forgot-await": [
+   "async-error-handling"
+  ],
+  "async-js/foundations/async-await/quiz-forgot-await": [
+   "async-error-handling"
+  ],
+  "async-js/foundations/async-await/quiz-trycatch-scope": [
+   "async-error-handling"
+  ],
+  "async-js/foundations/promise-chaining/describe-settled": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/async-utilities/timeout-all": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/combinators/count-fulfilled": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/combinators/my-all-challenge": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/combinators/rejected-reasons": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/error-handling-async/collect-errors": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/error-handling-async/settle-all-manual": [
+   "async-error-handling"
+  ],
+  "async-js/patterns/systems-view/batch-requests": [
+   "n-plus-one"
+  ],
+  "async-js/practice-lab/fill-in/fill-settled-reasons": [
+   "async-error-handling"
+  ],
+  "async-js/practice-lab/fill-in/fill-settled-values": [
+   "async-error-handling"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-missing-return-then": [
+   "reading-errors"
+  ],
+  "auth-flows/account-tokens/remember-me/remember-me-service": [
+   "password-storage"
+  ],
+  "auth-flows/account-tokens/reset-tokens/worked-reset-redeem": [
+   "password-storage"
+  ],
+  "auth-flows/mfa-totp/mfa-flows/trusted-device": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/derive-key-hex": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/fill-scrypt-call": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/hash-password-record": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/parsons-verify": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/password-hasher": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/spot-salt-encoding": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/verify-password": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/verify-phc": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/scrypt-basics/worked-record-design": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/upgrades-policy/fill-pepper-terms": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/upgrades-policy/parsons-pepper": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/upgrades-policy/verify-and-migrate": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/upgrades-policy/worked-login-upgrade": [
+   "password-storage"
+  ],
+  "auth-flows/password-storage/upgrades-policy/wrap-legacy": [
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/fill-in/fill-salt-encoding": [
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/fill-in/fill-session-cookie": [
+   "cookie-security"
+  ],
+  "auth-flows/practice-lab/matching/match-attack-defense": [
+   "cookie-security"
+  ],
+  "auth-flows/practice-lab/matching/match-status-codes": [
+   "cookie-security"
+  ],
+  "auth-flows/practice-lab/matching/match-storage": [
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/parsons/parsons-hash-record": [
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-logout-path": [
+   "cookie-security"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-verify-current-params": [
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/worked-examples/worked-full-login": [
+   "cookie-security",
+   "password-storage"
+  ],
+  "auth-flows/practice-lab/worked-examples/worked-reset-flow": [
+   "password-storage"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/clear-cookie": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/cookie-jar": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/cookies-for-request": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/match-attributes": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/parsons-session-cookie": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/quiz-cookie-direction": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/serialize-cookie": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/spot-samesite-none": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/validate-cookie-options": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/login-logout/login-handler": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/login-logout/logout-handler": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/login-logout/parsons-logout": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/login-logout/to-http": [
+   "cookie-security"
+  ],
+  "auth-flows/sessions-cookies/login-logout/worked-login-handler": [
+   "cookie-security",
+   "password-storage"
+  ],
+  "auth-flows/sessions-cookies/session-store/quiz-idle-vs-absolute": [
+   "cookie-security"
+  ],
+  "background-jobs/foundations/request-vs-job/worked-defer-email": [
+   "password-storage"
+  ],
+  "background-jobs/practice-lab/worked-examples/worked-lab-fair-pool": [
+   "trade-offs"
+  ],
+  "background-jobs/queues-workers/worker-loop/graceful-worker": [
+   "async-error-handling"
+  ],
+  "background-jobs/scheduling/next-run/next-run": [
+   "time-zones"
+  ],
+  "background-jobs/scheduling/next-run/quiz-utc-schedules": [
+   "time-zones"
+  ],
+  "client-state/derived/selectors/select-cart-summary": [
+   "money-rounding"
+  ],
+  "client-state/mutations-paging/optimistic-updates/fill-temp-item": [
+   "optimistic-updates"
+  ],
+  "client-state/mutations-paging/optimistic-updates/parsons-rollback": [
+   "optimistic-updates"
+  ],
+  "client-state/mutations-paging/optimistic-updates/quiz-when-optimistic": [
+   "optimistic-updates"
+  ],
+  "client-state/practice-lab/matching/match-lab-tools": [
+   "server-state-cache"
+  ],
+  "client-state/practice-lab/worked-examples/worked-lab-optimistic-layers": [
+   "optimistic-updates"
+  ],
+  "client-state/practice-lab/worked-examples/worked-lab-place-state": [
+   "server-state-cache",
+   "url-state"
+  ],
+  "client-state/practice-lab/worked-examples/worked-lab-swr-timeline": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/invalidation/match-query-options": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/invalidation/parsons-mutate-invalidate": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/invalidation/query-client": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/invalidation/race-safe-cache": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/invalidation/worked-invalidate": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/query-cache/hash-key": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/query-cache/query-status": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/query-cache/quiz-stale-meaning": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/query-cache/swr-cache": [
+   "server-state-cache"
+  ],
+  "client-state/server-cache/query-cache/worked-swr-read": [
+   "server-state-cache"
+  ],
+  "client-state/state-kinds/state-taxonomy/match-state-kinds": [
+   "derived-state"
+  ],
+  "client-state/state-kinds/state-taxonomy/output-search-params": [
+   "url-state"
+  ],
+  "client-state/state-kinds/state-taxonomy/read-url-state": [
+   "url-state"
+  ],
+  "client-state/state-kinds/state-taxonomy/worked-classify": [
+   "derived-state",
+   "url-state"
+  ],
+  "code-reading/refactor-review/refactor-safely/refactor-invoice": [
+   "money-rounding"
+  ],
+  "code-reading/tests-and-features/reading-tests/match-test-clues": [
+   "test-doubles"
+  ],
+  "code-reading/tests-and-features/reading-tests/quiz-test-reveals": [
+   "reading-tests"
+  ],
+  "crud-lists/list-states/saved-views/parse-filter-params": [
+   "url-state"
+  ],
+  "crud-lists/list-states/view-states/list-view": [
+   "server-state-cache"
+  ],
+  "crud-lists/list-states/view-states/worked-orders-list": [
+   "server-state-cache"
+  ],
+  "crud-lists/practice-lab/fill-in/fill-lab-restore": [
+   "soft-delete"
+  ],
+  "crud-lists/practice-lab/worked-examples/worked-lab-search-selection": [
+   "server-state-cache"
+  ],
+  "crud-lists/row-edits/undo-delete/match-undo-designs": [
+   "soft-delete",
+   "trade-offs"
+  ],
+  "crud-lists/row-edits/undo-delete/quiz-which-undo": [
+   "soft-delete"
+  ],
+  "crud-lists/row-edits/undo-delete/restore-task": [
+   "soft-delete"
+  ],
+  "crud-lists/row-edits/undo-delete/worked-soft-undo": [
+   "soft-delete"
+  ],
+  "crud-relations/aggregates/save-aggregate/parsons-nested-save": [
+   "lost-updates"
+  ],
+  "crud-relations/aggregates/save-aggregate/replace-checklist": [
+   "lost-updates"
+  ],
+  "crud-relations/hierarchies/tree-paths/quiz-trailing-slash": [
+   "indexing"
+  ],
+  "crud-relations/many-to-many/junction-tables/memberships-ddl": [
+   "indexing"
+  ],
+  "crud-relations/many-to-many/set-sync/worked-sync-race": [
+   "patch-semantics"
+  ],
+  "crud-relations/ordering/rank-keys/match-ordering-models": [
+   "trade-offs"
+  ],
+  "crud-relations/polymorphic/polymorphic-integrity/load-feed": [
+   "n-plus-one"
+  ],
+  "crud-relations/polymorphic/polymorphic-models/match-poly-models": [
+   "trade-offs"
+  ],
+  "crud-updates/change-history/field-audit/match-history-designs": [
+   "trade-offs"
+  ],
+  "crud-updates/change-history/field-audit/update-with-audit": [
+   "lost-updates",
+   "patch-semantics"
+  ],
+  "crud-updates/field-control/field-masks/match-update-styles": [
+   "patch-semantics"
+  ],
+  "crud-updates/json-patch/action-endpoints/match-shape": [
+   "patch-semantics"
+  ],
+  "crud-updates/patch-semantics/absent-null-value/match-intents": [
+   "patch-semantics"
+  ],
+  "crud-updates/patch-semantics/absent-null-value/worked-patch-vs-put": [
+   "lost-updates",
+   "time-zones"
+  ],
+  "crud-updates/patch-semantics/minimal-patches/nested-patch": [
+   "patch-semantics"
+  ],
+  "crud-updates/patch-semantics/minimal-patches/output-merge-patch": [
+   "patch-semantics"
+  ],
+  "crud-updates/practice-lab/matching/match-lab-fields": [
+   "patch-semantics"
+  ],
+  "data-access/n-plus-one/batching-eager-loading/posts-with-authors-preload": [
+   "soft-delete"
+  ],
+  "data-access/n-plus-one/batching-eager-loading/posts-with-comment-counts": [
+   "soft-delete"
+  ],
+  "data-access/n-plus-one/detecting-n-plus-one/match-symptoms": [
+   "n-plus-one"
+  ],
+  "data-access/n-plus-one/detecting-n-plus-one/worked-find-the-loop": [
+   "n-plus-one"
+  ],
+  "data-access/practice-lab/fill-in/fill-soft-delete-vocab": [
+   "soft-delete"
+  ],
+  "data-access/practice-lab/matching/match-n-plus-one-fixes": [
+   "n-plus-one"
+  ],
+  "data-access/practice-lab/parsons/parsons-soft-delete": [
+   "soft-delete"
+  ],
+  "data-access/practice-lab/worked-examples/worked-fix-n-plus-one": [
+   "n-plus-one"
+  ],
+  "data-access/practice-lab/worked-examples/worked-soft-delete-rollout": [
+   "indexing",
+   "soft-delete"
+  ],
+  "data-access/query-builders/builder-core/compile-filters": [
+   "url-state"
+  ],
+  "data-access/query-builders/builder-core/query-builder-allowlist": [
+   "sort-filter-allowlist"
+  ],
+  "data-access/query-builders/builder-core/spot-order-direction": [
+   "sort-filter-allowlist"
+  ],
+  "data-access/repositories/data-mappers/memory-user-repo": [
+   "patch-semantics"
+  ],
+  "data-access/repositories/data-mappers/to-row-patch": [
+   "patch-semantics"
+  ],
+  "data-access/repositories/data-mappers/update-user-patch": [
+   "patch-semantics"
+  ],
+  "data-access/transactions-lifecycle/migrations-seeding/quiz-transactional-ddl": [
+   "indexing"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/compose-scopes": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/list-posts-trashed": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/match-soft-delete-terms": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/parsons-restore-post": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/partial-unique-ddl": [
+   "indexing",
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/quiz-partial-unique": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/scoped-repo-challenge": [
+   "soft-delete",
+   "sort-filter-allowlist"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/soft-delete-repo": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/spot-deleted-login": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/undo-trash": [
+   "soft-delete"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/worked-soft-delete-repo": [
+   "soft-delete"
+  ],
+  "dates-formatting/calendar-logic/systems-view/output-ttl-fake-clock": [
+   "test-doubles"
+  ],
+  "dates-formatting/calendar-logic/systems-view/to-region-local": [
+   "time-zones"
+  ],
+  "dates-formatting/formatting/date-patterns/format-ymd": [
+   "time-zones"
+  ],
+  "dates-formatting/formatting/numbers-validation/cents-to-usd": [
+   "money-rounding"
+  ],
+  "dates-formatting/formatting/numbers-validation/parse-us-date-strict": [
+   "time-zones"
+  ],
+  "dates-formatting/time-zones/wall-time-recurrence/daily-occurrences": [
+   "time-zones"
+  ],
+  "dates-formatting/time-zones/zones-and-offsets/zoned-parts": [
+   "time-zones"
+  ],
+  "debugging-craft/async-bugs/races-ordering/lost-updates": [
+   "lost-updates"
+  ],
+  "debugging-craft/async-bugs/races-ordering/parsons-latest-only": [
+   "effect-cleanup"
+  ],
+  "debugging-craft/async-bugs/races-ordering/worked-stale-search": [
+   "regression-tests"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/cart-total-fix": [
+   "reading-errors"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/match-async-symptoms": [
+   "async-error-handling"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/pending-tracker": [
+   "async-error-handling"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/run-checks-fix": [
+   "async-error-handling"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/spot-floating-promise": [
+   "async-error-handling"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/ddmin": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/fill-repro-words": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/find-divergence": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/match-nondeterminism": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/quiz-why-minimal": [
+   "regression-tests"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/reduce-list": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/token-status-fix": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/minimal-repro/worked-csv-repro": [
+   "debugging-loop",
+   "reading-errors"
+  ],
+  "debugging-craft/debugging-loop/scientific-method/best-experiment": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/scientific-method/evaluate-hypotheses": [
+   "debugging-loop"
+  ],
+  "debugging-craft/debugging-loop/scientific-method/worked-wrong-average": [
+   "regression-tests"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/get-user-name-fix": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/quiz-which-undefined": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/spot-lost-this": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/spot-swallowed-parse": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/worked-read-typeerror": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/stack-traces/parse-frame": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/stack-traces/quiz-top-frame": [
+   "reading-errors"
+  ],
+  "debugging-craft/errors-traces/stack-traces/worked-first-app-frame": [
+   "reading-errors"
+  ],
+  "debugging-craft/logging-bisection/bisection/bisect-versions": [
+   "debugging-loop"
+  ],
+  "debugging-craft/logging-bisection/bisection/bisect-with-skips": [
+   "debugging-loop"
+  ],
+  "debugging-craft/logging-bisection/bisection/worked-bisect-deps": [
+   "regression-tests"
+  ],
+  "debugging-craft/perf-reports/bug-reports/parsons-regression-test": [
+   "regression-tests"
+  ],
+  "debugging-craft/perf-reports/bug-reports/regression-test": [
+   "regression-tests"
+  ],
+  "debugging-craft/perf-reports/bug-reports/title-case-fix": [
+   "reading-errors"
+  ],
+  "debugging-craft/perf-reports/perf-memory/aggregate-profile": [
+   "reading-errors"
+  ],
+  "debugging-craft/perf-reports/perf-memory/detect-n-plus-one": [
+   "n-plus-one"
+  ],
+  "debugging-craft/practice-lab/matching/match-lab-report-terms": [
+   "regression-tests"
+  ],
+  "debugging-craft/practice-lab/parsons/parsons-lab-bisect": [
+   "debugging-loop"
+  ],
+  "debugging-craft/practice-lab/parsons/parsons-lab-still-possible": [
+   "debugging-loop"
+  ],
+  "debugging-craft/practice-lab/worked-examples/worked-lab-flaky-test": [
+   "regression-tests",
+   "time-zones"
+  ],
+  "delivery-workflow/practice-lab/matching/match-lab-artifact-contents": [
+   "requirements-first"
+  ],
+  "delivery-workflow/review-and-after/merge-and-after/worked-stuck-and-status": [
+   "debugging-loop"
+  ],
+  "delivery-workflow/slicing-estimating/vertical-slices/worked-slice-saved-filters": [
+   "url-state"
+  ],
+  "delivery-workflow/the-pr/scoping-prs/worked-split-tangled": [
+   "test-doubles"
+  ],
+  "deployment-ops/containers/images-runtime/graceful-server": [
+   "test-doubles"
+  ],
+  "design-follow-ups/change/testing-a-design/parsons-chaos": [
+   "debugging-loop"
+  ],
+  "design-follow-ups/change/testing-a-design/worked-test-plan": [
+   "debugging-loop"
+  ],
+  "design-follow-ups/correctness/invariants-repair/repair-plan": [
+   "money-rounding"
+  ],
+  "design-follow-ups/scale/whale-tenant/live-move": [
+   "time-zones"
+  ],
+  "design-leveling/calibration/grade-transcripts/match-excerpt-dimension": [
+   "trade-offs"
+  ],
+  "design-leveling/driving/scoping-phasing/quiz-propose-assumptions": [
+   "requirements-first"
+  ],
+  "design-leveling/driving/scoping-phasing/worked-offline-rescope": [
+   "lost-updates"
+  ],
+  "design-leveling/practice-lab/matching/match-lab-note-dimension": [
+   "trade-offs"
+  ],
+  "design-leveling/scorecard/down-level-patterns/down-level-report": [
+   "test-doubles"
+  ],
+  "design-leveling/scorecard/down-level-patterns/lint-answer": [
+   "trade-offs"
+  ],
+  "design-leveling/scorecard/the-scorecard/match-signal-dimension": [
+   "trade-offs"
+  ],
+  "design-leveling/scorecard/the-scorecard/worked-notes-to-level": [
+   "lost-updates",
+   "trade-offs"
+  ],
+  "design-mock-loops/approvals/approvals-answer/parsons-action-token": [
+   "lost-updates"
+  ],
+  "design-mock-loops/approvals/approvals-answer/quiz-approvals-clarify": [
+   "requirements-first"
+  ],
+  "design-mock-loops/approvals/approvals-answer/worked-approvals-answer": [
+   "lost-updates"
+  ],
+  "design-mock-loops/audit-platform/audit-answer/create-audit-store": [
+   "indexing"
+  ],
+  "design-mock-loops/audit-platform/audit-answer/quiz-audit-clarify": [
+   "requirements-first",
+   "time-zones"
+  ],
+  "design-mock-loops/billing/billing-answer/build-invoice": [
+   "money-rounding"
+  ],
+  "design-mock-loops/billing/billing-answer/period-key": [
+   "time-zones"
+  ],
+  "design-mock-loops/billing/billing-answer/quiz-billing-clarify": [
+   "requirements-first"
+  ],
+  "design-mock-loops/billing/billing-answer/worked-billing-answer": [
+   "time-zones"
+  ],
+  "design-mock-loops/bulk-io/import-answer/quiz-import-clarify": [
+   "requirements-first"
+  ],
+  "design-mock-loops/flag-service/flags-answer/quiz-flags-clarify": [
+   "requirements-first"
+  ],
+  "design-mock-loops/metering/metering-answer/quiz-metering-clarify": [
+   "requirements-first"
+  ],
+  "design-patterns/behavioral/state-machines/order-state-ts": [
+   "money-rounding"
+  ],
+  "design-patterns/creational-wiring/dependency-injection/user-service": [
+   "test-doubles"
+  ],
+  "design-patterns/data-access/uow-dto-specs/user-dto": [
+   "soft-delete"
+  ],
+  "design-patterns/practice-lab/spot-the-bug/spot-clock-value": [
+   "test-doubles"
+  ],
+  "design-patterns/refactoring/systems-view/product-page-facade": [
+   "async-error-handling"
+  ],
+  "design-patterns/structural/adapter-facade/search-facade": [
+   "async-error-handling"
+  ],
+  "distributed-data/cdc-derived/cdc-vs-outbox/worked-polling-cursor": [
+   "soft-delete"
+  ],
+  "distributed-data/consistency/cap-pacelc-clocks/quiz-cap-when": [
+   "trade-offs"
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/match-es-terms": [
+   "lost-updates"
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/upcast-event": [
+   "money-rounding"
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/classify-anomaly": [
+   "lost-updates"
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/weakest-safe-level": [
+   "lost-updates"
+  ],
+  "dom-browser/events/delegation/abort-listeners": [
+   "effect-cleanup"
+  ],
+  "dom-browser/network-routing/fetch-abort/latest-search": [
+   "effect-cleanup"
+  ],
+  "dom-browser/network-routing/fetch-abort/worked-latest-wins": [
+   "effect-cleanup"
+  ],
+  "dom-browser/network-routing/urls-routing/match-history-api": [
+   "server-state-cache"
+  ],
+  "dom-browser/practice-lab/fill-in/fill-listener-cleanup": [
+   "effect-cleanup"
+  ],
+  "dom-browser/practice-lab/matching/match-network-routing": [
+   "url-state"
+  ],
+  "dom-browser/practice-lab/matching/match-storage-scope": [
+   "cookie-security"
+  ],
+  "dom-browser/practice-lab/parsons/parsons-latest-search": [
+   "effect-cleanup"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-abort-as-error": [
+   "effect-cleanup"
+  ],
+  "dom-browser/practice-lab/worked-examples/worked-filter-url": [
+   "effect-cleanup",
+   "url-state"
+  ],
+  "dom-browser/storage/persistence-patterns/match-where-to-store": [
+   "cookie-security"
+  ],
+  "engineering-practice/practice-lab/fill-in/fill-vocab-incidents": [
+   "debugging-loop"
+  ],
+  "engineering-practice/practice-lab/matching/match-repro-parts": [
+   "regression-tests"
+  ],
+  "engineering-practice/practice-lab/matching/match-review-severity": [
+   "regression-tests"
+  ],
+  "engineering-practice/practice-lab/parsons/parsons-apply-done": [
+   "patch-semantics"
+  ],
+  "engineering-practice/practice-lab/parsons/parsons-money-migration": [
+   "money-rounding"
+  ],
+  "engineering-practice/practice-lab/worked-examples/worked-capacity-review": [
+   "n-plus-one"
+  ],
+  "engineering-practice/practice-lab/worked-examples/worked-key-rotation-incident": [
+   "debugging-loop"
+  ],
+  "engineering-practice/practice-lab/worked-examples/worked-project-slice": [
+   "test-doubles",
+   "trade-offs"
+  ],
+  "engineering-practice/practice-lab/worked-examples/worked-reopen-ticket": [
+   "debugging-loop",
+   "patch-semantics"
+  ],
+  "engineering-practice/practice-lab/worked-examples/worked-review-idor": [
+   "regression-tests"
+  ],
+  "engineering-practice/practice/incidents/quiz-fact-or-hypothesis": [
+   "debugging-loop"
+  ],
+  "engineering-practice/practice/migrations/normalized-email": [
+   "indexing"
+  ],
+  "engineering-practice/practice/migrations/sessions-fk-rebuild": [
+   "indexing"
+  ],
+  "engineering-practice/practice/systems-view/capacity-plan": [
+   "n-plus-one"
+  ],
+  "engineering-practice/practice/testing/test-tenant-list": [
+   "regression-tests"
+  ],
+  "errors-modules/errors/custom-errors/define-payment-error": [
+   "money-rounding"
+  ],
+  "errors-modules/errors/defensive-coding/sanitize-sort": [
+   "sort-filter-allowlist"
+  ],
+  "errors-modules/errors/throwing-and-catching/quiz-throw-error-object": [
+   "reading-errors"
+  ],
+  "errors-modules/errors/warmup-bridge/quiz-allsettled-for-reports": [
+   "async-error-handling"
+  ],
+  "errors-modules/modules-and-data/dates/add-days": [
+   "time-zones"
+  ],
+  "errors-modules/modules-and-data/dates/is-weekend": [
+   "time-zones"
+  ],
+  "errors-modules/modules-and-data/dates/quiz-gettime": [
+   "time-zones"
+  ],
+  "errors-modules/modules-and-data/systems-view/quorum-read": [
+   "async-error-handling"
+  ],
+  "errors-modules/practice-lab/fill-in/fill-allowlist": [
+   "sort-filter-allowlist"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-mixed-result": [
+   "reading-errors"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-optional-chain-gap": [
+   "reading-errors"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-return-without-await": [
+   "async-error-handling"
+  ],
+  "errors-modules/practice-lab/worked-examples/worked-due-status": [
+   "time-zones"
+  ],
+  "express-api/async-express/async-route-handlers/quiz-express4-rejection": [
+   "async-error-handling"
+  ],
+  "express-api/handlers/crud-handlers/crud-update": [
+   "patch-semantics"
+  ],
+  "express-api/handlers/crud-handlers/quiz-delete-again": [
+   "server-state-cache"
+  ],
+  "express-api/handlers/error-responses/quiz-500-message": [
+   "reading-errors"
+  ],
+  "express-api/middleware-and-routing/auth-middleware/quiz-token-in-query": [
+   "url-state"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-chain-order": [
+   "reading-errors"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-wrapper-await": [
+   "async-error-handling"
+  ],
+  "express-api/practice-lab/worked-examples/worked-error-wrapper": [
+   "reading-errors"
+  ],
+  "files-streams/transforms/csv-parsing/coerce-row": [
+   "money-rounding"
+  ],
+  "forms-ux/error-ux/accessible-errors/quiz-focus-after-submit": [
+   "focus-management"
+  ],
+  "forms-ux/error-ux/accessible-errors/worked-failed-submit": [
+   "focus-management"
+  ],
+  "forms-ux/submission-wizards/wizards/parsons-back": [
+   "url-state"
+  ],
+  "fullstack-crud/api-patterns/auth-tokens/hash-password": [
+   "password-storage"
+  ],
+  "fullstack-crud/api-patterns/auth-tokens/verify-password": [
+   "password-storage"
+  ],
+  "fullstack-crud/api-patterns/caching-idempotency/quiz-304": [
+   "lost-updates"
+  ],
+  "fullstack-crud/api-patterns/warmup-bridge/require-json-middleware": [
+   "test-doubles"
+  ],
+  "fullstack-crud/data-layer/repositories/quiz-soft-delete": [
+   "soft-delete"
+  ],
+  "fullstack-crud/data-layer/repositories/repo-crud": [
+   "patch-semantics"
+  ],
+  "fullstack-crud/data-layer/repositories/repo-soft-delete": [
+   "soft-delete"
+  ],
+  "fullstack-crud/data-layer/transactions-and-consistency/quiz-optimistic-409": [
+   "lost-updates"
+  ],
+  "fullstack-crud/data-layer/transactions-and-consistency/split-amount": [
+   "money-rounding"
+  ],
+  "fullstack-crud/data-layer/transactions-and-consistency/update-if-version": [
+   "lost-updates"
+  ],
+  "fullstack-crud/practice-lab/fill-in/fill-version-check": [
+   "optimistic-updates"
+  ],
+  "fullstack-crud/practice-lab/fill-in/fill-vocab-consistency": [
+   "lost-updates"
+  ],
+  "fullstack-crud/practice-lab/matching/match-optimistic-lifecycle": [
+   "optimistic-updates"
+  ],
+  "fullstack-crud/practice-lab/parsons/parsons-optimistic-update": [
+   "lost-updates"
+  ],
+  "fullstack-crud/practice-lab/parsons/parsons-verify-password": [
+   "password-storage"
+  ],
+  "fullstack-crud/practice-lab/worked-examples/worked-optimistic-rollback": [
+   "optimistic-updates"
+  ],
+  "functional-patterns/currying/configurable-tools/fmt-currency": [
+   "money-rounding"
+  ],
+  "functions-deep/applied-patterns/pure-functions/fix-global-read": [
+   "money-rounding"
+  ],
+  "functions-deep/higher-order/closures/make-spy-challenge": [
+   "test-doubles"
+  ],
+  "functions-deep/practice-lab/matching/match-wrappers": [
+   "test-doubles"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-detached-method": [
+   "reading-errors"
+  ],
+  "git-workflow/collaboration/bisect/bisect-dag": [
+   "debugging-loop"
+  ],
+  "git-workflow/collaboration/bisect/classify-exit": [
+   "debugging-loop"
+  ],
+  "git-workflow/collaboration/bisect/fill-bisect": [
+   "debugging-loop"
+  ],
+  "git-workflow/collaboration/bisect/match-bisect-commands": [
+   "debugging-loop"
+  ],
+  "git-workflow/collaboration/bisect/parse-bisect-log": [
+   "debugging-loop"
+  ],
+  "git-workflow/collaboration/bisect/worked-bisect-session": [
+   "debugging-loop"
+  ],
+  "git-workflow/practice-lab/parsons/parsons-bisect-session": [
+   "debugging-loop"
+  ],
+  "git-workflow/practice-lab/worked-examples/worked-release-and-bisect": [
+   "regression-tests"
+  ],
+  "git-workflow/rewriting-history/rebase-replay/apply-patch": [
+   "patch-semantics"
+  ],
+  "git-workflow/rewriting-history/rebase-replay/commit-patch": [
+   "patch-semantics"
+  ],
+  "http-rest/http/methods-and-semantics/quiz-get-mutation": [
+   "server-state-cache"
+  ],
+  "http-rest/http/status-codes/pick-server-bug": [
+   "reading-errors"
+  ],
+  "http-rest/practice-lab/worked-examples/worked-canonical-url": [
+   "url-state"
+  ],
+  "http-rest/practice-lab/worked-examples/worked-pagination": [
+   "url-state"
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/build-list-url": [
+   "url-state"
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/build-query": [
+   "url-state"
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/parse-pagination": [
+   "url-state"
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/quiz-query-types": [
+   "url-state"
+  ],
+  "http-rest/rest-and-urls/urls-and-query-strings/quiz-url-parts": [
+   "url-state"
+  ],
+  "interview-behavioral/practice-lab/matching/match-lab-why-not-part": [
+   "trade-offs"
+  ],
+  "interview-behavioral/project-deep-dive/why-not-x/parsons-why-not-answer": [
+   "trade-offs"
+  ],
+  "interview-behavioral/story-bank/coverage/spot-bystander-story": [
+   "test-doubles"
+  ],
+  "interview-behavioral/story-bank/star-and-car/parsons-star-story": [
+   "indexing"
+  ],
+  "interview-coding/graphs-grids/grid-search/spot-grid-bounds": [
+   "reading-errors"
+  ],
+  "interview-coding/hashing-pointers/interview-method/quiz-first-step": [
+   "requirements-first"
+  ],
+  "interview-concepts/databases/db-concepts/batch-loader": [
+   "n-plus-one"
+  ],
+  "interview-concepts/databases/db-concepts/detect-n-plus-one": [
+   "n-plus-one"
+  ],
+  "interview-concepts/databases/db-concepts/match-isolation": [
+   "lost-updates"
+  ],
+  "interview-concepts/databases/db-concepts/quiz-composite-index": [
+   "indexing"
+  ],
+  "interview-concepts/databases/db-concepts/transfer": [
+   "money-rounding"
+  ],
+  "interview-concepts/databases/db-concepts/uses-index": [
+   "indexing"
+  ],
+  "interview-concepts/databases/db-concepts/worked-n-plus-one": [
+   "n-plus-one"
+  ],
+  "interview-concepts/http-apis/api-design/merge-patch": [
+   "patch-semantics"
+  ],
+  "interview-concepts/http-apis/api-design/worked-merge-patch": [
+   "patch-semantics"
+  ],
+  "interview-concepts/http-apis/http-semantics/cache-status": [
+   "server-state-cache"
+  ],
+  "interview-concepts/js-async/async/debounce": [
+   "test-doubles"
+  ],
+  "interview-concepts/js-async/async/match-promise-combinators": [
+   "async-error-handling"
+  ],
+  "interview-concepts/js-async/async/promise-all-settled": [
+   "async-error-handling"
+  ],
+  "interview-concepts/practice-lab/fill-in/fill-cookie-attributes": [
+   "cookie-security"
+  ],
+  "interview-concepts/practice-lab/fill-in/fill-http-terms": [
+   "server-state-cache"
+  ],
+  "interview-concepts/practice-lab/fill-in/fill-react-interval": [
+   "effect-cleanup"
+  ],
+  "interview-concepts/practice-lab/matching/match-cookie-attributes": [
+   "cookie-security"
+  ],
+  "interview-concepts/practice-lab/parsons/parsons-effect-cleanup": [
+   "effect-cleanup"
+  ],
+  "interview-concepts/practice-lab/worked-examples/worked-comments-api": [
+   "soft-delete"
+  ],
+  "interview-concepts/practice-lab/worked-examples/worked-duplicate-emails": [
+   "indexing",
+   "soft-delete"
+  ],
+  "interview-concepts/practice-lab/worked-examples/worked-flatten-object": [
+   "trade-offs"
+  ],
+  "interview-concepts/security-perf/security/match-attacks": [
+   "cookie-security",
+   "password-storage"
+  ],
+  "interview-concepts/security-perf/security/order-by": [
+   "sort-filter-allowlist"
+  ],
+  "interview-concepts/security-perf/security/quiz-password-storage": [
+   "password-storage"
+  ],
+  "interview-concepts/security-perf/security/worked-csrf": [
+   "cookie-security"
+  ],
+  "js-fundamentals/functions/systems-view/load-config-challenge": [
+   "async-error-handling"
+  ],
+  "js-fundamentals/practice-lab/parsons/parsons-cents-display": [
+   "money-rounding"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-guard-order": [
+   "reading-errors"
+  ],
+  "js-fundamentals/values/numbers-math/cents-to-display": [
+   "money-rounding"
+  ],
+  "js-fundamentals/values/numbers-math/price-breakdown": [
+   "money-rounding"
+  ],
+  "js-fundamentals/values/numbers-math/quiz-float": [
+   "money-rounding"
+  ],
+  "js-fundamentals/values/numbers-math/total-cents": [
+   "money-rounding"
+  ],
+  "llm-features/calling-models/request-shape/call-with-timeout": [
+   "test-doubles"
+  ],
+  "llm-features/cost-latency/token-budgets/worked-cost-budget": [
+   "lost-updates"
+  ],
+  "llm-features/evaluating/golden-sets/quiz-ci-fake": [
+   "test-doubles"
+  ],
+  "llm-features/practice-lab/matching/match-lab-terms": [
+   "llm-output-validation"
+  ],
+  "llm-features/structured-output/json-schemas/schema-validator": [
+   "llm-output-validation"
+  ],
+  "llm-features/trust-boundaries/output-handling/match-sinks": [
+   "llm-output-validation"
+  ],
+  "llm-features/trust-boundaries/prompt-injection/card-indirect-injection": [
+   "llm-output-validation"
+  ],
+  "llm-features/trust-boundaries/prompt-injection/match-injection-routes": [
+   "llm-output-validation"
+  ],
+  "llm-features/trust-boundaries/prompt-injection/review-tool-dispatch": [
+   "llm-output-validation"
+  ],
+  "llm-features/trust-boundaries/prompt-injection/run-tool-call": [
+   "llm-output-validation"
+  ],
+  "node-core/node-patterns/async-node/all-settled-lite": [
+   "async-error-handling"
+  ],
+  "node-core/node-patterns/async-node/quiz-all-rejects": [
+   "async-error-handling"
+  ],
+  "node-core/node-patterns/crypto-and-ids/quiz-password-hash": [
+   "password-storage"
+  ],
+  "node-core/practice-lab/matching/match-crypto-tools": [
+   "password-storage"
+  ],
+  "node-core/practice-lab/matching/match-promise-combinators": [
+   "async-error-handling"
+  ],
+  "node-core/practice-lab/worked-examples/worked-map-concurrency": [
+   "async-error-handling"
+  ],
+  "node-core/practice-lab/worked-examples/worked-route-match": [
+   "url-state"
+  ],
+  "node-core/runtime/paths-and-urls/quiz-searchparams": [
+   "url-state"
+  ],
+  "node-core/runtime/paths-and-urls/with-param": [
+   "url-state"
+  ],
+  "node-tooling/packages/semver/bump-version": [
+   "patch-semantics"
+  ],
+  "node-tooling/packages/semver/satisfies-full": [
+   "patch-semantics"
+  ],
+  "observability/slos-alerting/error-budgets/quiz-sli-choice": [
+   "indexing"
+  ],
+  "observability/structured-logging/redaction/redact-deep": [
+   "cookie-security"
+  ],
+  "performance-caching/caches/cache-patterns/quiz-swr-state": [
+   "server-state-cache"
+  ],
+  "performance-caching/caches/cache-patterns/swr-cache": [
+   "async-error-handling",
+   "server-state-cache"
+  ],
+  "performance-caching/http-caching/etags-304/check-if-match": [
+   "lost-updates"
+  ],
+  "performance-caching/http-caching/etags-304/conditional-put": [
+   "lost-updates"
+  ],
+  "performance-caching/measuring-cost/indexing-batching/batch-loader": [
+   "n-plus-one"
+  ],
+  "performance-caching/measuring-cost/indexing-batching/load-authors-batched": [
+   "n-plus-one"
+  ],
+  "performance-caching/memoization/promise-dedupe/config-loader-invalidate": [
+   "lost-updates"
+  ],
+  "performance-caching/memoization/promise-dedupe/quiz-cache-rejection": [
+   "async-error-handling"
+  ],
+  "performance-caching/practice-lab/spot-the-bug/spot-latency-order": [
+   "money-rounding"
+  ],
+  "performance-caching/practice-lab/worked-examples/worked-batch-authors": [
+   "n-plus-one"
+  ],
+  "postgres-practice/jsonb-arrays/array-columns/card-gin": [
+   "indexing"
+  ],
+  "postgres-practice/pg-basics/update-returning/steps-lost-update": [
+   "indexing"
+  ],
+  "postgres-practice/pg-queries/keyset-pagination/page-orders": [
+   "time-zones"
+  ],
+  "postgres-practice/pg-queries/time-series/signups-per-day": [
+   "time-zones"
+  ],
+  "postgres-practice/pg-queries/time-series/steps-half-open": [
+   "indexing"
+  ],
+  "postgres-practice/upserts-constraints/partial-unique-checks/parsons-partial-index": [
+   "soft-delete"
+  ],
+  "production-architecture/data-lifecycle/retention-archival/match-tiers": [
+   "trade-offs"
+  ],
+  "production-architecture/deploy-safety/cross-component/worked-multi-currency": [
+   "money-rounding"
+  ],
+  "project-blog/posts/post-model/edit-post-meta": [
+   "patch-semantics"
+  ],
+  "project-blog/posts/workflow/edit-with-revisions": [
+   "patch-semantics"
+  ],
+  "project-blog/roles-feeds/roles/edit-post-as": [
+   "patch-semantics"
+  ],
+  "project-blog/tags-search/search/fill-archive-month": [
+   "time-zones"
+  ],
+  "project-expenses/budgets-reports/reports/month-report-effect": [
+   "lost-updates"
+  ],
+  "project-expenses/contract/cents-math/fill-cents-to-text": [
+   "money-rounding"
+  ],
+  "project-expenses/contract/dto-types/parse-patch": [
+   "patch-semantics"
+  ],
+  "project-expenses/contract/dto-types/spot-null-body": [
+   "reading-errors"
+  ],
+  "project-expenses/offline-sync/conflicts/quiz-lww": [
+   "lost-updates"
+  ],
+  "project-expenses/offline-sync/conflicts/spot-version-not-bumped": [
+   "lost-updates"
+  ],
+  "project-expenses/practice-lab/matching/match-state-homes": [
+   "derived-state"
+  ],
+  "project-expenses/ui-state/rendering/month-view": [
+   "time-zones"
+  ],
+  "project-inventory/alerts-io/low-stock/create-alerts-table": [
+   "indexing"
+  ],
+  "project-inventory/alerts-io/low-stock/worked-one-open-alert": [
+   "indexing"
+  ],
+  "project-inventory/catalog/product-model/format-cents": [
+   "money-rounding"
+  ],
+  "project-inventory/ledger/movements/create-movements-table": [
+   "indexing"
+  ],
+  "project-inventory/practice-lab/worked-examples/worked-drift-hunt": [
+   "debugging-loop"
+  ],
+  "project-task-api/handlers/update-delete/parse-if-match": [
+   "lost-updates"
+  ],
+  "project-task-api/handlers/update-delete/patch-handler": [
+   "lost-updates"
+  ],
+  "project-task-api/lists-tests/api-tests/fake-clock": [
+   "test-doubles"
+  ],
+  "project-task-api/lists-tests/api-tests/quiz-what-to-test": [
+   "test-doubles"
+  ],
+  "project-task-api/lists-tests/api-tests/test-delete-handler": [
+   "test-doubles"
+  ],
+  "project-task-api/lists-tests/list-queries/list-filtered": [
+   "sort-filter-allowlist"
+  ],
+  "project-task-api/lists-tests/list-queries/quiz-keyset-why": [
+   "indexing"
+  ],
+  "project-task-api/persistence/repository/update-task": [
+   "lost-updates"
+  ],
+  "project-task-api/practice-lab/matching/match-test-tools": [
+   "test-doubles"
+  ],
+  "react-fundamentals/components/components-and-props/price-tag": [
+   "money-rounding"
+  ],
+  "react-fundamentals/lists-and-state-concepts/controlled-forms-logic/challenge-signup-logic": [
+   "derived-state"
+  ],
+  "react-fundamentals/lists-and-state-concepts/rendering-lists/checklist-classes": [
+   "derived-state"
+  ],
+  "react-fundamentals/lists-and-state-concepts/systems-view/cache-lookup": [
+   "server-state-cache"
+  ],
+  "react-fundamentals/practice-lab/matching/match-client-scale": [
+   "server-state-cache"
+  ],
+  "react-fundamentals/practice-lab/matching/match-state-or-derived": [
+   "derived-state"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-guard-order": [
+   "reading-errors"
+  ],
+  "react-fundamentals/practice-lab/worked-examples/worked-client-cache": [
+   "server-state-cache"
+  ],
+  "react-fundamentals/practice-lab/worked-examples/worked-minimal-state": [
+   "derived-state"
+  ],
+  "react-patterns/boundaries-suspense/error-boundaries/spot-async-handler": [
+   "async-error-handling"
+  ],
+  "react-patterns/component-apis/compound-components/render-tabs": [
+   "focus-management"
+  ],
+  "react-patterns/component-apis/compound-components/worked-tabs-context": [
+   "derived-state"
+  ],
+  "react-patterns/hook-runtime/custom-hooks/parsons-debounced": [
+   "effect-cleanup"
+  ],
+  "react-patterns/hook-runtime/custom-hooks/use-async": [
+   "effect-cleanup"
+  ],
+  "react-patterns/hook-runtime/custom-hooks/use-debounced-value": [
+   "effect-cleanup"
+  ],
+  "react-patterns/hook-runtime/custom-hooks/use-interval": [
+   "effect-cleanup"
+  ],
+  "react-patterns/hook-runtime/hook-slots/effect-runtime": [
+   "effect-cleanup"
+  ],
+  "react-patterns/hook-runtime/hook-slots/full-runtime": [
+   "effect-cleanup"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-suspense-swallows": [
+   "reading-errors"
+  ],
+  "react-patterns/practice-lab/worked-examples/worked-search-hook": [
+   "derived-state",
+   "effect-cleanup"
+  ],
+  "react-routing-rendering/boundary-delivery/server-client-boundary/spot-whole-row": [
+   "password-storage"
+  ],
+  "react-routing-rendering/guards/protected-routes/steps-redirect-back": [
+   "url-state"
+  ],
+  "react-routing-rendering/loaders-actions/actions-navigation-state/match-nav-state-ui": [
+   "url-state"
+  ],
+  "react-routing-rendering/loaders-actions/actions-navigation-state/quiz-focus-after-nav": [
+   "focus-management"
+  ],
+  "react-routing-rendering/nested-routes/layouts-boundaries/quiz-soft-404": [
+   "url-state"
+  ],
+  "react-routing-rendering/practice-lab/worked-examples/steps-lab-full-navigation": [
+   "focus-management"
+  ],
+  "react-routing-rendering/server-rendering/hydration/match-mismatch-causes": [
+   "server-state-cache",
+   "time-zones"
+  ],
+  "react-routing-rendering/server-rendering/hydration/output-timezone": [
+   "time-zones"
+  ],
+  "react-routing-rendering/server-rendering/hydration/time-label": [
+   "time-zones"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/effect-manager-challenge": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/effect-subscribe-pair": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/quiz-async-effect": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/quiz-cleanup-closure": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/quiz-cleanup-fetch": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/quiz-return-call-bug": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/cleanup-and-lifecycle/quiz-when-cleanup-runs": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/effects-thinking/quiz-home-subscription": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/keep-previous-data": [
+   "effect-cleanup",
+   "server-state-cache"
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/quiz-effect-cleanup-ignore": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/quiz-race-fix": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/fetch-lifecycle/user-effect-ignore": [
+   "async-error-handling"
+  ],
+  "react-state/effects-and-data/lifting-state/fix-presence-effect": [
+   "effect-cleanup"
+  ],
+  "react-state/effects-and-data/systems-view/quiz-swr-tradeoff": [
+   "trade-offs"
+  ],
+  "react-state/effects-and-data/systems-view/quiz-thundering-herd": [
+   "server-state-cache"
+  ],
+  "react-state/practice-lab/fill-in/fill-vocab-fetching": [
+   "server-state-cache"
+  ],
+  "react-state/practice-lab/matching/match-data-flow": [
+   "derived-state"
+  ],
+  "react-state/practice-lab/matching/match-freshness": [
+   "server-state-cache"
+  ],
+  "react-state/practice-lab/matching/match-systems-terms": [
+   "effect-cleanup"
+  ],
+  "react-state/practice-lab/parsons/parsons-compose-cleanups": [
+   "effect-cleanup"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-default-undefined": [
+   "reading-errors"
+  ],
+  "react-state/practice-lab/worked-examples/worked-fetch-race": [
+   "effect-cleanup"
+  ],
+  "react-state/practice-lab/worked-examples/worked-lifecycle-trace": [
+   "effect-cleanup"
+  ],
+  "react-state/practice-lab/worked-examples/worked-temperature-pair": [
+   "derived-state"
+  ],
+  "react-state/real-hooks/custom-hooks/use-interval": [
+   "effect-cleanup"
+  ],
+  "react-state/real-hooks/custom-hooks/use-resource": [
+   "effect-cleanup"
+  ],
+  "react-state/real-hooks/use-ref/fill-ref-current": [
+   "effect-cleanup"
+  ],
+  "react-state/real-hooks/use-ref/use-previous": [
+   "effect-cleanup"
+  ],
+  "react-state/state-mechanics/derived-state/fix-stale-cart-total": [
+   "money-rounding"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-reducer-throws": [
+   "debugging-loop"
+  ],
+  "react-ts/practice-lab/worked-examples/worked-remote-data": [
+   "server-state-cache"
+  ],
+  "react-ts/react-types/events-refs-context-types/spot-context-lie": [
+   "reading-errors"
+  ],
+  "react-ts/typed-components/typing-props/money-union": [
+   "money-rounding"
+  ],
+  "react-ts/typed-logic/forms-typed/first-error-field": [
+   "focus-management"
+  ],
+  "read-js/async-order/async-bugs/match-async-smells": [
+   "async-error-handling"
+  ],
+  "read-js/async-order/async-bugs/trace-all-vs-allsettled": [
+   "async-error-handling"
+  ],
+  "read-js/closures-this/this-binding/walk-find-this-call-sites": [
+   "reading-errors"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-sort-whitelist": [
+   "sort-filter-allowlist",
+   "url-state"
+  ],
+  "read-js/crud-logic/money-dates/spot-percent-rounding": [
+   "money-rounding"
+  ],
+  "read-js/crud-logic/money-dates/walk-date-math": [
+   "time-zones"
+  ],
+  "read-js/crud-logic/validation/fix-patch-validation": [
+   "patch-semantics"
+  ],
+  "read-node/crud-api/rest-handlers/quiz-status-script": [
+   "lost-updates"
+  ],
+  "read-node/crud-api/rest-handlers/spot-etag-compare": [
+   "lost-updates"
+  ],
+  "read-node/crud-api/transactions/spot-n-plus-one": [
+   "n-plus-one"
+  ],
+  "read-node/crud-ops/idempotency/spot-ledger-total": [
+   "soft-delete"
+  ],
+  "read-node/crud-ops/idempotency/spot-lookup-by-body": [
+   "soft-delete"
+  ],
+  "read-react/render-model/effects/quiz-effect-order": [
+   "effect-cleanup"
+  ],
+  "read-react/render-model/effects/walk-fetch-effect": [
+   "effect-cleanup"
+  ],
+  "read-react/render-model/renders-and-state/match-hook-timing": [
+   "effect-cleanup"
+  ],
+  "read-ts/typed-cache/query-cache/spot-ttl-inverted": [
+   "server-state-cache"
+  ],
+  "read-ts/typed-crud/mappers/spot-empty-not-null": [
+   "patch-semantics"
+  ],
+  "read-ts/typed-crud/mappers/spot-patch-undefined": [
+   "patch-semantics"
+  ],
+  "read-ts/types-as-docs/signatures/trace-discount-kinds": [
+   "money-rounding"
+  ],
+  "read-ts/types-as-docs/type-lies/spot-non-null-find": [
+   "reading-errors"
+  ],
+  "realtime-events/job-queues/delivery-guarantees/worker-pool-challenge": [
+   "async-error-handling"
+  ],
+  "realtime-events/realtime-client/state-sync/reconcile-optimistic": [
+   "optimistic-updates"
+  ],
+  "security-architecture/abuse-edge/account-abuse/worked-stuffing-defense": [
+   "time-zones"
+  ],
+  "security-architecture/keys-secrets/secret-rotation/worked-webhook-secret": [
+   "trade-offs"
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/csrf-token-for": [
+   "cookie-security"
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/quiz-csrf-mechanism": [
+   "cookie-security"
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/quiz-rate-limit-why": [
+   "cookie-security",
+   "password-storage"
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/quiz-samesite": [
+   "cookie-security"
+  ],
+  "security-auth/classic-vulns/csrf-redirects-ratelimit/verify-csrf": [
+   "cookie-security"
+  ],
+  "security-auth/classic-vulns/sql-injection/quiz-injection-root-cause": [
+   "debugging-loop"
+  ],
+  "security-auth/classic-vulns/sql-injection/sort-users-allowlist": [
+   "sort-filter-allowlist"
+  ],
+  "security-auth/hashing-crypto/hmac-and-salts/quiz-salt-purpose": [
+   "password-storage"
+  ],
+  "security-auth/hashing-crypto/hmac-and-salts/quiz-slow-kdf": [
+   "password-storage"
+  ],
+  "security-auth/hashing-crypto/sha256-digests/quiz-hash-vs-encryption": [
+   "password-storage"
+  ],
+  "security-auth/input-validation/allowlist-validation/quiz-allowlist-vs-blocklist": [
+   "sort-filter-allowlist"
+  ],
+  "security-auth/practice-lab/matching/match-attack-defense": [
+   "cookie-security"
+  ],
+  "security-auth/practice-lab/parsons/parsons-param-login": [
+   "password-storage"
+  ],
+  "security-auth/practice-lab/spot-the-bug/spot-csrf-fail-open": [
+   "cookie-security"
+  ],
+  "security-auth/practice-lab/worked-examples/worked-password-storage": [
+   "password-storage"
+  ],
+  "security-auth/tokens-sessions/session-stores/quiz-cookie-flags": [
+   "cookie-security"
+  ],
+  "sql-advanced/aggregation/group-having/big-customers-having": [
+   "money-rounding"
+  ],
+  "sql-advanced/practice-lab/worked-examples/worked-index-design": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/index-composite": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/index-fk-column": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/partial-index-pending": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/partial-unique-active-subscription": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/quiz-leftmost-prefix": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/quiz-tiny-table": [
+   "indexing"
+  ],
+  "sql-advanced/schema-integrity/indexes/quiz-unique-index": [
+   "indexing"
+  ],
+  "sql-data/mutations-and-modeling/systems-view/is-full-scan": [
+   "indexing"
+  ],
+  "sql-data/practice-lab/matching/match-scale-tools": [
+   "indexing"
+  ],
+  "sql-data/practice-lab/parsons/parsons-order-tx": [
+   "money-rounding"
+  ],
+  "sql-data/practice-lab/worked-examples/worked-index-plan": [
+   "indexing"
+  ],
+  "sql-data/practice-lab/worked-examples/worked-keyset": [
+   "trade-offs"
+  ],
+  "system-design-case-studies/payments-ledger/double-entry/to-cents": [
+   "money-rounding"
+  ],
+  "system-design-case-studies/url-shortener/redirects-and-analytics/clicks-per-day": [
+   "time-zones"
+  ],
+  "system-design-crud-cases/admin-reporting/aggregates-summaries/daily-revenue-raw": [
+   "indexing",
+   "time-zones"
+  ],
+  "system-design-crud-cases/admin-reporting/exports-slow-queries/query-plan": [
+   "indexing"
+  ],
+  "system-design-crud-cases/api-platform/api-keys-limits/quiz-hash-keys": [
+   "password-storage"
+  ],
+  "system-design-crud-cases/booking-reservations/availability-overlap/booking-schema": [
+   "indexing"
+  ],
+  "system-design-crud-cases/booking-reservations/availability-overlap/stay-instants": [
+   "time-zones"
+  ],
+  "system-design-crud-cases/booking-reservations/holds-and-races/hotel-local-time": [
+   "time-zones"
+  ],
+  "system-design-crud-cases/collaborative-editing/merge-and-history/records-challenge": [
+   "lost-updates"
+  ],
+  "system-design-crud-cases/collaborative-editing/merge-and-history/save-with-merge": [
+   "lost-updates"
+  ],
+  "system-design-crud-cases/collaborative-editing/versions-conflicts/save-record": [
+   "lost-updates"
+  ],
+  "system-design-crud-cases/ecommerce-orders/inventory-reservations/order-total": [
+   "money-rounding"
+  ],
+  "system-design-crud-cases/practice-lab/matching/match-summary-strategies": [
+   "trade-offs"
+  ],
+  "system-design-crud-cases/practice-lab/worked-examples/worked-dst-checkin": [
+   "time-zones"
+  ],
+  "system-design-crud-cases/saas-project-tracker/tenant-schema-roles/tracker-schema": [
+   "indexing"
+  ],
+  "system-design-crud/concurrency/versions-double-submit/handle-put": [
+   "lost-updates"
+  ],
+  "system-design-crud/concurrency/versions-double-submit/parse-if-match": [
+   "lost-updates"
+  ],
+  "system-design-crud/data-modeling/deletes-history/audited-update": [
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/create-users-schema": [
+   "indexing",
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/output-partial-index": [
+   "indexing",
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/quiz-injected-clock": [
+   "time-zones"
+  ],
+  "system-design-crud/data-modeling/deletes-history/quiz-partial-unique": [
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/quiz-soft-vs-hard": [
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/soft-delete-restore": [
+   "soft-delete"
+  ],
+  "system-design-crud/data-modeling/deletes-history/user-repo": [
+   "soft-delete"
+  ],
+  "system-design-crud/lists-search/keyset-counts/list-index": [
+   "indexing"
+  ],
+  "system-design-crud/lists-search/keyset-counts/quiz-limit-plus-one": [
+   "server-state-cache"
+  ],
+  "system-design-crud/lists-search/search-reporting/quiz-oltp-olap": [
+   "indexing"
+  ],
+  "system-design-crud/multi-tenancy/authz-quotas/usage-meter": [
+   "time-zones"
+  ],
+  "system-design-crud/practice-lab/fill-in/fill-partial-index": [
+   "soft-delete"
+  ],
+  "system-design-crud/practice-lab/matching/match-id-kinds": [
+   "trade-offs"
+  ],
+  "system-design-crud/practice-lab/worked-examples/worked-account-deletion": [
+   "soft-delete"
+  ],
+  "system-design-crud/practice-lab/worked-examples/worked-etag-lost-update": [
+   "lost-updates"
+  ],
+  "system-design-crud/practice-lab/worked-examples/worked-public-ids": [
+   "trade-offs"
+  ],
+  "system-design-crud/side-effects/webhooks-jobs/quiz-sign-why": [
+   "time-zones"
+  ],
+  "system-design-fundamentals/practice-lab/worked-examples/worked-requirements": [
+   "requirements-first"
+  ],
+  "system-design-fundamentals/reliability/failure-handling/degrade-stale": [
+   "server-state-cache"
+  ],
+  "system-design-fundamentals/requirements-estimation/requirements/meets-targets": [
+   "requirements-first"
+  ],
+  "system-design-fundamentals/requirements-estimation/requirements/quiz-functional-vs-nonfunctional": [
+   "requirements-first"
+  ],
+  "system-design-fundamentals/requirements-estimation/requirements/split-requirements": [
+   "requirements-first"
+  ],
+  "system-design-interview/api-data-model/data-model-sketch/worked-comments-model": [
+   "trade-offs"
+  ],
+  "system-design-interview/framework/clarifying-questions/match-vague-question": [
+   "requirements-first"
+  ],
+  "system-design-interview/framework/clarifying-questions/requirements-from-notes": [
+   "requirements-first"
+  ],
+  "system-design-interview/framework/clarifying-questions/worked-clarify-photo-app": [
+   "requirements-first"
+  ],
+  "system-design-interview/framework/phases-timing/quiz-first-move": [
+   "requirements-first"
+  ],
+  "system-design-interview/fresh-prompts/crawler-metrics/normalize-url": [
+   "url-state"
+  ],
+  "system-design-interview/fresh-prompts/fanout-presence/worked-notification-answer": [
+   "time-zones"
+  ],
+  "system-design-interview/practice-lab/fill-in/fill-lab-tradeoff": [
+   "trade-offs"
+  ],
+  "system-design-interview/practice-lab/worked-examples/worked-lab-schema-review": [
+   "indexing"
+  ],
+  "system-design-interview/tradeoffs/articulating-tradeoffs/quiz-best-tradeoff": [
+   "trade-offs"
+  ],
+  "testing-apps/db-tests/isolation/steps-order-dependent-failure": [
+   "regression-tests"
+  ],
+  "testing-apps/practice-lab/fill-in/fill-lab-stub-result": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/create-mock": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/create-spy": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/create-stub-sequence": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/expect-calls": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/fake-user-repo": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/fill-spy-assert": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/match-double-kinds": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/parsons-stub-and-spy-test": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/quiz-vi-fn-mapping": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/quiz-which-double-canned": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/spot-spy-records-late": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/steps-pick-a-double": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/test-register-user": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/misleading-doubles/match-double-smells": [
+   "test-doubles"
+  ],
+  "testing-apps/test-doubles/misleading-doubles/test-checkout-charge": [
+   "test-doubles"
+  ],
+  "testing-apps/test-strategy/flakes-and-signals/run-mutants": [
+   "regression-tests"
+  ],
+  "testing-apps/test-strategy/flakes-and-signals/steps-read-ci-failure": [
+   "reading-errors",
+   "regression-tests"
+  ],
+  "testing-quality/practice-lab/fill-in/fill-discount-round": [
+   "money-rounding"
+  ],
+  "testing-quality/practice-lab/spot-the-bug/spot-assert-before-act": [
+   "test-doubles"
+  ],
+  "testing-quality/quality-judgment/systems-view/quiz-contract-vs-mock": [
+   "test-doubles"
+  ],
+  "testing-quality/test-writing/array-suites/regress-dedupe-first-wins": [
+   "debugging-loop"
+  ],
+  "testing-quality/test-writing/cart-suites/regress-discount-rounding": [
+   "debugging-loop"
+  ],
+  "testing-quality/test-writing/string-suites/regress-initials-spaces": [
+   "debugging-loop",
+   "reading-errors"
+  ],
+  "testing-quality/test-writing/validator-suites/regress-quantity-upper-bound": [
+   "debugging-loop"
+  ],
+  "testing-quality/testable-design/injected-dependencies/create-stopwatch": [
+   "test-doubles"
+  ],
+  "ts-apps/modeling/api-types/to-order-dto": [
+   "money-rounding"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-typeof-object-null": [
+   "reading-errors"
+  ],
+  "ts-basics/type-annotations/primitives-and-annotations/ts-price-label-challenge": [
+   "money-rounding"
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/audit-tabs-challenge": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/hidden-focusable": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/quiz-aria-hidden-focusable": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/quiz-div-button": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/aria-states/quiz-first-rule": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/output-next-index": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/quiz-positive-tabindex": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/quiz-roving": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/roving-tabindex": [
+   "focus-management"
+  ],
+  "web-a11y-html/aria-keyboard/keyboard-live-regions/tab-order": [
+   "focus-management"
+  ],
+  "web-a11y-html/forms/labels-groups/quiz-label-in-name": [
+   "focus-management"
+  ],
+  "web-a11y-html/forms/validation-schema/build-form-challenge": [
+   "focus-management"
+  ],
+  "web-a11y-html/forms/validation-schema/error-summary": [
+   "focus-management"
+  ],
+  "web-a11y-html/forms/validation-schema/quiz-summary-focus": [
+   "focus-management"
+  ],
+  "web-a11y-html/practice-lab/spot-the-bug/spot-toolbar-tab-stops": [
+   "focus-management"
+  ]
+ },
+ "remove": {
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-delete-scope": [
+   "debugging"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-negative-total": [
+   "debugging"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-slice-end": [
+   "debugging"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-sort-order": [
+   "debugging"
+  ],
+  "ai-assisted-dev/practice-lab/spot-the-bug/spot-lab-update-scope": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-note-concat": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-note-fallback": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-note-idor": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-note-role": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/defects-that-pass-a-demo/spot-note-swallow": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-cap-max": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-invented-db-api": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-invented-groupby": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-invented-map-method": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-invented-option": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-loose-int": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-missing-discount": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-page-start": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-react-half-lowercase": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-total-pages": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-ts-non-null": [
+   "debugging"
+  ],
+  "ai-assisted-dev/reviewing/plausible-but-wrong/spot-utc-day": [
+   "debugging"
+  ],
+  "algorithms/practice-lab/spot-the-bug/spot-anagram-key": [
+   "debugging"
+  ],
+  "algorithms/practice-lab/spot-the-bug/spot-balanced-final": [
+   "debugging"
+  ],
+  "algorithms/practice-lab/spot-the-bug/spot-ring-no-wrap": [
+   "debugging"
+  ],
+  "algorithms/practice-lab/spot-the-bug/spot-sort-mutates": [
+   "debugging"
+  ],
+  "api-design/practice-lab/spot-the-bug/spot-bucket-cap": [
+   "debugging"
+  ],
+  "api-design/practice-lab/spot-the-bug/spot-get-vs-getall": [
+   "debugging"
+  ],
+  "api-design/practice-lab/spot-the-bug/spot-keyset-tie": [
+   "debugging"
+  ],
+  "api-integrations/client-design/auth-headers/spot-token-skew": [
+   "debugging"
+  ],
+  "api-integrations/client-design/transport-seam/spot-missing-await": [
+   "debugging"
+  ],
+  "api-integrations/errors-retries/error-mapping/spot-retry-4xx": [
+   "debugging"
+  ],
+  "api-integrations/errors-retries/timeouts-retries/spot-new-key-each-attempt": [
+   "debugging"
+  ],
+  "api-integrations/limits-pagination/pagination-clients/spot-stale-cursor": [
+   "debugging"
+  ],
+  "api-integrations/limits-pagination/rate-limits/spot-retry-after-units": [
+   "debugging"
+  ],
+  "api-integrations/mapping-environments/dto-mapping/spot-zero-amount": [
+   "debugging"
+  ],
+  "api-integrations/mapping-environments/sandbox-production/spot-env-fallback": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-ambiguous-retry": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-config-fallback": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-duplicate-409": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-link-last": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-mutated-request": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-remaining-zero": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-seconds-dates": [
+   "debugging"
+  ],
+  "api-integrations/practice-lab/spot-the-bug/spot-lab-strict-equals": [
+   "debugging"
+  ],
+  "api-integrations/webhooks/replay-processing/spot-mark-before-process": [
+   "debugging"
+  ],
+  "api-integrations/webhooks/signatures/spot-parsed-body": [
+   "debugging"
+  ],
+  "architecture-decisions/adrs/writing-adrs/spot-two-accepted": [
+   "debugging"
+  ],
+  "architecture-decisions/boundaries/module-boundaries/spot-deep-import": [
+   "debugging"
+  ],
+  "architecture-decisions/communication/contracts/spot-compat-direction": [
+   "debugging"
+  ],
+  "architecture-decisions/communication/sync-async/spot-async-counted": [
+   "debugging"
+  ],
+  "architecture-decisions/data-stores/key-design/spot-begins-with": [
+   "debugging"
+  ],
+  "architecture-decisions/edges/gateway-versioning/spot-string-version": [
+   "debugging"
+  ],
+  "architecture-decisions/edges/rendering-client-data/spot-cdn-private": [
+   "debugging"
+  ],
+  "architecture-decisions/judgment/cost-models/spot-allocation-cents": [
+   "debugging"
+  ],
+  "architecture-evolution/legacy-strategy/debt-triage/spot-payback-units": [
+   "debugging"
+  ],
+  "architecture-evolution/live-data/cross-store-move/spot-echo-loop": [
+   "debugging"
+  ],
+  "architecture-evolution/live-data/resharding/spot-range-boundary": [
+   "debugging"
+  ],
+  "architecture-evolution/practice-lab/spot-the-bug/spot-lab-candidate-leak": [
+   "debugging"
+  ],
+  "architecture-evolution/practice-lab/spot-the-bug/spot-lab-mandatory": [
+   "debugging"
+  ],
+  "architecture-evolution/practice-lab/spot-the-bug/spot-lab-question-first": [
+   "debugging"
+  ],
+  "architecture-evolution/practice-lab/spot-the-bug/spot-lab-zone": [
+   "debugging"
+  ],
+  "architecture-evolution/reviewing/review-feedback/spot-door-inverted": [
+   "debugging"
+  ],
+  "architecture-evolution/reviewing/review-lens/spot-group-every": [
+   "debugging"
+  ],
+  "architecture-evolution/strangler/parallel-run/spot-ignore-prefix": [
+   "debugging"
+  ],
+  "architecture-evolution/strangler/strangler-routing/spot-prefix-boundary": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-copy-reference": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-filter-not-find": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-group-overwrite": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-join-wrong-key": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-map-no-return": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-merge-pages": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-missing-optional-chain": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-paginate": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-reduce-no-return": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-reduce-no-seed": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-shallow-nested": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-sort-mutates": [
+   "debugging"
+  ],
+  "arrays-objects/practice-lab/spot-the-bug/spot-toggle-mutation": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-all-no-await": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-all-push-order": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-async-foreach": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-async-predicate": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-callback-arg-order": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-coalesce-stale": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-finally-recover": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-harvest-two-bugs": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-map-limit-claim": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-missing-await-try": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-missing-return-then": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-promisify-resolve-err": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-race-all": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-race-for-any": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-resolve-called": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-retry-corpse": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-semaphore-two-bugs": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-sequential-slow": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-then-second-arg": [
+   "debugging"
+  ],
+  "async-js/practice-lab/spot-the-bug/spot-throw-in-timer": [
+   "debugging"
+  ],
+  "auth-flows/account-tokens/email-verification/spot-mac-wrong-part": [
+   "debugging"
+  ],
+  "auth-flows/account-tokens/remember-me/spot-expiry-reversed": [
+   "debugging"
+  ],
+  "auth-flows/account-tokens/reset-tokens/spot-invalidate-filter": [
+   "debugging"
+  ],
+  "auth-flows/mfa-totp/hotp-totp/spot-counter-offset": [
+   "debugging"
+  ],
+  "auth-flows/mfa-totp/mfa-flows/spot-replay-check": [
+   "debugging"
+  ],
+  "auth-flows/oauth-oidc/authorization-code/spot-redirect-prefix": [
+   "debugging"
+  ],
+  "auth-flows/oauth-oidc/pkce-oidc/spot-link-by-email": [
+   "debugging"
+  ],
+  "auth-flows/password-storage/scrypt-basics/spot-salt-encoding": [
+   "debugging"
+  ],
+  "auth-flows/password-storage/upgrades-policy/spot-rehash-before-verify": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-alg-from-header": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-aud-missing": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-email-change-switch": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-logout-path": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-reset-not-single-use": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-rotation-createdat": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-totp-millis": [
+   "debugging"
+  ],
+  "auth-flows/practice-lab/spot-the-bug/spot-verify-current-params": [
+   "debugging"
+  ],
+  "auth-flows/sessions-cookies/cookie-headers/spot-samesite-none": [
+   "debugging"
+  ],
+  "auth-flows/sessions-cookies/login-logout/spot-early-return": [
+   "debugging"
+  ],
+  "auth-flows/sessions-cookies/session-store/spot-raw-key-lookup": [
+   "debugging"
+  ],
+  "background-jobs/foundations/job-lifecycle/spot-attempts-on-success": [
+   "debugging"
+  ],
+  "background-jobs/foundations/request-vs-job/spot-enqueue-before-insert": [
+   "debugging"
+  ],
+  "background-jobs/outbox-observability/job-observability/spot-run-time-from-enqueue": [
+   "debugging"
+  ],
+  "background-jobs/outbox-observability/transactional-outbox/spot-publish-before-commit": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-classification": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-cron-and": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-late-ack": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-mark-before-publish": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-mutating-start": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-string-sort": [
+   "debugging"
+  ],
+  "background-jobs/practice-lab/spot-the-bug/spot-lab-uncapped-jitter": [
+   "debugging"
+  ],
+  "background-jobs/queues-workers/concurrency-limits/spot-release-not-finally": [
+   "debugging"
+  ],
+  "background-jobs/queues-workers/in-memory-queue/spot-newest-first": [
+   "debugging"
+  ],
+  "background-jobs/queues-workers/worker-loop/spot-missing-await": [
+   "debugging"
+  ],
+  "background-jobs/retries-failures/backoff/spot-backoff-exponent": [
+   "debugging"
+  ],
+  "background-jobs/retries-failures/dead-letters/spot-redrive-attempts": [
+   "debugging"
+  ],
+  "background-jobs/retries-failures/idempotent-handlers/spot-mark-before-effect": [
+   "debugging"
+  ],
+  "background-jobs/scheduling/cron-parsing/spot-range-exclusive": [
+   "debugging"
+  ],
+  "background-jobs/scheduling/next-run/spot-late-by-one-tick": [
+   "debugging"
+  ],
+  "client-state/derived/memoized-selectors/spot-sort-in-combiner": [
+   "debugging"
+  ],
+  "client-state/derived/selectors/spot-stored-total": [
+   "debugging"
+  ],
+  "client-state/mutations-paging/optimistic-updates/spot-late-snapshot": [
+   "debugging"
+  ],
+  "client-state/mutations-paging/paginated-lists/spot-offset-step": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-double-load": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-gc-observers": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-input-selector": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-notify-before": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-push-state": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-rollback-wipes": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-stale-check": [
+   "debugging"
+  ],
+  "client-state/practice-lab/spot-the-bug/spot-lab-url-number": [
+   "debugging"
+  ],
+  "client-state/server-cache/invalidation/spot-exact-invalidate": [
+   "debugging"
+  ],
+  "client-state/server-cache/query-cache/spot-unstable-hash": [
+   "debugging"
+  ],
+  "client-state/state-kinds/normalized-state/spot-mutating-toggle": [
+   "debugging"
+  ],
+  "client-state/state-kinds/state-taxonomy/spot-two-carts": [
+   "debugging"
+  ],
+  "client-state/stores/middleware/spot-middleware-loop": [
+   "debugging"
+  ],
+  "client-state/stores/mini-store/spot-unsubscribe-filter": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-diff-boundary": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-invariant-break": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-microtask": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-mutating-getter": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-shallow-copy": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-summary-mismatch": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-test-wrong-variable": [
+   "debugging"
+  ],
+  "code-reading/practice-lab/spot-the-bug/spot-lab-trace-loop": [
+   "debugging"
+  ],
+  "code-reading/refactor-review/refactor-safely/spot-refactor-regression": [
+   "debugging"
+  ],
+  "code-reading/refactor-review/reviewing-diffs/spot-diff-auth": [
+   "debugging"
+  ],
+  "code-reading/refactor-review/reviewing-diffs/spot-diff-rename": [
+   "debugging"
+  ],
+  "code-reading/strategies/entry-points/spot-arg-order": [
+   "debugging"
+  ],
+  "code-reading/strategies/names-and-data-flow/spot-sorted-copy": [
+   "debugging"
+  ],
+  "code-reading/summarizing/invariants/spot-sorted-insert": [
+   "debugging"
+  ],
+  "code-reading/summarizing/summarize-function/spot-doc-mismatch": [
+   "debugging"
+  ],
+  "code-reading/tests-and-features/extending-modules/spot-new-case-fallthrough": [
+   "debugging"
+  ],
+  "code-reading/tests-and-features/reading-tests/spot-vacuous-test": [
+   "debugging"
+  ],
+  "code-reading/tracing/tracing-async/spot-foreach-async": [
+   "debugging"
+  ],
+  "code-reading/tracing/tracing-state/spot-grid-alias": [
+   "debugging"
+  ],
+  "crud-lists/bulk-actions/bulk-client/spot-promise-all": [
+   "debugging"
+  ],
+  "crud-lists/bulk-actions/bulk-endpoint/spot-bulk-idor": [
+   "debugging"
+  ],
+  "crud-lists/list-states/view-states/spot-blank-refresh": [
+   "debugging"
+  ],
+  "crud-lists/row-edits/inline-edit/spot-lost-draft": [
+   "debugging"
+  ],
+  "crud-lists/row-edits/undo-delete/spot-ghost-undo": [
+   "debugging"
+  ],
+  "crud-lists/selection/all-matching/spot-all-mode-sticks": [
+   "debugging"
+  ],
+  "crud-relations/aggregates/diff-children/spot-child-id-not-scoped": [
+   "debugging"
+  ],
+  "crud-relations/aggregates/save-aggregate/spot-version-not-bumped": [
+   "debugging"
+  ],
+  "crud-relations/many-to-many/junction-tables/spot-team-from-body": [
+   "debugging"
+  ],
+  "crud-relations/many-to-many/set-sync/spot-join-fanout": [
+   "debugging"
+  ],
+  "crud-relations/parent-child/scoped-children/spot-url-parent-only": [
+   "debugging"
+  ],
+  "crud-relations/practice-lab/spot-the-bug/spot-lab-counter-read-write": [
+   "debugging"
+  ],
+  "crud-relations/practice-lab/spot-the-bug/spot-lab-no-rollback": [
+   "debugging"
+  ],
+  "crud-relations/rollups/counter-caches/spot-double-decrement": [
+   "debugging"
+  ],
+  "crud-relations/rollups/drift-repair/spot-repair-inner-join": [
+   "debugging"
+  ],
+  "crud-updates/change-history/field-audit/spot-redact-one-side": [
+   "debugging"
+  ],
+  "crud-updates/field-control/field-masks/spot-shallow-mask": [
+   "debugging"
+  ],
+  "crud-updates/field-control/field-policies/spot-state-after-patch": [
+   "debugging"
+  ],
+  "crud-updates/json-patch/action-endpoints/spot-effect-first": [
+   "debugging"
+  ],
+  "crud-updates/json-patch/json-patch-ops/spot-half-applied": [
+   "debugging"
+  ],
+  "css-layout/box-model/box-sizing/spot-border-box-margin": [
+   "debugging"
+  ],
+  "css-layout/box-model/margins-flow/spot-collapse-sum": [
+   "debugging"
+  ],
+  "css-layout/flexbox/flex-axes/spot-space-around": [
+   "debugging"
+  ],
+  "css-layout/flexbox/flex-sizing/spot-shrink-unweighted": [
+   "debugging"
+  ],
+  "css-layout/grid/grid-areas/spot-area-end-lines": [
+   "debugging"
+  ],
+  "css-layout/grid/grid-tracks/spot-fr-gap": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-auto-fill-gap": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-css-name-dots": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-grow-whole-container": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-important-loses": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-missing-border-side": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-pseudo-element-bucket": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-rem-as-em": [
+   "debugging"
+  ],
+  "css-layout/practice-lab/spot-the-bug/spot-unset-color": [
+   "debugging"
+  ],
+  "css-layout/responsive-tokens/design-tokens/spot-one-level-alias": [
+   "debugging"
+  ],
+  "css-layout/responsive-tokens/media-queries/spot-overlapping-breakpoints": [
+   "debugging"
+  ],
+  "css-layout/selectors-cascade/cascade-inheritance/spot-inherited-margin": [
+   "debugging"
+  ],
+  "css-layout/selectors-cascade/specificity/spot-base-ten": [
+   "debugging"
+  ],
+  "data-access/n-plus-one/batching-eager-loading/spot-wrong-stitch-key": [
+   "debugging"
+  ],
+  "data-access/n-plus-one/detecting-n-plus-one/spot-loop-query": [
+   "debugging"
+  ],
+  "data-access/orm-concepts/identity-map/spot-identity-key": [
+   "debugging"
+  ],
+  "data-access/orm-concepts/lazy-loading/spot-lazy-null": [
+   "debugging"
+  ],
+  "data-access/orm-concepts/unit-of-work/spot-snapshot-alias": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-builder-mutation": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-checksum-id": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-count-star": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-like-escape": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-mass-assignment": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-scope-parens": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-two-missing-scopes": [
+   "debugging"
+  ],
+  "data-access/practice-lab/spot-the-bug/spot-uow-snapshot-values": [
+   "debugging"
+  ],
+  "data-access/query-builders/builder-advanced/spot-tenant-precedence": [
+   "debugging"
+  ],
+  "data-access/query-builders/builder-core/spot-order-direction": [
+   "debugging"
+  ],
+  "data-access/repositories/data-mappers/spot-boolean-mapper": [
+   "debugging"
+  ],
+  "data-access/repositories/repository-basics/spot-interpolated-email": [
+   "debugging"
+  ],
+  "data-access/transactions-lifecycle/cross-repo-transactions/spot-async-transaction": [
+   "debugging"
+  ],
+  "data-access/transactions-lifecycle/migrations-seeding/spot-commit-on-error": [
+   "debugging"
+  ],
+  "data-access/transactions-lifecycle/soft-deletes-scopes/spot-deleted-login": [
+   "debugging"
+  ],
+  "dates-formatting/practice-lab/spot-the-bug/spot-business-day": [
+   "debugging"
+  ],
+  "dates-formatting/practice-lab/spot-the-bug/spot-leap-century": [
+   "debugging"
+  ],
+  "dates-formatting/practice-lab/spot-the-bug/spot-string-order": [
+   "debugging"
+  ],
+  "debugging-craft/async-bugs/races-ordering/spot-foreach-sum": [
+   "debugging"
+  ],
+  "debugging-craft/async-bugs/races-ordering/spot-stale-check": [
+   "debugging"
+  ],
+  "debugging-craft/async-bugs/rejections-hangs/spot-floating-promise": [
+   "debugging"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/spot-lost-this": [
+   "debugging"
+  ],
+  "debugging-craft/errors-traces/error-anatomy/spot-swallowed-parse": [
+   "debugging"
+  ],
+  "debugging-craft/logging-bisection/logging-strategies/spot-level-inverted": [
+   "debugging"
+  ],
+  "debugging-craft/perf-reports/perf-memory/spot-cache-key": [
+   "debugging"
+  ],
+  "debugging-craft/practice-lab/spot-the-bug/spot-lab-evict-newest": [
+   "debugging"
+  ],
+  "debugging-craft/practice-lab/spot-the-bug/spot-lab-lost-cause": [
+   "debugging"
+  ],
+  "debugging-craft/practice-lab/spot-the-bug/spot-lab-timer-alive": [
+   "debugging"
+  ],
+  "debugging-craft/practice-lab/spot-the-bug/spot-lab-trace-order": [
+   "debugging"
+  ],
+  "debugging-craft/practice-lab/spot-the-bug/spot-lab-unawaited-map": [
+   "debugging"
+  ],
+  "delivery-workflow/existing-code/feature-in-legacy/spot-reschedule-self-conflict": [
+   "debugging"
+  ],
+  "delivery-workflow/existing-code/orient-first/spot-required-option": [
+   "debugging"
+  ],
+  "delivery-workflow/practice-lab/spot-the-bug/spot-lab-default-written-back": [
+   "debugging"
+  ],
+  "delivery-workflow/review-and-after/merge-and-after/spot-staging-counts": [
+   "debugging"
+  ],
+  "delivery-workflow/the-pr/description-and-self-review/spot-criterion-blank-name": [
+   "debugging"
+  ],
+  "delivery-workflow/the-pr/description-and-self-review/spot-criterion-owner-only": [
+   "debugging"
+  ],
+  "delivery-workflow/the-pr/scoping-prs/spot-refactor-hides-change": [
+   "debugging"
+  ],
+  "deployment-ops/ci-pipelines/pipeline-dag/spot-stage-level": [
+   "debugging"
+  ],
+  "deployment-ops/ci-pipelines/pipeline-practices/spot-cache-key-manifest": [
+   "debugging"
+  ],
+  "deployment-ops/config-environments/artifacts-promotion/spot-latest-tag": [
+   "debugging"
+  ],
+  "deployment-ops/config-environments/twelve-factor-config/spot-boolean-flag": [
+   "debugging"
+  ],
+  "deployment-ops/containers/dockerfile-layers/spot-copy-before-install": [
+   "debugging"
+  ],
+  "deployment-ops/containers/images-runtime/spot-close-db-first": [
+   "debugging"
+  ],
+  "deployment-ops/flags-ops/feature-flags/spot-random-rollout": [
+   "debugging"
+  ],
+  "deployment-ops/flags-ops/logs-incidents/spot-4xx-errors": [
+   "debugging"
+  ],
+  "deployment-ops/health-deploys/health-checks/spot-liveness-deps": [
+   "debugging"
+  ],
+  "deployment-ops/health-deploys/rollout-strategies/spot-terminate-first": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-bucket-user-only": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-env-secret": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-exit-early": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-missing-need": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-shared-defaults": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-streak-swapped": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-switch-unverified": [
+   "debugging"
+  ],
+  "deployment-ops/practice-lab/spot-the-bug/spot-unsorted-digest": [
+   "debugging"
+  ],
+  "design-follow-ups/change/testing-a-design/spot-abort-ignored": [
+   "debugging"
+  ],
+  "design-follow-ups/correctness/exactly-once/spot-key-with-timestamp": [
+   "debugging"
+  ],
+  "design-follow-ups/correctness/invariants-repair/spot-inner-join": [
+   "debugging"
+  ],
+  "design-follow-ups/failure/recovery/spot-same-seed": [
+   "debugging"
+  ],
+  "design-follow-ups/operability/signals-for-a-design/spot-night-pages": [
+   "debugging"
+  ],
+  "design-follow-ups/practice-lab/spot-the-bug/spot-lab-drain": [
+   "debugging"
+  ],
+  "design-follow-ups/practice-lab/spot-the-bug/spot-lab-precision": [
+   "debugging"
+  ],
+  "design-follow-ups/practice-lab/spot-the-bug/spot-lab-verified-later": [
+   "debugging"
+  ],
+  "design-follow-ups/scale/growth-stages/spot-replica-staleness": [
+   "debugging"
+  ],
+  "design-mock-loops/approvals/approvals-deep-dive/spot-missing-version-guard": [
+   "debugging"
+  ],
+  "design-mock-loops/audit-platform/audit-answer/spot-partition-overlap": [
+   "debugging"
+  ],
+  "design-mock-loops/practice-lab/spot-the-bug/spot-lab-blank-policy": [
+   "debugging"
+  ],
+  "design-mock-loops/practice-lab/spot-the-bug/spot-lab-coalesce-then": [
+   "debugging"
+  ],
+  "design-patterns/practice-lab/spot-the-bug/spot-clock-value": [
+   "debugging"
+  ],
+  "design-patterns/practice-lab/spot-the-bug/spot-saga-order": [
+   "debugging"
+  ],
+  "design-patterns/practice-lab/spot-the-bug/spot-strategy-inherited": [
+   "debugging"
+  ],
+  "design-patterns/practice-lab/spot-the-bug/spot-unsubscribe-all": [
+   "debugging"
+  ],
+  "distributed-data/cdc-derived/cdc-vs-outbox/spot-resurrected-doc": [
+   "debugging"
+  ],
+  "distributed-data/cdc-derived/derived-correctness/spot-unsorted-hash": [
+   "debugging"
+  ],
+  "distributed-data/consistency/cap-pacelc-clocks/spot-even-split": [
+   "debugging"
+  ],
+  "distributed-data/consistency/session-guarantees/spot-write-lsn-only": [
+   "debugging"
+  ],
+  "distributed-data/delivery-sagas/end-to-end-semantics/spot-dedupe-window": [
+   "debugging"
+  ],
+  "distributed-data/delivery-sagas/sagas-2pc/spot-duplicate-event": [
+   "debugging"
+  ],
+  "distributed-data/event-sourcing-workflows/durable-workflows/spot-late-payment": [
+   "debugging"
+  ],
+  "distributed-data/event-sourcing-workflows/event-sourcing-cqrs/spot-projection-replay": [
+   "debugging"
+  ],
+  "distributed-data/isolation-locking/isolation-anomalies/spot-snapshot-read": [
+   "debugging"
+  ],
+  "distributed-data/isolation-locking/locks-deadlocks/spot-transfer-order": [
+   "debugging"
+  ],
+  "distributed-data/practice-lab/spot-the-bug/spot-lab-backfill-gap": [
+   "debugging"
+  ],
+  "distributed-data/practice-lab/spot-the-bug/spot-lab-history-early": [
+   "debugging"
+  ],
+  "distributed-data/practice-lab/spot-the-bug/spot-lab-lease-boundary": [
+   "debugging"
+  ],
+  "distributed-data/practice-lab/spot-the-bug/spot-lab-oldest-victim": [
+   "debugging"
+  ],
+  "distributed-data/replication-failover/failover-fencing/spot-promote-priority": [
+   "debugging"
+  ],
+  "distributed-data/replication-failover/quorums-repair/spot-quorum-overlap": [
+   "debugging"
+  ],
+  "dom-browser/dom-tree/node-model/spot-first-child-only": [
+   "debugging"
+  ],
+  "dom-browser/dom-tree/queries-traversal/spot-class-substring": [
+   "debugging"
+  ],
+  "dom-browser/events/delegation/spot-remove-new-fn": [
+   "debugging"
+  ],
+  "dom-browser/events/propagation/spot-stop-too-late": [
+   "debugging"
+  ],
+  "dom-browser/network-routing/fetch-abort/spot-only-5xx": [
+   "debugging"
+  ],
+  "dom-browser/network-routing/urls-routing/spot-query-concat": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-abort-as-error": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-capture-target": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-closest-start": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-index-key": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-innerhtml-name": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-router-modifier": [
+   "debugging"
+  ],
+  "dom-browser/practice-lab/spot-the-bug/spot-text-node-tag": [
+   "debugging"
+  ],
+  "dom-browser/rendering/building-nodes/spot-escape-order": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-backfill-restarts": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-cache-before-commit": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-cast-truncates": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-dedupe-text": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-done-or": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-first-dot": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-idor": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-migration-deletes": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-migration-no-rollback": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-reduce-no-initial": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-revoked-zero": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-session-boundaries": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-session-extends": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-stock-truthy": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-sum-overlaps": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-test-length-only": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-test-reference-snapshot": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-test-swallows": [
+   "debugging"
+  ],
+  "engineering-practice/practice-lab/spot-the-bug/spot-webhook-reserialized": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-early-exit-validator": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-empty-super": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-error-budget-scale": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-hidden-clock": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-leaky-internal": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-leaky-store": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-message-matching": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-mixed-result": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-month-off-by-one": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-named-import-default": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-optional-chain-gap": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-or-default-zero": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-page-size-two": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-retry-everything": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-return-without-await": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-shared-counter": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-swallow-all": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-throw-string": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-unknown-as-400": [
+   "debugging"
+  ],
+  "errors-modules/practice-lab/spot-the-bug/spot-zip-regex-two": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-204-body": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-chain-flag": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-chain-order": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-insert-before-validate": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-leaky-500": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-missing-return": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-next-before-user": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-ownership": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-paginate-first": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-per-instance-limiter": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-put-merges": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-query-string-math": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-returned-data": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-size-id": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-sort-mutates": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-unknown-token-403": [
+   "debugging"
+  ],
+  "express-api/practice-lab/spot-the-bug/spot-wrapper-await": [
+   "debugging"
+  ],
+  "files-streams/multipart-uploads/multipart/spot-utf8-body": [
+   "debugging"
+  ],
+  "files-streams/multipart-uploads/upload-validation/spot-trust-length": [
+   "debugging"
+  ],
+  "files-streams/practice-lab/spot-the-bug/spot-hash-decoded": [
+   "debugging"
+  ],
+  "files-streams/practice-lab/spot-the-bug/spot-limit-order": [
+   "debugging"
+  ],
+  "files-streams/practice-lab/spot-the-bug/spot-negative-suffix": [
+   "debugging"
+  ],
+  "files-streams/practice-lab/spot-the-bug/spot-push-after-eof": [
+   "debugging"
+  ],
+  "files-streams/practice-lab/spot-the-bug/spot-wait-end": [
+   "debugging"
+  ],
+  "files-streams/ranges-metadata/range-requests/spot-range-off-by-one": [
+   "debugging"
+  ],
+  "files-streams/storage-hashing/hashing-streams/spot-digest-in-loop": [
+   "debugging"
+  ],
+  "files-streams/streams-backpressure/backpressure/spot-pipe-hang": [
+   "debugging"
+  ],
+  "files-streams/streams-backpressure/readable-writable/spot-missing-callback": [
+   "debugging"
+  ],
+  "files-streams/transforms/transform-basics/spot-lost-last-line": [
+   "debugging"
+  ],
+  "forms-ux/async-validation/async-checks/spot-ticket-overwrite": [
+   "debugging"
+  ],
+  "forms-ux/async-validation/server-errors/spot-reset-on-error": [
+   "debugging"
+  ],
+  "forms-ux/error-ux/accessible-errors/spot-hint-lost": [
+   "debugging"
+  ],
+  "forms-ux/error-ux/message-design/spot-first-placeholder": [
+   "debugging"
+  ],
+  "forms-ux/form-state/form-reducer/spot-clear-all-errors": [
+   "debugging"
+  ],
+  "forms-ux/form-state/state-shape/spot-shared-reset": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-debounce-no-clear": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-handle-checkbox": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-hidden-submitted": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-key-order-focus": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-new-key-retry": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-pointer-leading": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-show-error-or": [
+   "debugging"
+  ],
+  "forms-ux/practice-lab/spot-the-bug/spot-zero-required": [
+   "debugging"
+  ],
+  "forms-ux/submission-wizards/submission-states/spot-guard-never-released": [
+   "debugging"
+  ],
+  "forms-ux/submission-wizards/wizards/spot-progress-hidden": [
+   "debugging"
+  ],
+  "forms-ux/validation/rule-combinators/spot-min-off-by-one": [
+   "debugging"
+  ],
+  "forms-ux/validation/schemas/spot-lost-index": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-applyop-mutates": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-bearer-any-scheme": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-cache-aside-order": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-count-unscoped": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-expiry-boundary": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-idempotency-body-key": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-keyset-repeat": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-migration-record-first": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-next-after-respond": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-repo-leaks-reference": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-sort-in-place": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-sql-concat": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-total-pages-floor": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-ttl-stale-once": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-tx-dangling": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-validate-before-sanitize": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-verify-new-salt": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-version-not-checked": [
+   "debugging"
+  ],
+  "fullstack-crud/practice-lab/spot-the-bug/spot-whitelist-first-error": [
+   "debugging"
+  ],
+  "functional-patterns/practice-lab/spot-the-bug/spot-memo-falsy": [
+   "debugging"
+  ],
+  "functional-patterns/practice-lab/spot-the-bug/spot-replay-double": [
+   "debugging"
+  ],
+  "functional-patterns/practice-lab/spot-the-bug/spot-shallow-copy": [
+   "debugging"
+  ],
+  "functional-patterns/practice-lab/spot-the-bug/spot-update-in-mutates": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-alias-sort": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-arrow-braces": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-arrow-method": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-breaker-two-bugs": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-called-too-early": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-detached-method": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-filter-push": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-foreach-return": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-memo-first-arg": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-mutating-map": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-once-forgets": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-partial-order": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-pipe-no-initial": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-pipe-reduce-right": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-reduce-no-initial": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-retry-two-bugs": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-shared-counter": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-sumto-base": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-tree-search": [
+   "debugging"
+  ],
+  "functions-deep/practice-lab/spot-the-bug/spot-var-loop": [
+   "debugging"
+  ],
+  "git-workflow/branches-refs/refs-head/spot-head-moved": [
+   "debugging"
+  ],
+  "git-workflow/branches-refs/revisions-reset/spot-tilde-index": [
+   "debugging"
+  ],
+  "git-workflow/collaboration/commit-messages/spot-breaking-regex": [
+   "debugging"
+  ],
+  "git-workflow/collaboration/remotes-prs/spot-stale-approval": [
+   "debugging"
+  ],
+  "git-workflow/commits-snapshots/history-dag/spot-duplicate-log": [
+   "debugging"
+  ],
+  "git-workflow/commits-snapshots/snapshots-index/spot-status-unstaged": [
+   "debugging"
+  ],
+  "git-workflow/merging/line-merges/spot-both-order": [
+   "debugging"
+  ],
+  "git-workflow/merging/merge-base-ff/spot-merge-tree-owner": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-ahead-swapped": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-bisect-skip-bad": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-conflict-separator": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-ff-direction": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-merge-base-time": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-rebase-parent": [
+   "debugging"
+  ],
+  "git-workflow/practice-lab/spot-the-bug/spot-stage-mutates": [
+   "debugging"
+  ],
+  "git-workflow/rewriting-history/interactive-rebase/spot-autosquash-prefix": [
+   "debugging"
+  ],
+  "git-workflow/rewriting-history/rebase-replay/spot-replay-order": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-403-for-missing": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-backoff-cap": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-bearer-scheme": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-cache-string": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-content-type-equal": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-deny-list": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-falsy-required": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-family-order": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-first-error": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-has-body": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-header-split": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-idempotent-list": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-limit-ceiling": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-next-page": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-proxy-retry": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-route-table": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-safe-method": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-should-retry": [
+   "debugging"
+  ],
+  "http-rest/practice-lab/spot-the-bug/spot-unguarded-parse": [
+   "debugging"
+  ],
+  "interview-coding/graphs-grids/graph-search/spot-dfs-cycle": [
+   "debugging"
+  ],
+  "interview-coding/graphs-grids/grid-search/spot-grid-bounds": [
+   "debugging"
+  ],
+  "interview-coding/hashing-pointers/hash-maps/spot-prefix-seed": [
+   "debugging"
+  ],
+  "interview-coding/hashing-pointers/interview-method/spot-profit-start": [
+   "debugging"
+  ],
+  "interview-coding/hashing-pointers/two-pointers/spot-wrong-wall": [
+   "debugging"
+  ],
+  "interview-coding/heaps-dp/dp-basics/spot-coin-loop-order": [
+   "debugging"
+  ],
+  "interview-coding/heaps-dp/heaps/spot-sift-down": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-edge-direction": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-endless-flood": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-equal-pop": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-missing": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-nearby-order": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-rob-shift": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-rotated-equal": [
+   "debugging"
+  ],
+  "interview-coding/practice-lab/spot-the-bug/spot-lab-vowel-window": [
+   "debugging"
+  ],
+  "interview-coding/search-intervals/binary-search-patterns/spot-rotated-min": [
+   "debugging"
+  ],
+  "interview-coding/search-intervals/intervals/spot-merge-shrink": [
+   "debugging"
+  ],
+  "interview-coding/windows-stacks/monotonic-stack/spot-values-not-indices": [
+   "debugging"
+  ],
+  "interview-coding/windows-stacks/window-patterns/spot-record-early": [
+   "debugging"
+  ],
+  "interview-concepts/databases/sql-queries/spot-where-aggregate": [
+   "debugging"
+  ],
+  "interview-concepts/http-apis/http-semantics/spot-cookie-split": [
+   "debugging"
+  ],
+  "interview-concepts/js-async/core-js/spot-once": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-401-403": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-curry-shared": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-foreach-async": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-left-join-where": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-memo-key": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-promise-all-order": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-silent-default": [
+   "debugging"
+  ],
+  "interview-concepts/practice-lab/spot-the-bug/spot-stale-interval": [
+   "debugging"
+  ],
+  "interview-concepts/react-browser/react-core/spot-mutated-state": [
+   "debugging"
+  ],
+  "interview-concepts/security-perf/performance/spot-unbounded-cache": [
+   "debugging"
+  ],
+  "interview-concepts/security-perf/security/spot-sql-injection": [
+   "debugging"
+  ],
+  "interview-concepts/typescript/ts-narrowing/spot-narrowing-null": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-closure-reset": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-guard-order": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-parse-flag": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-string-concat": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-switch-string": [
+   "debugging"
+  ],
+  "js-fundamentals/practice-lab/spot-the-bug/spot-typeof-array": [
+   "debugging"
+  ],
+  "llm-features/calling-models/retries-idempotency/spot-retry-everything": [
+   "debugging"
+  ],
+  "llm-features/calling-models/streaming-sse/spot-chunk-split": [
+   "debugging"
+  ],
+  "llm-features/cost-latency/token-budgets/spot-truncate-system": [
+   "debugging"
+  ],
+  "llm-features/evaluating/judges-feedback/spot-log-request": [
+   "debugging"
+  ],
+  "llm-features/practice-lab/spot-the-bug/spot-lab-link-check": [
+   "debugging"
+  ],
+  "llm-features/practice-lab/spot-the-bug/spot-lab-raw-frame": [
+   "debugging"
+  ],
+  "llm-features/practice-lab/spot-the-bug/spot-lab-retry-400": [
+   "debugging"
+  ],
+  "llm-features/retrieval/tenant-scoped-search/spot-post-filter": [
+   "debugging"
+  ],
+  "llm-features/structured-output/json-schemas/spot-fractional-priority": [
+   "debugging"
+  ],
+  "llm-features/structured-output/repair-or-reject/spot-unbounded-repair": [
+   "debugging"
+  ],
+  "llm-features/trust-boundaries/output-handling/spot-innerhtml": [
+   "debugging"
+  ],
+  "llm-features/trust-boundaries/output-handling/spot-sql-from-model": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-cache-key-order": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-callback-no-null": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-env-truthy": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-foreach-async": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-json-missing-return": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-layer-order": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-line-splitter": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-off-inline": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-once-bus": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-option-split": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-pool-limit": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-redact-mutates": [
+   "debugging"
+  ],
+  "node-core/practice-lab/spot-the-bug/spot-return-without-await": [
+   "debugging"
+  ],
+  "node-tooling/dependencies/dep-trees/spot-last-wins": [
+   "debugging"
+  ],
+  "node-tooling/dependencies/lockfiles/spot-integrity-hex": [
+   "debugging"
+  ],
+  "node-tooling/module-resolution/esm-cjs/spot-dirname-esm": [
+   "debugging"
+  ],
+  "node-tooling/module-resolution/resolution/spot-default-first": [
+   "debugging"
+  ],
+  "node-tooling/packages/package-json/spot-jest-in-deps": [
+   "debugging"
+  ],
+  "node-tooling/packages/semver/spot-caret-zero": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-dotenv-split": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-esm-extension": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-files-prefix": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-lockdiff-added": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-max-satisfying-first": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-post-after-failure": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-prerelease-equal": [
+   "debugging"
+  ],
+  "node-tooling/practice-lab/spot-the-bug/spot-topo-reversed": [
+   "debugging"
+  ],
+  "node-tooling/quality-monorepos/linting/spot-eqeqeq-includes": [
+   "debugging"
+  ],
+  "node-tooling/quality-monorepos/monorepos/spot-prefix-affected": [
+   "debugging"
+  ],
+  "node-tooling/scripts-config/env-config/spot-boolean-env": [
+   "debugging"
+  ],
+  "node-tooling/scripts-config/npm-scripts/spot-windows-env": [
+   "debugging"
+  ],
+  "performance-caching/practice-lab/spot-the-bug/spot-batch-zip": [
+   "debugging"
+  ],
+  "performance-caching/practice-lab/spot-the-bug/spot-etag-raw-compare": [
+   "debugging"
+  ],
+  "performance-caching/practice-lab/spot-the-bug/spot-latency-order": [
+   "debugging"
+  ],
+  "performance-caching/practice-lab/spot-the-bug/spot-memo-inside": [
+   "debugging"
+  ],
+  "production-architecture/backups-dr/dr-tiers/spot-page-per-step": [
+   "debugging"
+  ],
+  "production-architecture/backups-dr/rpo-rto/spot-silent-gap": [
+   "debugging"
+  ],
+  "production-architecture/capacity-autoscaling/autoscaling/spot-clamp": [
+   "debugging"
+  ],
+  "production-architecture/capacity-autoscaling/headroom/spot-az-divisor": [
+   "debugging"
+  ],
+  "production-architecture/data-lifecycle/erasure/spot-delete-backups": [
+   "debugging"
+  ],
+  "production-architecture/data-lifecycle/retention-archival/spot-hold-ignored": [
+   "debugging"
+  ],
+  "production-architecture/deploy-safety/cross-component/spot-unsorted-ready": [
+   "debugging"
+  ],
+  "production-architecture/deploy-safety/mixed-versions/spot-newer-format": [
+   "debugging"
+  ],
+  "production-architecture/fault-isolation/cells/spot-any-node-down": [
+   "debugging"
+  ],
+  "production-architecture/fault-isolation/static-stability/spot-soft-as-hard": [
+   "debugging"
+  ],
+  "production-architecture/multi-region-residency/data-residency/spot-exempt-and": [
+   "debugging"
+  ],
+  "production-architecture/multi-region-residency/regional-design/spot-route-down-region": [
+   "debugging"
+  ],
+  "production-architecture/practice-lab/spot-the-bug/spot-lab-backoff-start": [
+   "debugging"
+  ],
+  "production-architecture/practice-lab/spot-the-bug/spot-lab-linear-runway": [
+   "debugging"
+  ],
+  "production-architecture/practice-lab/spot-the-bug/spot-lab-rollback-order": [
+   "debugging"
+  ],
+  "production-architecture/practice-lab/spot-the-bug/spot-lab-rto-detect": [
+   "debugging"
+  ],
+  "project-blog/comments/moderation/spot-banned-substring": [
+   "debugging"
+  ],
+  "project-blog/comments/threads/spot-flatten-depth": [
+   "debugging"
+  ],
+  "project-blog/markdown/inline-rendering/spot-escape-quote": [
+   "debugging"
+  ],
+  "project-blog/posts/workflow/spot-transition-check": [
+   "debugging"
+  ],
+  "project-blog/practice-lab/spot-the-bug/spot-bulk-commit": [
+   "debugging"
+  ],
+  "project-blog/practice-lab/spot-the-bug/spot-keyset-ties": [
+   "debugging"
+  ],
+  "project-blog/practice-lab/spot-the-bug/spot-protocol-relative": [
+   "debugging"
+  ],
+  "project-blog/practice-lab/spot-the-bug/spot-related-self": [
+   "debugging"
+  ],
+  "project-blog/practice-lab/spot-the-bug/spot-sitemap": [
+   "debugging"
+  ],
+  "project-blog/roles-feeds/feeds/spot-pubdate": [
+   "debugging"
+  ],
+  "project-blog/roles-feeds/roles/spot-or-ownership": [
+   "debugging"
+  ],
+  "project-blog/tags-search/search/spot-like-escape": [
+   "debugging"
+  ],
+  "project-blog/tags-search/tags/spot-tag-count": [
+   "debugging"
+  ],
+  "project-expenses/budgets-reports/reports/spot-month-off-by-one": [
+   "debugging"
+  ],
+  "project-expenses/contract/dto-types/spot-null-body": [
+   "debugging"
+  ],
+  "project-expenses/forms/submit-flow/spot-new-key-on-retry": [
+   "debugging"
+  ],
+  "project-expenses/offline-sync/conflicts/spot-version-not-bumped": [
+   "debugging"
+  ],
+  "project-expenses/offline-sync/drafts-queue/spot-missing-remap": [
+   "debugging"
+  ],
+  "project-expenses/practice-lab/spot-the-bug/spot-lab-cast": [
+   "debugging"
+  ],
+  "project-expenses/practice-lab/spot-the-bug/spot-lab-future-date": [
+   "debugging"
+  ],
+  "project-expenses/practice-lab/spot-the-bug/spot-lab-lost-op": [
+   "debugging"
+  ],
+  "project-expenses/practice-lab/spot-the-bug/spot-lab-no-await-guard": [
+   "debugging"
+  ],
+  "project-expenses/practice-lab/spot-the-bug/spot-lab-sort-state": [
+   "debugging"
+  ],
+  "project-expenses/ui-state/expense-reducer/spot-mutating-update": [
+   "debugging"
+  ],
+  "project-expenses/ui-state/rendering/spot-index-key": [
+   "debugging"
+  ],
+  "project-inventory/catalog/catalog-schema/spot-search-injection": [
+   "debugging"
+  ],
+  "project-inventory/ledger/balances/spot-stale-guard": [
+   "debugging"
+  ],
+  "project-inventory/ledger/movements/spot-sum-null": [
+   "debugging"
+  ],
+  "project-inventory/practice-lab/spot-the-bug/spot-as-of-where": [
+   "debugging"
+  ],
+  "project-inventory/practice-lab/spot-the-bug/spot-catch-all": [
+   "debugging"
+  ],
+  "project-inventory/practice-lab/spot-the-bug/spot-guard-order": [
+   "debugging"
+  ],
+  "project-inventory/practice-lab/spot-the-bug/spot-reserve-guard": [
+   "debugging"
+  ],
+  "project-inventory/reports-audit/audit-log/spot-audit-after-commit": [
+   "debugging"
+  ],
+  "project-inventory/reports-audit/reports/spot-join-fanout": [
+   "debugging"
+  ],
+  "project-task-api/auth-ownership/authentication/spot-unhashed-lookup": [
+   "debugging"
+  ],
+  "project-task-api/auth-ownership/ownership/spot-unscoped-update": [
+   "debugging"
+  ],
+  "project-task-api/domain-model/status-rules/spot-mutating-patch": [
+   "debugging"
+  ],
+  "project-task-api/handlers/create-read/spot-missing-return": [
+   "debugging"
+  ],
+  "project-task-api/handlers/routing-errors/spot-route-order": [
+   "debugging"
+  ],
+  "project-task-api/lists-tests/api-tests/spot-swallowed-assert": [
+   "debugging"
+  ],
+  "project-task-api/lists-tests/list-queries/spot-order-by-injection": [
+   "debugging"
+  ],
+  "project-task-api/persistence/repository/spot-sql-injection": [
+   "debugging"
+  ],
+  "project-task-api/persistence/schema/spot-missing-cascade": [
+   "debugging"
+  ],
+  "project-task-api/practice-lab/spot-the-bug/spot-tag-join-dupes": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-cache-reversed": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-children-nested": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-guard-order": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-h-no-rest": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-hflat-filter-boolean": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-index-key": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-key-on-child": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-literal-key": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-lowercase-component": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-merge-no-dedupe": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-mutate-props": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-push-state": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-quoted-expression": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-shallow-toggle": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-sort-mutates": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-stale-response": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-visible-errors": [
+   "debugging"
+  ],
+  "react-fundamentals/practice-lab/spot-the-bug/spot-zero-and": [
+   "debugging"
+  ],
+  "react-patterns/boundaries-suspense/error-boundaries/spot-async-handler": [
+   "debugging"
+  ],
+  "react-patterns/boundaries-suspense/suspense-loading/spot-resource-in-render": [
+   "debugging"
+  ],
+  "react-patterns/component-apis/controlled-uncontrolled/spot-copied-prop": [
+   "debugging"
+  ],
+  "react-patterns/context-providers/context-lookup/spot-missing-pop": [
+   "debugging"
+  ],
+  "react-patterns/context-providers/provider-design/spot-stale-provider": [
+   "debugging"
+  ],
+  "react-patterns/hook-runtime/custom-hooks/spot-stale-toggle": [
+   "debugging"
+  ],
+  "react-patterns/hook-runtime/hook-slots/spot-conditional-hook": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-boundary-fallback-inside": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-default-shadow": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-early-return-hook": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-index-key": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-missing-cleanup": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-overwritten-handler": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-stale-memo-value": [
+   "debugging"
+  ],
+  "react-patterns/practice-lab/spot-the-bug/spot-suspense-swallows": [
+   "debugging"
+  ],
+  "react-patterns/render-performance/memo-rules/spot-memo-identity": [
+   "debugging"
+  ],
+  "react-patterns/render-performance/referential-equality/spot-inline-dep": [
+   "debugging"
+  ],
+  "react-routing-rendering/boundary-delivery/actions-splitting-modes/spot-trusts-userid": [
+   "debugging"
+  ],
+  "react-routing-rendering/boundary-delivery/server-client-boundary/spot-whole-row": [
+   "debugging"
+  ],
+  "react-routing-rendering/guards/protected-routes/spot-login-loop": [
+   "debugging"
+  ],
+  "react-routing-rendering/guards/roles-server-truth/spot-data-in-payload": [
+   "debugging"
+  ],
+  "react-routing-rendering/loaders-actions/actions-navigation-state/spot-no-revalidate": [
+   "debugging"
+  ],
+  "react-routing-rendering/loaders-actions/loaders/spot-await-in-loop": [
+   "debugging"
+  ],
+  "react-routing-rendering/practice-lab/spot-the-bug/spot-lab-action-authz": [
+   "debugging"
+  ],
+  "react-routing-rendering/practice-lab/spot-the-bug/spot-lab-prefix-check": [
+   "debugging"
+  ],
+  "react-routing-rendering/practice-lab/spot-the-bug/spot-lab-relative-time": [
+   "debugging"
+  ],
+  "react-routing-rendering/practice-lab/spot-the-bug/spot-lab-root-first": [
+   "debugging"
+  ],
+  "react-routing-rendering/practice-lab/spot-the-bug/spot-lab-stale-commit": [
+   "debugging"
+  ],
+  "react-routing-rendering/route-matching/ranking-search-links/spot-concat-link": [
+   "debugging"
+  ],
+  "react-routing-rendering/server-rendering/hydration/spot-typeof-window": [
+   "debugging"
+  ],
+  "react-routing-rendering/server-rendering/render-to-html/spot-unescaped-attr": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-case-fallthrough": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-cleanup-called": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-default-undefined": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-filter-not-map": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-freshness-order": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-guard-before-await": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-guard-no-increment": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-handler-called": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-loop-setter": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-memo-never-misses": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-mirrored-prop": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-missing-dep": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-push-same-ref": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-reducer-mutates": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-replace-not-merge": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-request-keeps-error": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-shallow-nested": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-sort-mutates": [
+   "debugging"
+  ],
+  "react-state/practice-lab/spot-the-bug/spot-stale-interval": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-allids-keys": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-cast-response": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-children-stringified": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-compose-stops": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-counter-reset": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-dto-or": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-enter-case": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-field-handler-replace": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-handler-invoked": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-kind-string": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-merge-pages": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-minlength-boundary": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-missing-default": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-page-end": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-page-floor": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-raw-event-up": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-reducer-throws": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-remove-inverted": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-render-index": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-retry-422": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-select-reaches-in": [
+   "debugging"
+  ],
+  "react-ts/practice-lab/spot-the-bug/spot-visible-errors": [
+   "debugging"
+  ],
+  "read-js/async-order/async-bugs/spot-return-without-await": [
+   "debugging"
+  ],
+  "read-js/async-order/async-bugs/spot-stale-search": [
+   "debugging"
+  ],
+  "read-js/async-order/event-loop/spot-foreach-async": [
+   "debugging"
+  ],
+  "read-js/bug-hunt-lab/inventory-hunt/spot-confirm-twice": [
+   "debugging"
+  ],
+  "read-js/bug-hunt-lab/inventory-hunt/spot-double-counted": [
+   "debugging"
+  ],
+  "read-js/bug-hunt-lab/inventory-hunt/spot-last-units": [
+   "debugging"
+  ],
+  "read-js/closures-this/closures/spot-memo-key": [
+   "debugging"
+  ],
+  "read-js/closures-this/closures/spot-shared-counter": [
+   "debugging"
+  ],
+  "read-js/closures-this/this-binding/spot-function-callback-this": [
+   "debugging"
+  ],
+  "read-js/closures-this/this-binding/spot-unsubscribe-bind": [
+   "debugging"
+  ],
+  "read-js/crud-auth/sessions-permissions/spot-admin-unscoped": [
+   "debugging"
+  ],
+  "read-js/crud-auth/sessions-permissions/spot-or-owner": [
+   "debugging"
+  ],
+  "read-js/crud-auth/sessions-permissions/spot-token-reuse": [
+   "debugging"
+  ],
+  "read-js/crud-auth/sessions-permissions/spot-ttl-units": [
+   "debugging"
+  ],
+  "read-js/crud-auth/sessions-permissions/spot-unknown-role": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-assignee-zero": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-page-count": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-page-offset": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-page-size-cap": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-search-case": [
+   "debugging"
+  ],
+  "read-js/crud-logic/list-endpoints/spot-sort-whitelist": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-cents-padding": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-negative-format": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-overdue-today": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-percent-rounding": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-tax-base": [
+   "debugging"
+  ],
+  "read-js/crud-logic/money-dates/spot-unpadded-date": [
+   "debugging"
+  ],
+  "read-js/crud-logic/validation/spot-blank-optional": [
+   "debugging"
+  ],
+  "read-js/crud-logic/validation/spot-nan-range": [
+   "debugging"
+  ],
+  "read-js/crud-logic/validation/spot-normalize-before-test": [
+   "debugging"
+  ],
+  "read-js/crud-logic/validation/spot-string-false": [
+   "debugging"
+  ],
+  "read-js/crud-logic/validation/spot-unanchored-email": [
+   "debugging"
+  ],
+  "read-js/trace-state/accumulators/spot-average-divisor": [
+   "debugging"
+  ],
+  "read-js/trace-state/references/spot-cached-object-edit": [
+   "debugging"
+  ],
+  "read-js/trace-state/references/spot-leaderboard-sort": [
+   "debugging"
+  ],
+  "read-node/crud-api/repositories/spot-cursor-from-extra": [
+   "debugging"
+  ],
+  "read-node/crud-api/repositories/spot-ignore-changes": [
+   "debugging"
+  ],
+  "read-node/crud-api/repositories/spot-limit-plus-one": [
+   "debugging"
+  ],
+  "read-node/crud-api/repositories/spot-sql-injection": [
+   "debugging"
+  ],
+  "read-node/crud-api/repositories/spot-update-unscoped": [
+   "debugging"
+  ],
+  "read-node/crud-api/rest-handlers/spot-delete-unscoped": [
+   "debugging"
+  ],
+  "read-node/crud-api/rest-handlers/spot-etag-compare": [
+   "debugging"
+  ],
+  "read-node/crud-api/rest-handlers/spot-owner-from-body": [
+   "debugging"
+  ],
+  "read-node/crud-api/rest-handlers/spot-silent-ignore": [
+   "debugging"
+  ],
+  "read-node/crud-api/rest-handlers/spot-string-param": [
+   "debugging"
+  ],
+  "read-node/crud-api/transactions/spot-n-plus-one": [
+   "debugging"
+  ],
+  "read-node/crud-api/transactions/spot-no-rollback": [
+   "debugging"
+  ],
+  "read-node/crud-api/transactions/spot-wrong-order-id": [
+   "debugging"
+  ],
+  "read-node/crud-ops/idempotency/spot-ledger-total": [
+   "debugging"
+  ],
+  "read-node/crud-ops/idempotency/spot-lookup-by-body": [
+   "debugging"
+  ],
+  "read-node/crud-ops/idempotency/spot-overpay": [
+   "debugging"
+  ],
+  "read-node/crud-ops/idempotency/spot-soft-delete": [
+   "debugging"
+  ],
+  "read-node/crud-ops/idempotency/spot-weak-fingerprint": [
+   "debugging"
+  ],
+  "read-node/events-streams/emitters/spot-emit-in-constructor": [
+   "debugging"
+  ],
+  "read-node/events-streams/emitters/spot-listener-per-request": [
+   "debugging"
+  ],
+  "read-node/events-streams/streams/spot-chunk-boundary": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/middleware/spot-missing-return": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/middleware/spot-route-before-auth": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/middleware/spot-unawaited-load": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/worker-hunt/spot-attempt-count": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/worker-hunt/spot-concurrency-off-by-one": [
+   "debugging"
+  ],
+  "read-node/handlers-workers/worker-hunt/spot-lifo-queue": [
+   "debugging"
+  ],
+  "read-react/crud-search/search-url/spot-debounce-no-clear": [
+   "debugging"
+  ],
+  "read-react/crud-search/search-url/spot-ignore-url": [
+   "debugging"
+  ],
+  "read-react/crud-search/search-url/spot-navigate-always": [
+   "debugging"
+  ],
+  "read-react/crud-search/search-url/spot-normalize-search": [
+   "debugging"
+  ],
+  "read-react/crud-search/search-url/spot-results-memo": [
+   "debugging"
+  ],
+  "read-react/crud-ui/data-hooks/spot-missing-id-dep": [
+   "debugging"
+  ],
+  "read-react/crud-ui/data-hooks/spot-no-ignore": [
+   "debugging"
+  ],
+  "read-react/crud-ui/data-hooks/spot-stale-retry": [
+   "debugging"
+  ],
+  "read-react/crud-ui/edit-forms/spot-blank-title": [
+   "debugging"
+  ],
+  "read-react/crud-ui/edit-forms/spot-dirty-types": [
+   "debugging"
+  ],
+  "read-react/crud-ui/edit-forms/spot-draft-overwrite": [
+   "debugging"
+  ],
+  "read-react/crud-ui/edit-forms/spot-stale-error": [
+   "debugging"
+  ],
+  "read-react/crud-ui/list-screens/spot-filter-boolean": [
+   "debugging"
+  ],
+  "read-react/crud-ui/list-screens/spot-memo-deps": [
+   "debugging"
+  ],
+  "read-react/crud-ui/list-screens/spot-mutating-toggle": [
+   "debugging"
+  ],
+  "read-react/crud-ui/list-screens/spot-page-not-reset": [
+   "debugging"
+  ],
+  "read-react/crud-ui/list-screens/spot-snapshot-rollback": [
+   "debugging"
+  ],
+  "read-react/identity/checkout-hunt/spot-coupon-memo-deps": [
+   "debugging"
+  ],
+  "read-react/identity/checkout-hunt/spot-double-submit": [
+   "debugging"
+  ],
+  "read-react/identity/checkout-hunt/spot-errors-overwritten": [
+   "debugging"
+  ],
+  "read-react/identity/keys/spot-index-key-drafts": [
+   "debugging"
+  ],
+  "read-react/identity/keys/spot-stale-callback": [
+   "debugging"
+  ],
+  "read-react/render-model/effects/spot-missing-cleanup": [
+   "debugging"
+  ],
+  "read-react/render-model/effects/spot-object-deps": [
+   "debugging"
+  ],
+  "read-react/render-model/effects/spot-stale-interval": [
+   "debugging"
+  ],
+  "read-react/render-model/renders-and-state/spot-prop-copied-to-state": [
+   "debugging"
+  ],
+  "read-ts/typed-apps/client-hunt/spot-retry-4xx": [
+   "debugging"
+  ],
+  "read-ts/typed-apps/client-hunt/spot-undefined-query": [
+   "debugging"
+  ],
+  "read-ts/typed-apps/client-hunt/spot-zero-assignee": [
+   "debugging"
+  ],
+  "read-ts/typed-apps/typed-state/spot-late-response": [
+   "debugging"
+  ],
+  "read-ts/typed-cache/query-cache/spot-exact-key-kept": [
+   "debugging"
+  ],
+  "read-ts/typed-cache/query-cache/spot-falsy-hit": [
+   "debugging"
+  ],
+  "read-ts/typed-cache/query-cache/spot-key-too-short": [
+   "debugging"
+  ],
+  "read-ts/typed-cache/query-cache/spot-ttl-inverted": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/mappers/spot-date-identity": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/mappers/spot-empty-not-null": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/mappers/spot-new-date-null": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/mappers/spot-patch-undefined": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/mappers/spot-string-zero": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/services/spot-forbidden-401": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/services/spot-member-edit": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/services/spot-mutate-found": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/services/spot-tenant-scope": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/validators/spot-error-path": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/validators/spot-int-decimal": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/validators/spot-return-input": [
+   "debugging"
+  ],
+  "read-ts/typed-crud/validators/spot-trim-before-length": [
+   "debugging"
+  ],
+  "read-ts/types-as-docs/signatures/spot-in-narrowing": [
+   "debugging"
+  ],
+  "read-ts/types-as-docs/type-lies/spot-mass-assignment": [
+   "debugging"
+  ],
+  "read-ts/types-as-docs/type-lies/spot-non-null-find": [
+   "debugging"
+  ],
+  "realtime-events/practice-lab/spot-the-bug/spot-commit-before": [
+   "debugging"
+  ],
+  "realtime-events/practice-lab/spot-the-bug/spot-dedupe-by-content": [
+   "debugging"
+  ],
+  "realtime-events/practice-lab/spot-the-bug/spot-heartbeat-sign": [
+   "debugging"
+  ],
+  "realtime-events/practice-lab/spot-the-bug/spot-once-order": [
+   "debugging"
+  ],
+  "regex-text/practice-lab/spot-the-bug/spot-alternation-precedence": [
+   "debugging"
+  ],
+  "regex-text/practice-lab/spot-the-bug/spot-redact-first-only": [
+   "debugging"
+  ],
+  "regex-text/practice-lab/spot-the-bug/spot-route-order": [
+   "debugging"
+  ],
+  "regex-text/practice-lab/spot-the-bug/spot-truncate-over-budget": [
+   "debugging"
+  ],
+  "security-architecture/abuse-edge/account-abuse/spot-stuffing-count": [
+   "debugging"
+  ],
+  "security-architecture/abuse-edge/ssrf/spot-every-vs-some": [
+   "debugging"
+  ],
+  "security-architecture/authorization/authz-models/spot-expand-cycle": [
+   "debugging"
+  ],
+  "security-architecture/authorization/authz-placement/spot-cursor-on-allowed": [
+   "debugging"
+  ],
+  "security-architecture/governance/compliance-scope/spot-connected-direction": [
+   "debugging"
+  ],
+  "security-architecture/governance/operator-access/spot-stale-by-granted": [
+   "debugging"
+  ],
+  "security-architecture/keys-secrets/envelope-encryption/spot-blind-index-normalize": [
+   "debugging"
+  ],
+  "security-architecture/keys-secrets/secret-rotation/spot-retire-at-switch": [
+   "debugging"
+  ],
+  "security-architecture/practice-lab/spot-the-bug/spot-lab-pii-audit": [
+   "debugging"
+  ],
+  "security-architecture/practice-lab/spot-the-bug/spot-lab-self-review": [
+   "debugging"
+  ],
+  "security-architecture/practice-lab/spot-the-bug/spot-lab-token-direction": [
+   "debugging"
+  ],
+  "security-architecture/practice-lab/spot-the-bug/spot-lab-wrong-key": [
+   "debugging"
+  ],
+  "security-architecture/threat-modeling/stride-lite/spot-exposure-direction": [
+   "debugging"
+  ],
+  "security-architecture/threat-modeling/trust-boundaries/spot-inbound-reversed": [
+   "debugging"
+  ],
+  "security-auth/practice-lab/spot-the-bug/spot-csrf-fail-open": [
+   "debugging"
+  ],
+  "security-auth/practice-lab/spot-the-bug/spot-escape-order": [
+   "debugging"
+  ],
+  "security-auth/practice-lab/spot-the-bug/spot-fail-open-role": [
+   "debugging"
+  ],
+  "security-auth/practice-lab/spot-the-bug/spot-lockout-order": [
+   "debugging"
+  ],
+  "sql-advanced/practice-lab/spot-the-bug/spot-average-of-averages": [
+   "debugging"
+  ],
+  "sql-advanced/practice-lab/spot-the-bug/spot-recursive-loop": [
+   "debugging"
+  ],
+  "sql-advanced/practice-lab/spot-the-bug/spot-set-value-value": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-aggregate-in-where": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-check-reversed": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-count-column": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-escape-like-order": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-group-wrong-column": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-join-on-wrong": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-keyset-direction": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-left-join-where-trap": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-missing-fk": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-order-by-unchecked": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-page-offset": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-set-null-not-null": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-sql-injection": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-transaction-no-rollback": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-update-param-order": [
+   "debugging"
+  ],
+  "sql-data/practice-lab/spot-the-bug/spot-zero-post-users": [
+   "debugging"
+  ],
+  "system-design-case-studies/practice-lab/spot-the-bug/spot-base62-append": [
+   "debugging"
+  ],
+  "system-design-case-studies/practice-lab/spot-the-bug/spot-idempotency-order": [
+   "debugging"
+  ],
+  "system-design-case-studies/practice-lab/spot-the-bug/spot-invalidate-direction": [
+   "debugging"
+  ],
+  "system-design-case-studies/practice-lab/spot-the-bug/spot-reorder-if": [
+   "debugging"
+  ],
+  "system-design-crud-cases/practice-lab/spot-the-bug/spot-fixed-offset": [
+   "debugging"
+  ],
+  "system-design-crud-cases/practice-lab/spot-the-bug/spot-merge-key-union": [
+   "debugging"
+  ],
+  "system-design-crud-cases/practice-lab/spot-the-bug/spot-stock-no-guard": [
+   "debugging"
+  ],
+  "system-design-crud/practice-lab/spot-the-bug/spot-policy-no-tenant": [
+   "debugging"
+  ],
+  "system-design-crud/practice-lab/spot-the-bug/spot-receiver-handles-duplicates": [
+   "debugging"
+  ],
+  "system-design-crud/practice-lab/spot-the-bug/spot-step-safe-add-column": [
+   "debugging"
+  ],
+  "system-design-crud/practice-lab/spot-the-bug/spot-webhook-in-txn": [
+   "debugging"
+  ],
+  "system-design-fundamentals/practice-lab/spot-the-bug/spot-breaker-inverted": [
+   "debugging"
+  ],
+  "system-design-fundamentals/practice-lab/spot-the-bug/spot-cdn-key-order": [
+   "debugging"
+  ],
+  "system-design-fundamentals/practice-lab/spot-the-bug/spot-consumer-order": [
+   "debugging"
+  ],
+  "system-design-fundamentals/practice-lab/spot-the-bug/spot-storage-peak": [
+   "debugging"
+  ],
+  "system-design-interview/api-data-model/api-sketch/spot-path-depth": [
+   "debugging"
+  ],
+  "system-design-interview/api-data-model/data-model-sketch/spot-orderby-position": [
+   "debugging"
+  ],
+  "system-design-interview/estimation/capacity-planning/spot-utilization": [
+   "debugging"
+  ],
+  "system-design-interview/estimation/traffic-storage/spot-qps-hour": [
+   "debugging"
+  ],
+  "system-design-interview/fresh-prompts/crawler-metrics/spot-rollup-round": [
+   "debugging"
+  ],
+  "system-design-interview/practice-lab/spot-the-bug/spot-lab-cache-bits": [
+   "debugging"
+  ],
+  "system-design-interview/practice-lab/spot-the-bug/spot-lab-histogram": [
+   "debugging"
+  ],
+  "system-design-interview/practice-lab/spot-the-bug/spot-lab-list-pagination": [
+   "debugging"
+  ],
+  "system-design-interview/tradeoffs/articulating-tradeoffs/spot-parallel": [
+   "debugging"
+  ],
+  "system-design-interview/tradeoffs/deep-dives/spot-fanout-ignored": [
+   "debugging"
+  ],
+  "testing-apps/component-tests/behaviour/spot-fixed-sleep": [
+   "debugging"
+  ],
+  "testing-apps/component-tests/queries/spot-class-selector": [
+   "debugging"
+  ],
+  "testing-apps/db-tests/fixtures-factories/spot-factory-fixed-email": [
+   "debugging"
+  ],
+  "testing-apps/db-tests/isolation/spot-shared-db": [
+   "debugging"
+  ],
+  "testing-apps/http-tests/handler-paths/spot-wrong-url-passes": [
+   "debugging"
+  ],
+  "testing-apps/http-tests/inject-requests/spot-missing-await": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-cleanup-skipped": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-count-only": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-fake-leaks": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-get-for-absence": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-header-case": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-inverted-kill": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-real-network": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-seed-in-order": [
+   "debugging"
+  ],
+  "testing-apps/practice-lab/spot-the-bug/spot-lab-shared-app": [
+   "debugging"
+  ],
+  "testing-apps/test-doubles/hand-rolled-doubles/spot-spy-records-late": [
+   "debugging"
+  ],
+  "testing-apps/test-doubles/misleading-doubles/spot-sequence-assertion": [
+   "debugging"
+  ],
+  "testing-quality/practice-lab/spot-the-bug/spot-assert-before-act": [
+   "debugging"
+  ],
+  "testing-quality/practice-lab/spot-the-bug/spot-discount-floor": [
+   "debugging"
+  ],
+  "testing-quality/practice-lab/spot-the-bug/spot-retry-extra": [
+   "debugging"
+  ],
+  "testing-quality/practice-lab/spot-the-bug/spot-sort-alias": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-chunk-step": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-compact-zero": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-dedupe-order": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-defaults-order": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-fallthrough": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-guard-or": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-has-more": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-invert-record": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-key-constraint": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-last-index": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-parse-int": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-queue-pop": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-rect-area": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-reducer-mutation": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-reverse-mutates": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-set-prop-mutates": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-silent-default": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-stack-leak": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-truthy-zero": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-typeof-null": [
+   "debugging"
+  ],
+  "ts-apps/practice-lab/spot-the-bug/spot-wizard-clamp": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-boundary-cast": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-fleet-worst-two": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-function-type": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-health-field": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-import-type-value": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-in-wrong-key": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-interface-union-two": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-never-returns": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-optional-unchecked": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-status-string-typo": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-truthiness-empty": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-typeof-object-null": [
+   "debugging"
+  ],
+  "ts-basics/practice-lab/spot-the-bug/spot-union-method": [
+   "debugging"
+  ],
+  "web-a11y-html/practice-lab/spot-the-bug/spot-contrast-rounding": [
+   "debugging"
+  ],
+  "web-a11y-html/practice-lab/spot-the-bug/spot-hole-unescaped": [
+   "debugging"
+  ],
+  "web-a11y-html/practice-lab/spot-the-bug/spot-row-headers": [
+   "debugging"
+  ],
+  "web-a11y-html/practice-lab/spot-the-bug/spot-toolbar-tab-stops": [
+   "debugging"
+  ]
+ }
+}

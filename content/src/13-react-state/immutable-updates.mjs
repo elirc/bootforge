@@ -45,14 +45,14 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       prompt:
         'A handler runs `todos.push(newTodo); setTodos(todos);`. Why does the list on screen not update?',
       options: [
-        '`push` is asynchronous, so `setTodos` runs before the new todo is in the array',
+        '`push` is asynchronous',
         'The array reference is unchanged, so React bails out of the re-render',
         '`setTodos` only accepts functions',
         'The new todo is missing an `id`',
       ],
       answer: 1,
       explanation:
-        '`push` is synchronous: the todo is in the array immediately. But after `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.',
+        'After `push`, `todos` is the SAME array object React already has in state. `Object.is(old, new)` is true, so React skips the update entirely. `setTodos([...todos, newTodo])` creates a new reference and fixes it.',
     }),
     quiz({
       slug: 'quiz-mutators',
@@ -92,7 +92,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       ],
       starter: 'export function addItem(list, item) {\n  // your code here\n}\n',
       solution: 'export function addItem(list, item) {\n  return [...list, item];\n}',
-      hints: ['Spread the old list into a new array literal and add the item.'],
+      hints: ['Spread the old list into a new array literal and add the item.', "return [...list, item];"],
       explanation:
         '`[...list, item]` builds a brand-new array: a new outer reference (so React re-renders) whose elements are the SAME references as before plus the new one. Copying the container without cloning the contents is exactly right — and cheap.',
     }),
@@ -105,10 +105,11 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       cases: [
         { args: [[2, 3], 1], expect: [1, 2, 3], freshRef: 0 },
         { args: [[], 9], expect: [9], freshRef: 0 },
+        { args: [[], 'x'], expect: ["x"], label: "edge: empty list" },
       ],
       starter: 'export function prependItem(list, item) {\n  // your code here\n}\n',
       solution: 'export function prependItem(list, item) {\n  return [item, ...list];\n}',
-      hints: ['Same spread trick, item first: [item, ...list].'],
+      hints: ['Same spread trick, item first: [item, ...list].', "return [item, ...list]; unshift would change the caller's array."],
       explanation:
         'Position inside the new literal controls position in the result. `unshift` would do this in place — the immutable spelling is `[item, ...list]`, used constantly for activity feeds and notification stacks.',
     }),
@@ -125,7 +126,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       ],
       starter: 'export function removeById(list, id) {\n  // your code here\n}\n',
       solution: 'export function removeById(list, id) {\n  return list.filter((item) => item.id !== id);\n}',
-      hints: ['filter keeps what the predicate says yes to — keep everything whose id is NOT the target.'],
+      hints: ['filter keeps what the predicate says yes to — keep everything whose id is NOT the target.', "return list.filter((x) => x.id !== id);"],
       explanation:
         '`filter` returns a new array of the SURVIVORS, so the predicate is `item.id !== id` (note the NOT — a classic off-by-logic bug is filtering `===` and deleting everything else). The kept items are the same object references, which is ideal.',
     }),
@@ -150,7 +151,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           return list.map((item) => (item.id === id ? { ...item, ...patch } : item));
         }
       `,
-      hints: ['map over the list; for the match return { ...item, ...patch }, otherwise return item as-is.'],
+      hints: ["Every element of the result is either the old object untouched or a new merged copy; nothing is changed in place.", 'map over the list; for the match return { ...item, ...patch }, otherwise return item as-is.'],
       explanation:
         'The map-with-ternary shape is the single most common immutable update in React code. New array, new object for the one changed row, identical references for the rest — memoized row components skip re-rendering untouched rows.',
     }),
@@ -171,6 +172,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           expect: [{ id: 5, text: 'x', done: false }],
           freshRef: 0,
         },
+        { args: [[{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: true }], 2], expect: [{"id":1,"text":"a","done":false},{"id":2,"text":"b","done":false}], label: "flips true back to false" },
       ],
       starter: 'export function toggleDone(todos, id) {\n  // your code here\n}\n',
       solution: code`
@@ -178,7 +180,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           return todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t));
         }
       `,
-      hints: ['Same shape as updateById, but the patch is computed from the old item: done: !t.done.'],
+      hints: ['Same shape as updateById, but the patch is computed from the old item: done: !t.done.', "todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t))"],
       explanation:
         'The patch here derives from the item itself (`!t.done`), which is why the spread copy must happen FIRST conceptually: read the old value, write the new object. Mutating `t.done = !t.done` would pass the value tests but corrupt the original — the mutation check catches it.',
     }),
@@ -321,7 +323,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           return tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag];
         }
       `,
-      hints: ['Check membership with includes, then branch: filter it out, or spread it in.'],
+      hints: ['Check membership with includes, then branch: filter it out, or spread it in.', "tags.includes(tag) ? tags.filter((t) => t !== tag) : [...tags, tag]"],
       explanation:
         'Checkbox groups, multi-select filters, and favorite buttons are all this one function. Both branches return a new array — even the "remove" branch — so React always sees a fresh reference when the selection changed.',
     }),
@@ -372,6 +374,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           expect: [{ name: 'z', price: 1 }, { name: 'x', price: 5 }, { name: 'y', price: 5 }],
           freshRef: 0,
         },
+        { args: [[{ name: 'c', price: 3 }, { name: 'a', price: 1 }, { name: 'b', price: 1 }, { name: 'd', price: 10 }]], expect: [{"name":"a","price":1},{"name":"b","price":1},{"name":"c","price":3},{"name":"d","price":10}], label: "numeric order, ties keep input order" },
       ],
       starter: 'export function sortedByPrice(products) {\n  // your code here\n}\n',
       solution: code`
@@ -400,7 +403,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           return list.includes(item) ? [...list] : [...list, item];
         }
       `,
-      hints: ['includes() to check, then either copy or copy-with-append.'],
+      hints: ['includes() to check, then either copy or copy-with-append.', "return list.includes(item) ? [...list] : [...list, item]; both branches return a new array."],
       explanation:
         'Half of toggleTag: only the "absent" branch adds. Note both branches return a fresh array here because the exercise demands it; in production you might return `list` unchanged when the item exists so React can skip the render — both are defensible contracts, just be consistent.',
     }),
@@ -437,10 +440,11 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           freshRef: 0,
         },
         { args: [[{ id: 1, done: false }]], expect: [{ id: 1, done: false }], freshRef: 0 },
+        { args: [[{ id: 1, done: true }, { id: 2, done: true }]], expect: [], label: "everything done" },
       ],
       starter: 'export function clearDone(todos) {\n  // your code here\n}\n',
       solution: 'export function clearDone(todos) {\n  return todos.filter((t) => !t.done);\n}',
-      hints: ['filter keeps the survivors: !t.done.'],
+      hints: ['filter keeps the survivors: !t.done.', "return todos.filter((t) => !t.done);"],
       explanation:
         'A bulk remove is still just filter — the predicate describes who STAYS. The kept todos ride through as the same references, so memoized rows do not re-render when their neighbors disappear.',
     }),
@@ -461,6 +465,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           expect: [{ name: 'x', category: 'toy', price: 20 }],
           freshRef: 0,
         },
+        { args: [[{ name: 'a', category: 'toy', price: 200 }, { name: 'b', category: 'toy', price: 40 }, { name: 'c', category: 'book', price: 10 }], 'toy', 0.25], expect: [{"name":"a","category":"toy","price":150},{"name":"b","category":"toy","price":30},{"name":"c","category":"book","price":10}], label: "every product in the category" },
       ],
       starter: 'export function applyDiscount(products, category, pct) {\n  // your code here\n}\n',
       solution: code`
@@ -470,7 +475,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           );
         }
       `,
-      hints: ['map-with-ternary, but the condition matches a GROUP rather than one id.'],
+      hints: ['map-with-ternary, but the condition matches a GROUP rather than one id.', "products.map((p) => (p.category === category ? { ...p, price: p.price * (1 - pct) } : p))"],
       explanation:
         'Same shape as updateById with a broader predicate — the condition can be anything. The untouched branch returning `p` as-is matters even more here: in a 10,000-product list a category update should produce exactly as many new objects as there are matches.',
     }),
@@ -491,6 +496,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           expect: { name: 'W', projects: [] },
           freshRef: 0,
         },
+        { args: [{ name: 'W', projects: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }, { id: 3, name: 'c' }] }, 3, 'z'], expect: {"name":"W","projects":[{"id":1,"name":"a"},{"id":2,"name":"b"},{"id":3,"name":"z"}]}, label: "renames only the matching project" },
       ],
       starter: 'export function renameProject(workspace, projectId, name) {\n  // your code here\n}\n',
       solution: code`
@@ -503,7 +509,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
           };
         }
       `,
-      hints: ['Object spread outside, map-with-spread inside — two catalog entries composed.'],
+      hints: ['Object spread outside, map-with-spread inside — two catalog entries composed.', "return { ...workspace, projects: workspace.projects.map((p) => (p.id === projectId ? { ...p, name } : p)) };"],
       explanation:
         'Array-inside-object is the most common nesting in app state, and the update composes mechanically: new workspace (spread), new projects array (map), new project object (spread). Three new references, one per level of the changed path.',
     }),
@@ -520,7 +526,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       ],
       starter: 'export function appendCapped(log, entry, max) {\n  // your code here\n}\n',
       solution: 'export function appendCapped(log, entry, max) {\n  return [...log, entry].slice(-max);\n}',
-      hints: ['Append first, then slice(-max) keeps the tail.'],
+      hints: ["Add the new entry, then keep only the newest max entries from the end.", 'Append first, then slice(-max) keeps the tail.'],
       explanation:
         'Negative slice counts from the end, so `slice(-max)` is "the last max entries" regardless of length — and it never throws on short arrays. Chat windows, toast queues, and undo stacks all cap state exactly like this so memory cannot grow unbounded.',
     }),
@@ -537,7 +543,7 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
       ],
       starter: 'export function newestFirst(events) {\n  // your code here\n}\n',
       solution: 'export function newestFirst(events) {\n  return [...events].reverse();\n}',
-      hints: ['Copy with spread, then reverse the copy — or use toReversed().'],
+      hints: ['Copy with spread, then reverse the copy — or use toReversed().', "return [...events].reverse();"],
       explanation:
         '`reverse` is in the mutator family with `sort` and `splice`. Copy-then-reverse (or `toReversed()`) preserves the canonical append-order in state while the UI shows newest-first — storing the reversed array instead would force every insert to think backwards.',
     }),
@@ -641,13 +647,13 @@ Line by line: \`map\` always returns a **new array** (new outer reference). For 
         'In `toggleDone` built with `map` + spread, non-matching todos are returned as the SAME object references. Why is that a feature, not laziness?',
       options: [
         'It saves memory, which is the main concern',
-        'Memoized child components (React.memo) see identical props and skip re-rendering those rows',
-        'React compares the new array to the old one item by item and needs unchanged references to find the edited todo',
+        'React.memo rows see identical props and skip re-rendering',
+        'React requires at least one unchanged reference in every state update it gets',
         'It prevents the array from being garbage collected',
       ],
       answer: 1,
       explanation:
-        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render. React itself does not diff the array item by item; the payoff is in the memoized children.',
+        'Reference stability is information: a row component wrapped in `React.memo` compares its `todo` prop by reference, so unchanged rows bail out instantly. Deep-cloning everything would be "safe" but would destroy that signal and force the whole list to re-render.',
     }),
     codeEx({
       slug: 'immutable-challenge',

@@ -1,4 +1,5 @@
 import { lesson, module_, quiz, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
+import { formStateExtras, submitFlowExtras } from './w16-key-ideas.mjs';
 import { ref, S, drill, tested, PARSE_AMOUNT, CENTS_TO_INPUT, IS_ISO_DATE, CATEGORIES_JS, ELEMENTS } from './_kit.mjs';
 
 const M = 'forms';
@@ -241,7 +242,7 @@ To edit, convert the stored expense back into form strings: \`1250\` cents becom
       [[{ amount: 'Enter an amount like 12.50', category: 'Pick a category' }, {}, true], { amount: 'Enter an amount like 12.50', category: 'Pick a category' }],
       [[{}, { amount: true }, true], {}],
     ],
-    hints: ['Loop over the error fields, not the touched ones.'],
+    hints: ['Loop over the error fields, not the touched ones.', "For each field in `errors`, copy it when `submitted` is true or `touched[field]` is true."],
     explanation: 'Validity and visibility are separate concerns: the form is invalid as soon as an error exists, but the message appears only when it will not feel premature. The submit button can still check the full errors object.',
     skills: ['forms'],
   }),
@@ -259,10 +260,12 @@ export function formFromExpense(expense) {
     cases: [
       [[{ id: 'e1', amountCents: 1250, currency: 'USD', category: 'food', note: 'Lunch', spentOn: '2026-10-16', version: 3 }], { amount: '12.50', category: 'food', note: 'Lunch', date: '2026-10-16' }],
       [[{ id: 'e2', amountCents: 90000, currency: 'USD', category: 'housing', note: '', spentOn: '2026-10-01', version: 1 }], { amount: '900.00', category: 'housing', note: '', date: '2026-10-01' }],
+      [[{"id":"e9","amountCents":5,"currency":"USD","category":"other","note":"","spentOn":"2026-01-31","version":1}], {"amount":"0.05","category":"other","note":"","date":"2026-01-31"}],
     ],
-    hints: ['Rename `spentOn` to `date` and format the cents as input text.'],
+    hints: ['Rename `spentOn` to `date` and format the cents as input text.', "`centsToInput(1250)` is `'12.50'`: whole dollars, a dot, and the cents padded to two digits. Copy `category` and `note` as they are."],
     explanation: 'The edit form starts from the same string shape as the create form, so one validator and one reducer serve both. Ids and versions stay outside the form values; the submit step adds them back.',
   }),
+  ...formStateExtras,
   drill({
     slug: 'form-to-request',
     title: 'Challenge: form values to a request',
@@ -326,7 +329,7 @@ export function dirtyFields(values, initial) {
       [[V('12', 'fun', '2026-10-15', 'Taxi '), V('12', 'food', '2026-10-16', 'Taxi')], ['category', 'date']],
       [[V('', 'food', '2026-10-16', 'new'), V('1', 'food', '2026-10-16', '')], ['amount', 'note']],
     ],
-    hints: ['Parse both amounts and compare cents when you can.'],
+    hints: ['Parse both amounts and compare cents when you can.', "Compare `category` and `date` exactly and `note` after trimming; for `amount`, compare cents when both `parseAmount` calls succeed, else compare the trimmed text."],
     explanation: 'Dirty tracking drives the "unsaved changes" warning and the Save button. Comparing meaning instead of raw text avoids false alarms when someone retypes the same amount in a different form.',
     skills: ['forms'],
     reviewOf: ref(M, 'form-state', 'form-to-request'),
@@ -490,7 +493,7 @@ The server speaks the contract: \`fields: { amountCents: '...', spentOn: '...' }
       [[{ code: 'validation', message: 'body must be a JSON object' }], { _form: 'body must be a JSON object' }],
       [[{ code: 'validation', message: 'x', fields: { constructor: 'odd' } }], { _form: 'odd' }],
     ],
-    hints: ['Use `Object.hasOwn` on the map so `"constructor"` is not treated as a known field.'],
+    hints: ['Use `Object.hasOwn` on the map so `"constructor"` is not treated as a known field.', "Check `error.code === 'validation' && error.fields` first; collect the unknown fields' messages in an array and join them only if there are any."],
     explanation: 'The API speaks in contract field names and the form in input names; one table bridges them. Unknown fields still reach the user through the banner instead of disappearing, and non-validation errors become a form-level message.',
     skills: ['error-contracts', 'forms'],
   }),
@@ -529,7 +532,7 @@ The server speaks the contract: \`fields: { amountCents: '...', spentOn: '...' }
       [[{ status: 'failed' }], { type: 'button', props: { type: 'submit', disabled: false, 'aria-busy': 'false' }, children: ['Retry'] }],
       [[{ status: 'succeeded' }], { type: 'button', props: { type: 'submit', disabled: false, 'aria-busy': 'false' }, children: ['Save'] }],
     ],
-    hints: ['Derive everything from `state.status`.'],
+    hints: ['Derive everything from `state.status`.', "`disabled` and `aria-busy` are both true only while submitting; pick the label from the status."],
     explanation: 'The button is a pure view of the submission state. `aria-busy` tells assistive technology that work is in progress, and the Retry label tells the user that pressing again repeats the same save.',
   }),
   spotEx({
@@ -623,6 +626,7 @@ The server speaks the contract: \`fields: { amountCents: '...', spentOn: '...' }
     explanation: 'The closure remembers the pending promise, so double clicks share one request and one result. `finally` resets the guard whether the request succeeded or failed, so a failed save can be retried.',
     skills: ['async-control-flow', 'closures'],
   }),
+  ...submitFlowExtras,
   tested({
     slug: 'save-flow',
     title: 'Challenge: the whole save flow',
@@ -701,7 +705,7 @@ const NET = { ok: false, error: { code: 'network', message: 'timeout' } };`,
       ['never retries other errors', `const bad = { ok: false, error: { code: 'validation', message: 'no' } }; const c = seq(bad, { ok: true }); assert.deepStrictEqual(await mod.withRetry(c, 3), { result: bad, attempts: 1 });`],
       ['one attempt means no retry', `const c = seq(NET, { ok: true }); assert.equal((await mod.withRetry(c, 1)).attempts, 1);`],
     ],
-    hints: ['A `do...while` loop always makes the first call.'],
+    hints: ['A `do...while` loop always makes the first call.', "Count attempts; keep looping while the result is a network failure and `attempts < maxAttempts`, then return `{ result, attempts }`."],
     explanation: 'Retrying is only useful for failures that might go away. A validation error will fail identically every time, so retrying it only wastes requests and delays the message the user needs to see.',
     skills: ['reliability', 'async-control-flow'],
     reviewOf: ref(M, 'submit-flow', 'save-flow'),

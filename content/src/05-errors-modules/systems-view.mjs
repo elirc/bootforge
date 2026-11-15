@@ -94,7 +94,7 @@ All the "services" in this lesson are simulations: plain functions that succeed 
       options: [
         'Because JSON cannot contain colons',
         'The public contract stays stable and leaks no internals, even if the storage engine changes',
-        'Because HTTP clients cannot read error messages longer than 20 characters',
+        'Because HTTP clients cannot read error messages that are longer than 20 characters, so they must be shortened',
         'Because translation makes the request retryable',
       ],
       answer: 1,

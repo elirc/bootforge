@@ -70,7 +70,7 @@ Put **identifiers** in payloads, not whole records. By the time the job runs, th
     prompt: 'Goal: take a slow signup handler and move its email into a background job without changing what the client sees.',
     steps: [
       { text: 'The original handler validates, inserts the user, then calls `await mailer.send(...)`. The provider takes about 900 ms, and when it is down the whole signup returns 500.',
-        question: 'Which part should move into a job?', options: ['The `mailer.send` call', 'The insert', 'The validation'], answer: 0 },
+        question: 'Which part should move into a job?', options: ['The `mailer.send` call', 'The insert', 'The validation of the form'], answer: 0 },
       { text: 'The email is the only step the client does not need in its response. Replace it with `await queue.enqueue("send-welcome", { userId: user.id })`.',
         question: 'Where must the enqueue go relative to the insert?', options: ['After the insert succeeds', 'Before the insert, to save time', 'It does not matter'], answer: 0 },
       { text: 'Enqueue only after the insert succeeds. Otherwise a failed insert (for example a duplicate email) would still leave a job for a user that does not exist.',
@@ -290,6 +290,7 @@ Put **identifiers** in payloads, not whole records. By the time the job runs, th
         assert.equal(q.take().id, 'a');
         assert.equal(q.enqueue({ id: 'a' }), true);
         assert.deepStrictEqual([q.take().id, q.take().id, q.take()], ['b', 'a', null]);`),
+      t('size counts waiting jobs only; an empty queue gives null', `${has('createDedupingQueue')} const q = mod.createDedupingQueue(); assert.equal(q.take(), null); assert.equal(q.size(), 0); assert.equal(q.enqueue({ id: 'k' }), true); assert.equal(q.enqueue({ id: 'k' }), false); assert.equal(q.enqueue({ id: 'k' }), false); assert.equal(q.size(), 1); assert.deepStrictEqual(q.take(), { id: 'k' }); assert.equal(q.size(), 0); assert.equal(q.take(), null); assert.equal(q.enqueue({ id: 'k' }), true); assert.equal(q.size(), 1);`),
     ],
     hints: ['A `Map` keyed by id gives both a fast duplicate check and insertion order.', '`map.entries().next()` returns the oldest entry.'],
     explanation: 'Deterministic job ids turn producer retries into harmless no-ops. Deduplicating only while a job waits is a deliberate choice: once it has run, the same id may describe a new legitimate run, and handler idempotency covers anything that slips through.',
@@ -682,7 +683,7 @@ Each event returns a **new** object rather than mutating the old one. Pure trans
       { text: 'The job starts `queued` with `attempts: 0`. A worker sends `start` at t=0.',
         question: 'What are the status and attempts after `start`?', options: ['active, attempts 1', 'active, attempts 0', 'queued, attempts 1'], answer: 0 },
       { text: 'Status is `active` and `attempts` is 1, because attempts are counted on start. The handler throws, and the worker sends `fail` with `retryAt: 30000` at t=200.',
-        question: 'What is the status after this fail?', options: ['scheduled, runAt 30000', 'dead', 'queued, runAt 0'], answer: 0 },
+        question: 'What is the status after this fail?', options: ['scheduled, runAt 30000', 'dead', 'queued, runAt 0 right away'], answer: 0 },
       { text: 'One attempt used, two remain, and the retry time is in the future, so the job is `scheduled` until t=30000. It is promoted to `queued`, started (attempts 2), and fails again; then started a third time (attempts 3) and fails again.',
         question: 'With attempts 3 and maxAttempts 3, what does the third `fail` produce?', options: ['dead', 'scheduled for another retry', 'completed'], answer: 0 },
       { text: '`attempts >= maxAttempts`, so the job becomes `dead` and keeps its `lastError`. It stays there until someone fixes the cause and redrives it (`dead -> queued`), which is the only way out.' },
@@ -912,6 +913,18 @@ Each event returns a **new** object rather than mutating the old one. Pure trans
         store.list('queued')[0].status = 'dead';
         assert.equal(store.get('d').status, 'queued', 'list must copy');
         assert.equal(store.get('nope'), undefined);`),
+      t('edge: a retry due right now is queued, a later one is scheduled', `${has('createJobStore')}
+        let time = 50;
+        const store = mod.createJobStore({ now: () => time });
+        store.add({ id: 'e', status: 'queued', attempts: 0, maxAttempts: 3, runAt: 0 });
+        store.apply('e', { type: 'start' });
+        const now = store.apply('e', { type: 'fail', error: 'flaky', retryAt: 50 });
+        assert.equal(now.status, 'queued', 'retryAt equal to now() means the job may run again immediately: queued, not scheduled');
+        assert.equal(now.runAt, 50);
+        store.apply('e', { type: 'start' });
+        const later = store.apply('e', { type: 'fail', error: 'flaky', retryAt: 51 });
+        assert.equal(later.status, 'scheduled');
+        assert.deepStrictEqual(store.history('e').map((h) => h.to), ['active', 'queued', 'active', 'scheduled']);`),
     ],
     hints: ['Reuse your `applyEvent` logic as a private helper.', 'Compute the next job first; only write it and its history entry if no error was thrown.', 'Copy on the way in (`add`) and on the way out (`get`, `list`).'],
     explanation: 'Validation before writing keeps the store consistent: an illegal event leaves no half-applied change and no misleading history entry. The history is what you read during an incident to answer "what happened to job 123?", so it must only record moves that really happened.',

@@ -10,9 +10,9 @@ function meta({ skills, reviewOf, format }) {
 }
 
 /** fnEx with an auto-generated starter. cases: [[args, expect, opts?], ...] */
-export function drill({ slug, title, prompt, fn, params = '', starter, sol, cases, hints, why, difficulty = 2, ...rest }) {
+export function drill({ slug, title, prompt, fn, params = '', starter, sol, cases, hints, why, difficulty = 2, mutates, ...rest }) {
   return fnEx({
-    slug, title, prompt, fn, difficulty,
+    slug, title, prompt, fn, difficulty, ...(mutates ? { mutates } : {}),
     starter: starter ?? starterFor(fn, params),
     solution: sol,
     cases: cases.map(([args, expect, opts]) => ({ args, expect, ...(opts ?? {}) })),

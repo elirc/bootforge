@@ -3,7 +3,7 @@
 // the seed with node:sqlite, then baked into the test code as literals.
 // NOTE: node:sqlite rows have a null prototype, so tests always spread rows
 // into plain objects before deepStrictEqual.
-import { codeEx } from '../_lib.mjs';
+import { codeEx, notNullProbes, sqlRowsCheck } from '../_lib.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 function freshDb(seed) {
@@ -49,26 +49,32 @@ export function queryEx({
   skills,
   reviewOf,
   mustMatch = [],
+  extra = [],
+  checks = [],
 }) {
   const requireLines = mustMatch
     .map((m) => `assert.ok(new RegExp(${JSON.stringify(m.re)}, 'i').test(mod.query), ${JSON.stringify(m.msg)});`)
     .join('\n');
-  const tests = paramSets.map((params) => {
-    const expected = rowsOf(seed, sql, params);
+  // extra: [{ name, sql, params? }] — more tests on the seed plus extra statements (hidden data changes),
+  // so a query tuned to the printed rows fails. Expected rows still come from the reference SQL.
+  const runs = [
+    ...paramSets.map((params) => ({ params, data: seed, name: null })),
+    ...extra.map((x) => ({ params: x.params ?? paramSets[0] ?? [], data: `${seed}\n${x.sql}`, name: x.name })),
+  ];
+  const tests = runs.map(({ params, data, name }) => {
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
     return {
-      name: params.length
+      name: name ?? (params.length
         ? `query with params [${argList}] returns the expected rows`
-        : 'query returns the expected rows',
+        : 'query returns the expected rows'),
       code:
-        SETUP(seed) +
+        SETUP(data) +
         (requireLines ? requireLines + '\n' : '') +
-        `
-const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
-assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
-`,
+        sqlRowsCheck({ freshDb: () => freshDb(data), sql, params, call: `db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }))` }),
     };
   });
+  // checks: [{ name, code }] — hand-written assertions run on the seeded db (`db`, `mod` in scope).
+  for (const c of checks) tests.push({ name: c.name, code: SETUP(seed) + (requireLines ? requireLines + '\n' : '') + c.code + '\n' });
   return codeEx({
     slug,
     title,
@@ -106,8 +112,14 @@ export function mutationEx({
   xp,
   skills,
   reviewOf,
+  extra = [],
 }) {
-  const tests = paramSets.map((params) => {
+  // extra: [{ name, sql, params? }] — the same check on the seed plus extra statements.
+  const runs = [
+    ...paramSets.map((params) => ({ params, data: seed, label: null })),
+    ...extra.map((x) => ({ params: x.params ?? paramSets[0] ?? [], data: `${seed}\n${x.sql}`, label: x.name })),
+  ];
+  const tests = runs.map(({ params, data: seed, label }) => {
     const db = freshDb(seed);
     let info;
     for (let i = 0; i < times; i++) info = db.prepare(sql).run(...params);
@@ -121,7 +133,7 @@ export function mutationEx({
     const runBlock =
       times === 1 ? runLine : `let info;\nfor (let i = 0; i < ${times}; i++) info = db.prepare(mod.query).run(${argList});`;
     return {
-      name:
+      name: label ??
         (times === 1
           ? `run${params.length ? ` with params [${argList}]` : ''}`
           : `run ${times} times${params.length ? ` with params [${argList}]` : ''}`) +
@@ -171,8 +183,13 @@ export function returningEx({
   xp,
   skills,
   reviewOf,
+  extra = [],
 }) {
-  const tests = paramSets.map((params) => {
+  const runs = [
+    ...paramSets.map((params) => ({ params, data: seed, label: null })),
+    ...extra.map((x) => ({ params: x.params ?? paramSets[0] ?? [], data: `${seed}\n${x.sql}`, label: x.name })),
+  ];
+  const tests = runs.map(({ params, data: seed, label }) => {
     const db = freshDb(seed);
     const returned = db
       .prepare(sql)
@@ -184,7 +201,7 @@ export function returningEx({
       .map((r) => ({ ...r }));
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
     return {
-      name: `statement returns rows via RETURNING${params.length ? ` (params [${argList}])` : ''}`,
+      name: label ?? `statement returns rows via RETURNING${params.length ? ` (params [${argList}])` : ''}`,
       code:
         SETUP(seed) +
         `
@@ -229,7 +246,9 @@ export function ddlEx({
   skills,
   reviewOf,
 }) {
-  const tests = probes.map((p) => ({
+  const autoProbes = notNullProbes({ ddl: solutionDdl, prompt, openDb: () => new DatabaseSync(':memory:') })
+    .filter((auto) => !probes.some((p) => p.name === auto.name));
+  const tests = [...probes, ...autoProbes].map((p) => ({
     name: p.name,
     code: `
 assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');

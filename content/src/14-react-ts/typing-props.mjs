@@ -50,20 +50,20 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       slug: 'quiz-literal-union',
       prompt: "What does typing a prop as `kind: 'primary' | 'danger'` (instead of `kind: string`) buy you?",
       options: [
-        'Faster string comparisons at runtime',
-        'Other strings fail to compile, and editors autocomplete the two values',
+        'Faster string comparisons at runtime, because literal types are interned by React',
+        'The compiler rejects other strings, and editors suggest the valid two',
         'The prop becomes optional',
-        'React checks the value against the union at runtime and warns',
+        'React validates the prop at runtime',
       ],
       answer: 1,
       explanation:
-        'A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes, because types are erased; the compiler is what catches the typo, and this course\'s grader runs it on every TypeScript answer.',
+        'A union of string literals narrows the type to exactly the valid values: typos fail at compile time and the editor offers the finite list. At runtime nothing changes — types are erased — which is why the GRADER here checks behavior while the starters still show the union.',
     }),
     quiz({
       slug: 'quiz-optional-default',
       prompt:
         'Props are `{ count?: number }`. The component does `const { count = 10 } = props`. The caller passes `count: 0`. What is `count` inside?',
-      options: ['10 — destructuring defaults treat 0 as missing', '0 — destructuring defaults apply only to `undefined`', 'undefined', 'A type error'],
+      options: ['10 — falsy values trigger the default', '0 — destructuring defaults apply only to `undefined`', 'undefined', 'A type error'],
       answer: 1,
       explanation:
         'Destructuring defaults (like `??`) fire ONLY for `undefined` — 0, empty string, and false are respected. This is exactly why `props.count || 10` is a bug for numeric props: `||` treats 0 as missing.',
@@ -217,7 +217,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           return { type: 'img', props: { alt: name, width: px, height: px }, children: [] };
         }
       `,
-      hints: ['Look the size up in the Record, use it for both width and height.'],
+      hints: ["Default the optional size in the destructuring: { name, size = 'md' }.", 'Look the size up in the Record, use it for both width and height.'],
       explanation:
         '`Record<Size, number>` is exhaustive by construction: add `"xl"` to the Size union and this lookup table refuses to compile until you supply the pixel value. The if/else chain it replaces would just silently fall through.',
     }),
@@ -266,7 +266,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           };
         }
       `,
-      hints: ['toFixed(2) formats the dollars; the ternary picks the className.'],
+      hints: ["Give currency and strike their defaults in the parameter destructuring, then convert cents to dollars once.", 'toFixed(2) formats the dollars; the ternary picks the className.'],
       explanation:
         'Each optional gets its own default at the destructuring site — no `props.currency ? ... : ...` scattered below. Note the money habit carried over from the JS courses: state stores integer cents; only the display layer divides and formats.',
     }),
@@ -331,6 +331,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             assert.deepStrictEqual(el.children[0].children, ['42']);
           `,
         },
+        { name: 'a given hint and a nonzero value are shown as is', code: "const el = mod.Stat({ value: 7, hint: 'per day' }); assert.deepStrictEqual(el.children, [{ type: 'strong', props: {}, children: ['7'] }, { type: 'span', props: {}, children: ['per day'] }]);" },
       ],
       hints: [
         'Give hint a destructuring default of "".',
@@ -344,14 +345,14 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       slug: 'quiz-interface-vs-inline',
       prompt: 'Why give props a named `interface ButtonProps` instead of typing them inline in the signature?',
       options: [
-        'Inline types are not allowed for destructured parameters',
-        'A named type can be exported and reused by callers, tests, and wrappers',
+        'Inline types are not allowed for destructured parameters in a function component',
+        'Named types can be exported and reused: the props are the public API',
         'Interfaces run faster than inline types',
-        'React checks named interfaces at runtime; inline types are erased',
+        'Inline types cannot have optional fields',
       ],
       answer: 1,
       explanation:
-        'Functionally they are the same to the compiler, and both are erased at runtime. The props are the component’s public API, and the named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.',
+        'Functionally they are the same to the compiler. The named interface earns its keep socially: a wrapper component can accept `ButtonProps & { icon: string }`, tests can import it, and the component’s API is greppable. Inline is fine for tiny private components.',
     }),
     ...variants(
       [
@@ -363,6 +364,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           cases: [
             { args: [{ label: 'Wifi', on: true }], expect: { type: 'button', props: { className: 'pill on', ariaPressed: true }, children: ['Wifi'] } },
             { args: [{ label: 'BT', on: false }], expect: { type: 'button', props: { className: 'pill', ariaPressed: false }, children: ['BT'] } },
+            { args: [{ label: 'Mute', on: false }], expect: {"type":"button","props":{"className":"pill","ariaPressed":false},"children":["Mute"]}, label: "off state" },
           ],
           sol: code`
             interface TogglePillProps { label: string; on: boolean }
@@ -376,6 +378,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             }
           `,
           hint: 'A ternary for the class; pass the boolean through for ariaPressed.',
+          hint2: "className: on ? 'pill on' : 'pill', ariaPressed: on, children: [label].",
           why: 'Booleans flow two ways here: converted to a presentation string (className) and passed raw where the consumer wants the boolean (aria). Keeping the raw value in props preserves information the class string has already flattened.',
         },
         {
@@ -400,6 +403,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               };
             }
           `,
+          nudge: "Clamp once into a local const and use that value everywhere the tree needs the percentage.",
           hint: 'Math.min(100, Math.max(0, percent)) before building the tree.',
           why: '`percent: number` cannot promise 0–100 — ranges are beyond the type system — so the component defends at the boundary. Types catch shape errors; runtime clamps catch value errors. You need both.',
         },
@@ -414,6 +418,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               args: [{ href: 'https://x.dev', text: 'Docs' }],
               expect: { type: 'a', props: { href: 'https://x.dev', target: '_blank', rel: 'noopener' }, children: ['Docs'] },
             },
+            { args: [{ href: 'http://a.test/b', text: 'A' }], expect: {"type":"a","props":{"href":"http://a.test/b","target":"_blank","rel":"noopener"},"children":["A"]}, label: "plain http is external too" },
           ],
           sol: code`
             interface SmartLinkProps { href: string; text: string }
@@ -427,6 +432,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             }
           `,
           hint: 'startsWith("http") decides which props object literal to build.',
+          hint2: "const props = href.startsWith('http') ? { href, target: '_blank', rel: 'noopener' } : { href };",
           why: 'Conditional PROPS (not just conditional classes): the two branches build structurally different objects, and the absent keys really are absent — matching how React treats undefined-vs-missing attributes differently in edge cases.',
         },
       ],
@@ -440,7 +446,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           difficulty: 2,
           starter: `${p.iface}\n\nexport function ${p.fn}(props: ${p.fn}Props) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -466,6 +472,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             }
           `,
           hint: 'Check count !== undefined — NOT truthiness, or 0 disappears.',
+          hint2: "children = count === undefined ? [label] : [label, ' (' + count + ')'], so a count of 0 still shows.",
           why: 'The "provided vs truthy" distinction in one drill: `if (count)` hides a real zero, `if (count !== undefined)` renders it. For optional numeric props, undefined is the only correct absence test.',
         },
         {
@@ -493,6 +500,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               return { type: 'em', props: { className: 'stock-' + status }, children: [text[status]] };
             }
           `,
+          nudge: "The status is a closed union, so a lookup table typed over that union covers every case at compile time.",
           hint: 'A Record<Stock, string> lookup; quoted keys where the literal has a dash.',
           why: 'Machine values ("in-stock") and human copy ("In stock") should never be the same string — the Record is the translation table, exhaustively checked. Keys with dashes just need quotes.',
         },
@@ -519,6 +527,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               };
             }
           `,
+          nudge: "Default max to 5, then turn value into a whole number of filled stars inside [0, max].",
           hint: 'Round first, then clamp (or clamp the rounded value); repeat builds both halves.',
           why: 'Numbers from ratings APIs are messy (4.6, -2 from bugs); the component normalizes once and derives both the accessible label and the visual from the SAME normalized value, so they can never disagree.',
         },
@@ -547,6 +556,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               return { type: 'div', props: { className: 'avatar' }, children: [initials] };
             }
           `,
+          nudge: "Split the trimmed name into words with /\\s+/ and filter out empty strings before choosing letters.",
           hint: 'trim, split on whitespace, branch on 0 / 1 / many words. First and LAST word (middle names skipped).',
           why: 'First + LAST word (not first two) is how real avatar initials work — "Grace Brewster Hopper" is GH. The three-way branch over word count is the kind of edge-case enumeration that belongs in a pure function with four tests, not inline JSX.',
         },
@@ -561,7 +571,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           difficulty: 2,
           starter: `${p.iface}\n\nexport function ${p.fn}(props: ${p.fn}Props) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -575,6 +585,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           cases: [
             { args: [{ icon: '🗑', label: 'Delete item' }], expect: { type: 'button', props: { ariaLabel: 'Delete item', className: 'icon-btn' }, children: ['🗑'] } },
             { args: [{ icon: '+', label: 'Add row' }], expect: { type: 'button', props: { ariaLabel: 'Add row', className: 'icon-btn' }, children: ['+'] } },
+            { args: [{ icon: 'x', label: 'Close dialog' }], expect: {"type":"button","props":{"ariaLabel":"Close dialog","className":"icon-btn"},"children":["x"]}, label: "another icon and label" },
           ],
           sol: code`
             interface IconButtonProps { icon: string; label: string }
@@ -584,6 +595,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             }
           `,
           hint: 'icon goes in children, label goes in ariaLabel.',
+          hint2: "return { type: 'button', props: { ariaLabel: label, className: 'icon-btn' }, children: [icon] };",
           why: 'Making `label` REQUIRED in the props type is accessibility enforced by the compiler: nobody can ship an unnamed icon button, because the component will not type-check without the screen-reader text.',
         },
         {
@@ -604,6 +616,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               return { type: 'span', props: { title: text }, children: [display] };
             }
           `,
+          nudge: "Text that already fits is returned whole; only longer text is cut and gets the ellipsis.",
           hint: 'slice(0, max - 1) + the ellipsis — the ellipsis itself occupies one of the max characters.',
           why: 'The full text survives in `title` (hover reveals it) while the child is bounded — truncation without information loss. The max-1 arithmetic is the detail: naive `slice(0, max) + "…"` produces max+1 characters.',
         },
@@ -628,6 +641,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
             }
           `,
           hint: 'floor-divide for minutes, % for seconds, padStart(2, "0") for the seconds.',
+          hint2: "const m = Math.floor(seconds / 60); const s = String(seconds % 60).padStart(2, '0'); label = m + ':' + s.",
           why: "padStart is the difference between '1:5' and '1:05' — the zero-padding every timer UI needs. Formatting lives in the component (a derivation), while state keeps raw seconds for arithmetic.",
         },
         {
@@ -655,6 +669,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
               };
             }
           `,
+          nudge: "Two steps: pick the symbol for the currency, then format cents / 100 with two decimals.",
           hint: 'Record<Currency, string> for the symbols; integer cents to display dollars at the edge.',
           why: 'The currency union + Record pair means an unsupported currency cannot reach the formatter, and adding one is a two-line change the compiler walks you through (union member + symbol entry).',
         },
@@ -669,7 +684,7 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
           difficulty: 2,
           starter: `${p.iface}\n\nexport function ${p.fn}(props: ${p.fn}Props) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -678,9 +693,9 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'A component takes `compact?: boolean`. A teammate proposes `mode?: "compact" | "comfortable" | "spacious"` instead. When is the union the better call?',
       options: [
         'Never — booleans are simpler',
-        'When a third mode is plausible, or two booleans could conflict',
-        'When the value comes from the server, since booleans do not survive JSON',
-        'When the component has children',
+        'When a third variant is likely; two booleans allow impossible combinations',
+        'Unions render faster',
+        'When the component has children, since booleans cannot be passed alongside them',
       ],
       answer: 1,
       explanation:
@@ -691,8 +706,8 @@ const toneClass: Record<Tone, string> = { ok: 'green', warn: 'amber', danger: 'r
       prompt: 'Why do teams type props as `Readonly<Props>` (or rely on React’s convention that props are immutable)?',
       options: [
         'It makes rendering faster',
-        'It turns a write to the owner’s data into a compile error',
-        'React skips diffing readonly props, since the type says they never change',
+        'Mutating props corrupts the owner\'s data; `readonly` makes it a compile error',
+        'Readonly props use less memory, because React can share them between renders safely',
         'It is required for JSX',
       ],
       answer: 1,

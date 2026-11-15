@@ -33,10 +33,10 @@ Line 1 handles the case JSON makes easy to forget: \`req.body.username\` can be 
       title: 'Allowlist or blocklist?',
       prompt: 'Why is allowlist validation ("value must match this exact shape") preferred over blocklist filtering ("reject values containing known-bad substrings")?',
       options: [
-        'Allowlists are faster to execute, because the first matching rule ends the check for most inputs',
-        'An allowlist describes the one legal shape, so input nobody anticipated is rejected',
-        'Blocklists cannot be written as regular expressions, so they miss anything that needs pattern matching',
-        'A blocklist can only inspect strings, while an allowlist can also validate numbers and dates',
+        'Allowlists are faster to execute, since they need fewer comparisons per value',
+        'An allowlist describes the one legal shape, so unforeseen input fails closed',
+        'Blocklists cannot be written with regular expressions',
+        'Allowlists work on numbers while blocklists only work on strings',
       ],
       answer: 1,
       skills: ['crud-validation'],
@@ -49,9 +49,9 @@ Line 1 handles the case JSON makes easy to forget: \`req.body.username\` can be 
       prompt: 'Which parts of an incoming HTTP request can an attacker set to arbitrary values?',
       options: [
         'Only the request body',
-        'Only the query string and the body; the URL path is fixed by the page the user is on',
-        'The body, query string, URL path, headers and cookies',
-        'The body and query string, but not headers or cookies',
+        'Only the query string and the body, since the browser sets the headers',
+        'Every part of the request: body, query, path, headers and cookies',
+        'Nothing, if the frontend has client-side validation',
       ],
       answer: 2,
       skills: ['crud-validation'],
@@ -182,7 +182,7 @@ Line 1 handles the case JSON makes easy to forget: \`req.body.username\` can be 
               return allowed.includes(value) ? value : fallback;
             }
           `,
-          hints: ['Array.includes uses strict comparison, which is exactly what you want here.'],
+          hints: ["Only two outcomes: the value itself, or the fallback. One membership test decides which.", 'Array.includes uses strict comparison, which is exactly what you want here.'],
           why: 'When a parameter selects BEHAVIOR (a sort column, a locale, a template name), string-shape validation is not enough — the only safe check is membership in the exact menu you support. Returning a fallback instead of throwing is the right call for optional parameters like sorting; required parameters should fail loudly instead.',
         },
         {
@@ -332,10 +332,10 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
       title: 'Which replacement goes first?',
       prompt: 'When writing an HTML escaper with sequential replacements, why must `&` be replaced before `<`, `>`, and the quotes?',
       options: [
-        'Because `&` is the most dangerous character: left unescaped, it lets an attacker open a script tag on its own',
-        'The other replacements produce entities that contain `&`, and a later pass would escape those again',
+        'Because & is the most dangerous character',
+        'Its own entities (&lt;, &quot;) contain &, so escaping & later corrupts them',
         'The order makes no difference',
-        'Browsers decode `&` entities before they parse tags and attributes, so the escaper has to work in the same order',
+        'Because browsers parse attribute values before they parse the text content',
       ],
       answer: 1,
       skills: ['injection-defense'],
@@ -348,7 +348,7 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
       prompt: 'A comment system must display user comments in HTML. Where should HTML escaping happen?',
       options: [
         'Escape before saving to the database, so the database is always safe',
-        'Escape at render time, in the template; store the raw text',
+        'Store the raw text; escape at render time in the HTML template',
         'Escape in the browser with client-side JavaScript before submitting',
         'Both before saving and at render time, for defense in depth',
       ],
@@ -418,7 +418,7 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
               return s.trim().replace(/\\s+/g, ' ');
             }
           `,
-          hints: ['\\s matches spaces, tabs, and newlines; + groups a whole run into one match.'],
+          hints: ['\\s matches spaces, tabs, and newlines; + groups a whole run into one match.', "text.trim().replace(/\\s+/g, ' ') does both steps; the g flag matters, or only the first run is collapsed."],
           why: 'Normalizing before storing means "Ada Lovelace" and "Ada   Lovelace" cannot become two different display names, search keys, or audit-log entries. Doing it server-side (not just in the form) matters because the form is optional for an attacker.',
         },
         {
@@ -440,7 +440,7 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
               return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) ? email : null;
             }
           `,
-          hints: ['Order: trim and lowercase first, then test — validating the raw value would reject " x@y.test " that normalization would have fixed.'],
+          hints: ['Order: trim and lowercase first, then test — validating the raw value would reject " x@y.test " that normalization would have fixed.', "Non-strings return null before any string method runs; after trim().toLowerCase(), test the cleaned value with the regex from the prompt."],
           why: 'Email is an identity key: if signup stores "Ada@Example.com" and login compares against "ada@example.com", the user is locked out — or worse, two accounts exist for one mailbox and a password reset goes to the "other" one. Canonicalize once at the boundary and every later comparison becomes trivial.',
         },
         {
@@ -460,7 +460,7 @@ Alongside escaping sits **normalization**: trimming whitespace, lowercasing emai
               return s.replace(/[\\u0000-\\u0008\\u000b-\\u001f\\u007f]/g, '');
             }
           `,
-          hints: ['Build the ranges so they skip \\u0009 (tab) and \\u000a (newline): 0-8, then 0b-1f, plus 7f.'],
+          hints: ['Build the ranges so they skip \\u0009 (tab) and \\u000a (newline): 0-8, then 0b-1f, plus 7f.', "One character class with three ranges, used with replace and the g flag: /[\\u0000-\\u0008\\u000b-\\u001f\\u007f]/g."],
           why: 'Control characters are a quiet injection channel: a null byte can truncate strings in C-based layers, and ESC sequences let attacker text recolor or rewrite a terminal when an operator cats a log. Stripping them (while keeping the two whitespace controls humans actually type) removes the channel without mangling legitimate text.',
         },
         {

@@ -206,6 +206,7 @@ The sliding window counter keeps the count for the previous and current fixed wi
       tests: [
         t('exact window', "assert.equal(typeof mod.createSlidingLogLimiter, 'function', 'export createSlidingLogLimiter'); let t = 0; const l = mod.createSlidingLogLimiter({ limit: 2, windowMs: 1000, now: () => t }); assert.equal(l.allow('u'), true); t = 400; assert.equal(l.allow('u'), true); t = 999; assert.equal(l.allow('u'), false); t = 1000; assert.equal(l.allow('u'), true, 'the t=0 entry has left the window'); assert.equal(l.size('u'), 2);"),
         t('rejections are not logged; keys independent', "let t = 0; const l = mod.createSlidingLogLimiter({ limit: 1, windowMs: 100, now: () => t }); l.allow('a'); for (t = 10; t < 100; t += 10) assert.equal(l.allow('a'), false); assert.equal(l.size('a'), 1); t = 100; assert.equal(l.allow('a'), true); assert.equal(l.allow('b'), true); assert.equal(l.size('zzz'), 0);"),
+        t("size does not prune", "let t = 0; const l = mod.createSlidingLogLimiter({ limit: 3, windowMs: 100, now: () => t }); l.allow('a'); t = 10; l.allow('a'); t = 5000; assert.equal(l.size('a'), 2, 'size only reports what is stored'); assert.equal(l.allow('a'), true); assert.equal(l.size('a'), 1, 'allow pruned the old entries');"),
       ],
       hints: ['Filter the timestamps that are still inside the window.', 'Push only when allowed.'],
       skills: ['rate-limiting'],
@@ -269,6 +270,7 @@ The sliding window counter keeps the count for the previous and current fixed wi
       tests: [
         t('weights the previous window', "assert.equal(typeof mod.createSlidingCounterLimiter, 'function', 'export createSlidingCounterLimiter'); let t = 900; const l = mod.createSlidingCounterLimiter({ limit: 10, windowMs: 1000, now: () => t }); let n = 0; for (let i = 0; i < 12; i++) if (l.allow('u')) n++; assert.equal(n, 10); t = 1500; n = 0; for (let i = 0; i < 10; i++) if (l.allow('u')) n++; assert.equal(n, 5, 'half of the previous 10 still counts'); t = 2000; n = 0; for (let i = 0; i < 10; i++) if (l.allow('u')) n++; assert.equal(n, 5, 'previous window had 5'); t = 5000; n = 0; for (let i = 0; i < 12; i++) if (l.allow('u')) n++; assert.equal(n, 10, 'old windows are forgotten');"),
         t('keys are independent', "let t = 0; const l = mod.createSlidingCounterLimiter({ limit: 1, windowMs: 1000, now: () => t }); assert.equal(l.allow('a'), true); assert.equal(l.allow('a'), false); assert.equal(l.allow('b'), true);"),
+        t("weight uses the time left in the window", "let t = 0; const l = mod.createSlidingCounterLimiter({ limit: 4, windowMs: 100, now: () => t }); let n = 0; for (let i = 0; i < 6; i++) if (l.allow('u')) n++; assert.equal(n, 4); t = 125; n = 0; for (let i = 0; i < 5; i++) if (l.allow('u')) n++; assert.equal(n, 1, 'estimate is 4 * 75 / 100 = 3, so one more fits');"),
       ],
       hints: ['Roll the window forward before estimating.', 'Only increment curr when the request is allowed.'],
       skills: ['rate-limiting'],
@@ -424,7 +426,7 @@ Either way, mark the decision as **degraded** and alert on it, with a short time
       prompt: 'The limiter\'s counter store times out. For the endpoint that sends SMS verification codes (each costs money and can be abused to spam phones), what should the limiter do?',
       options: [
         'Fail closed: reject (or fall back to a strict local limit) and alert',
-        'Fail open: allow every request until the store recovers',
+        'Fail open: allow every request, unlimited, until the shared counter store recovers',
         'Retry the store call forever before answering',
         'Return 500 for all endpoints in the API',
       ],
@@ -515,6 +517,8 @@ Either way, mark the decision as **degraded** and alert on it, with a short time
       `,
       tests: [
         t('counts and expires', "assert.equal(typeof mod.createCounterStore, 'function', 'export createCounterStore'); let t = 0; const s = mod.createCounterStore({ now: () => t }); assert.equal(s.incr('k', 100), 1); t = 50; assert.equal(s.incr('k', 100), 2); assert.equal(s.get('k'), 2); t = 99; assert.equal(s.get('k'), 2); t = 100; assert.equal(s.get('k'), 0, 'expired: the TTL is not extended by later incr calls'); assert.equal(s.incr('k', 100), 1); assert.equal(s.get('missing'), 0);"),
+        t("keys expire independently", "let t = 0; const s = mod.createCounterStore({ now: () => t }); s.incr('a', 50); s.incr('b', 200); s.incr('b', 10); t = 49; assert.equal(s.get('a'), 1); t = 50; assert.equal(s.get('a'), 0, 'a expires at exactly now() >= expiresAt'); assert.equal(s.get('b'), 2); t = 199; assert.equal(s.get('b'), 2, 'the second incr kept the first expiry'); t = 200; assert.equal(s.get('b'), 0);"),
+        t("a new window after expiry uses the new ttl", "let t = 0; const s = mod.createCounterStore({ now: () => t }); assert.equal(s.incr('k', 10), 1); t = 10; assert.equal(s.incr('k', 500), 1); t = 400; assert.equal(s.incr('k', 1), 2); t = 509; assert.equal(s.get('k'), 2); t = 510; assert.equal(s.get('k'), 0);"),
       ],
       hints: ['Store { count, expiresAt } per key.', 'Treat an expired entry exactly like a missing one.'],
       skills: ['rate-limiting', 'caching'],
@@ -572,6 +576,7 @@ Either way, mark the decision as **degraded** and alert on it, with a short time
       tests: [
         t('passes through healthy decisions', "assert.equal(typeof mod.withFailurePolicy, 'function', 'export withFailurePolicy'); const d = mod.withFailurePolicy((k) => k === 'ok', 'closed'); assert.deepStrictEqual(d('ok'), { allowed: true, degraded: false }); assert.deepStrictEqual(d('no'), { allowed: false, degraded: false }); assert.equal(d.degradedCount, 0);"),
         t('open vs closed on failure', "const down = () => { throw new Error('ETIMEDOUT'); }; const open = mod.withFailurePolicy(down, 'open'); const closed = mod.withFailurePolicy(down, 'closed'); assert.deepStrictEqual(open('k'), { allowed: true, degraded: true }); assert.deepStrictEqual(closed('k'), { allowed: false, degraded: true }); closed('k'); assert.equal(closed.degradedCount, 2); assert.equal(open.degradedCount, 1);"),
+        t("passes the key and counts only failures", "const seen = []; let up = true; const d = mod.withFailurePolicy((k) => { seen.push(k); if (!up) throw new Error('down'); return k.startsWith('ok'); }, 'open'); assert.deepStrictEqual(d('ok-1'), { allowed: true, degraded: false }); up = false; assert.deepStrictEqual(d('bad'), { allowed: true, degraded: true }); up = true; assert.deepStrictEqual(d('no'), { allowed: false, degraded: false }); assert.equal(d.degradedCount, 1); assert.deepStrictEqual(seen, ['ok-1', 'bad', 'no']); const other = mod.withFailurePolicy(() => true, 'closed'); assert.equal(other.degradedCount, 0, 'each wrapper has its own counter');"),
       ],
       hints: ['try/catch around check(key).', 'Functions are objects, so you can attach a counter property.'],
       skills: ['reliability', 'higher-order-functions'],

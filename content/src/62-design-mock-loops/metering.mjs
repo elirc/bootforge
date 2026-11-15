@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, coldAttempt } from './_mock.mjs';
 
 const M = 'metering';
 const H = 3600000;
@@ -207,19 +207,19 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
     steps: [
       { text: '**Requirements.** Per-call and per-GB billing, near-real-time dashboard, warnings and blocks at plan limits, exact invoices. Hidden: late and duplicate events, monthly quotas, accuracy over freshness, disputes need evidence.',
         question: 'Which requirement rules out "just increment a counter per call"?',
-        options: ['Exact invoices with duplicated and late events', 'A near-real-time dashboard', 'Warnings at plan limits'], answer: 0 },
+        options: ['Exact invoices with duplicated and late events', 'A near-real-time usage dashboard per tenant', 'Warnings at plan limits'], answer: 0 },
       { text: '**Numbers.** 50k events per second at peak, roughly 1.7 billion events a day at a 40% average. At 200 bytes each that is about 350 GB a day, about 10 TB for 30 days of raw retention.',
         question: 'Where do raw events live for 30 days?',
-        options: ['A durable log plus cheap columnar or object storage', 'The primary Postgres database', 'Only in memory on the API nodes'], answer: 0 },
+        options: ['A durable log plus cheap columnar or object storage', 'The primary Postgres database', 'Only in memory on the API nodes, flushed every hour'], answer: 0 },
       { text: '**Pipeline.** API nodes emit `{ event_id, tenant, meter, qty, at }` to a durable log. An aggregator dedupes by `event_id`, rolls up per (tenant, meter, hour), and writes hourly rollups to the billing store. The dashboard reads rollups plus the current partial hour.',
         question: 'A batch of March events shows up on April 1 at 05:00, three hours after the March cutoff. What does the aggregator do?',
-        options: ['Records them as adjustments billed on April\'s invoice', 'Adds them to the already-sent March invoice', 'Drops them'], answer: 0 },
+        options: ['Records them as adjustments billed on April\'s invoice', 'Adds them to the already-sent March invoice and emails it again', 'Drops them'], answer: 0 },
       { text: '**Periods.** A period closes at a cutoff (say 2 hours after month end, the watermark plus allowed lateness). Invoices use only closed periods. Late events become adjustment lines with their original period noted.',
         question: 'How do quota checks stay under 5 ms at 50k per second?',
-        options: ['In-memory counters per API node, synced every few seconds', 'A transaction on one counter row per tenant', 'Ask the aggregator synchronously'], answer: 0 },
+        options: ['In-memory counters per API node, synced every few seconds', 'A transaction on one counter row per tenant, for every event', 'Ask the aggregator synchronously'], answer: 0 },
       { text: '**Quotas.** Each node keeps local counts and syncs with a central store every few seconds; the worst-case overage is roughly (nodes - 1) x per-node rate x sync interval, which you state and accept as the soft limit. A hard stop comes from the authoritative rollups (or a periodic exact check) for the strict-limit plans.',
         question: 'A customer disputes their bill. What do you show them?',
-        options: ['The closed-period rollups, reproducible from deduplicated raw events', 'The dashboard numbers', 'An apology and a refund'], answer: 0 },
+        options: ['The closed-period rollups, reproducible from deduplicated raw events', 'The dashboard numbers', 'An apology and a refund for the whole month, issued automatically'], answer: 0 },
       { text: '**Wrap-up, senior extension.** Hot tenants get their own log partitions; billing is re-runnable from raw events for any closed period, which is the dispute answer; the dedupe window is sized from memory (case deep dive); and enforcement fails open for short outages on paid plans but closed for free tiers.' },
     ],
     hints: ['Log, dedupe, roll up, close periods, and keep enforcement separate from billing.'],
@@ -269,7 +269,7 @@ Line by line: \`e1\` happened in March and arrived before the cutoff, so it is b
     ]),
     starter: S('quotaDecision(usage, limits, policy)'),
     solution: SOL_QUOTA,
-    hints: ['`limits.soft ?? limits.hard` handles the missing warning tier.'],
+    hints: ['`limits.soft ?? limits.hard` handles the missing warning tier.', "Compute `after = used + requested` once, then check the tiers in order: within the warning limit, between warning and hard, and above hard, where `policy` decides between blocking and charging overage."],
     explanation: 'A request that would cross the hard limit is the interesting case: free plans block it, paid plans usually allow it and bill overage, because blocking a paying customer\'s production traffic is worse than an overage line. The decision is pure, so it can run in memory on every API node.',
     skills: ['rate-limiting'],
     reviewOf: ref(M, 'metering-answer', 'local-counter-drift'),
@@ -481,13 +481,13 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
     steps: [
       { text: '**Interviewer:** "A bug made the aggregator re-read the last 6 hours of the log. Are customers double billed?" The in-memory dedupe window is 1 hour.',
         question: 'Which events can be counted twice in the live rollups?',
-        options: ['Events older than the 1-hour window, which the dedupe set has forgotten', 'None, because every event has an id', 'Only events from the busiest tenant'], answer: 0 },
+        options: ['Events older than the 1-hour window, which the dedupe set has forgotten', 'None, because every event has an id and those ids are never reused anywhere', 'Only events from the busiest tenant'], answer: 0 },
       { text: 'The live rollups may double count 5 of the 6 hours. But invoices are built at period close by **re-deduping the raw events** for the whole period, so the invoice is right; only the dashboard is temporarily high. You also detect it: compare live rollups with a recount for those hours and alert on a mismatch above 0.1%.',
         question: 'One tenant produces 30% of all events. What breaks first?',
-        options: ['The log partition and aggregator for that tenant\'s key', 'The invoice email', 'The quota warning thresholds'], answer: 0 },
+        options: ['The log partition and aggregator for that tenant\'s key', 'The invoice email', 'The quota warning thresholds and the plan limits per tenant'], answer: 0 },
       { text: 'Partitioning by tenant puts 15k events per second on one partition. Split hot tenants by `tenant + meter + hash(event_id) % k` for ingestion, and merge their partial rollups when writing the hour. Dedupe still works because one event id always hashes to the same sub-partition.',
         question: 'What should the dashboard show while the replay is being fixed?',
-        options: ['The live number with a "recalculating" note, then the recount', 'Nothing until the month closes', 'The previous month\'s numbers'], answer: 0 },
+        options: ['The live number with a "recalculating" note, then the recount', 'Nothing until the month closes and the invoice becomes final', 'The previous month\'s numbers'], answer: 0 },
       { text: 'Honesty beats silence: mark the affected hours, recount them from raw events, and replace the rollups. Invoices never saw the bad numbers because they read only closed, re-deduped periods.' },
     ],
     hints: ['The window is shorter than the replay; the closed-period path re-dedupes everything.'],
@@ -662,4 +662,4 @@ In graduated mode the loop walks each tier up to its \`upTo\`, so 9,000 units ar
   }),
 ]);
 
-export default module_(M, 'Case 2: Usage Metering & Quotas', [meteringAnswer, meteringDeepDive]);
+export default module_(M, 'Case 2: Usage Metering & Quotas', [coldAttempt(meteringAnswer, 'Usage metering'), meteringAnswer, meteringDeepDive]);

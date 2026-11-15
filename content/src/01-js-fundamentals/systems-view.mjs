@@ -41,7 +41,7 @@ Line by line: a missing variable is reported as \`null\` rather than guessed. \`
 
 ### Why "consistent" matters at scale
 
-On one laptop a random coin flip for a feature flag looks fine. Behind a load balancer, a user's next request may land on a different machine, and the feature would flicker on and off. The deterministic bucket solves this. A pure function of the user id gives every machine the same answer without them talking to each other. That idea returns later in system design under the name *consistent hashing*.
+On one laptop a random coin flip for a feature flag looks fine. Behind a load balancer, a user's next request may land on a different machine, and the feature would flicker on and off. The deterministic bucket solves this. A pure function of the user id gives every machine the same answer without them talking to each other. That idea, *stable (deterministic) hashing*, returns again and again in system design, from feature-flag rollouts to choosing which shard holds a record. (Its more elaborate cousin, consistent hashing, also keeps most keys in place when machines are added or removed.)
 
 ### Common mistakes
 

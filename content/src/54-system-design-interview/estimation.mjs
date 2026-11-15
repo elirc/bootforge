@@ -114,7 +114,7 @@ Line by line: 5M pastes a day at 10 KB is 50 GB a day. Times 365 is about 18 TB,
         return Math.ceil(perDay / 86400);
       }
     `,
-    hints: ['A day has 24 x 60 x 60 seconds.'],
+    hints: ['A day has 24 x 60 x 60 seconds.', "Divide by 86,400 and apply `Math.ceil` to the result, so any fraction of a request per second rounds up."],
     explanation: 'Rounding up is the provisioning habit: 11.6 requests per second needs capacity for 12. The exact divisor matters when an interviewer checks your math, while the 100,000 shortcut is for speaking.',
     skills: ['capacity-estimation'],
   }),
@@ -150,7 +150,7 @@ Line by line: 5M pastes a day at 10 KB is 50 GB a day. Times 365 is about 18 TB,
         return { bytes, tb: Math.round((bytes / 1e12) * 10) / 10 };
       }
     `,
-    hints: ['Multiply everything first, then convert to terabytes and round.'],
+    hints: ['Multiply everything first, then convert to terabytes and round.', "Return `{ bytes, tb: Math.round((bytes / 1e12) * 10) / 10 }`: round only the terabytes, never `bytes`."],
     explanation: 'A billion 200-byte events a day kept five years with three replicas is about 1,095 TB, over a petabyte, which immediately rules out a single database and points to partitioned or tiered storage. One line of arithmetic, one big design decision.',
     skills: ['capacity-estimation'],
     reviewOf: ref(M, 'traffic-storage', 'estimate-sheet'),
@@ -374,7 +374,7 @@ Line by line: a server that benchmarks at 1,000 QPS is only trusted with 700. Pe
       { text: '20% of 20 GB is **4 GB**. Cache servers store keys, pointers, and expiry data per entry.',
         question: 'With a 1.3x overhead factor, how much memory do you need?', options: ['About 5.2 GB', 'About 4 GB', 'About 26 GB'], answer: 0 },
       { text: '4 GB x 1.3 = **5.2 GB**, which fits in one 16 GB node with room to grow.',
-        question: 'How many cache nodes should you run?', options: ['Two, so losing one does not send every read to the database', 'One, because the data fits', 'Ten, one per million products'], answer: 0 },
+        question: 'How many cache nodes should you run?', options: ['Two, so losing one does not send every read to the database', 'One, because the data fits', 'Ten, one per million products, so each node holds its own slice'], answer: 0 },
       { text: 'Two nodes (or one primary and one replica): capacity says one, **availability** says two. If the only cache node dies, the database suddenly sees every read, which is the classic cache-stampede outage. State both reasons out loud.' },
     ],
     hints: ['Total, hot fraction, overhead, redundancy.'],
@@ -445,7 +445,7 @@ Line by line: a server that benchmarks at 1,000 QPS is only trusted with 700. Pe
         return { shards: Math.max(byStorage, byWrites), boundBy: byWrites > byStorage ? 'writes' : 'storage' };
       }
     `,
-    hints: ['Compute both counts, then compare.'],
+    hints: ['Compute both counts, then compare.', "Use `Math.ceil` for both `totalBytes / bytesPerShard` and `writeQps / writeQpsPerShard`. On a tie, `boundBy` is `'storage'`."],
     explanation: 'A location-tracking system with 125k writes per second and only 1 TB of data needs 13 shards for writes but 1 for storage. Naming the binding constraint tells the interviewer you know which resource you are actually scaling.',
     skills: ['capacity-estimation', 'partitioning'],
     reviewOf: ref(M, 'capacity-planning', 'plan-capacity'),

@@ -1,158 +1,102 @@
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api, errMsg, type SearchResult } from '../api';
+import { api, type SearchResult } from '../api';
 import { useTheme } from '../theme';
-import { Icon, type IconName } from '../icons';
-import './command-palette.css';
+import './palette.css';
 
-type Entry = { key: string; label: string; detail?: string; icon: IconName; group: 'Commands' | 'Lessons' | 'Exercises'; run: () => void };
-type SearchState = { term: string; items: SearchResult[]; error: string };
-
-/** Results shown per kind; the server returns at most 60 in total. */
-const RESULT_CAP = 25;
-const FOCUSABLE = 'input, button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
+interface Action { id: string; label: string; hint: string; run: () => void }
+type Option = { kind: 'action'; action: Action } | { kind: 'result'; result: SearchResult };
 
 /**
- * Search lessons and exercises, or jump somewhere. Opened from the topbar button, Ctrl+K, or "/".
- * Mounted only while open: on unmount focus returns to whatever had it before (usually the trigger).
+ * Ctrl+K / ⌘K command palette (C7): curriculum search (courses first, then lessons, then exercises) plus
+ * app actions. Opened from anywhere, including the "Search" button in the top bar.
  */
-export function CommandPalette({ onClose, initialQuery = '' }: { onClose: () => void; /** Pre-filled search text (old /courses?q= links). */ initialQuery?: string }) {
+export function CommandPalette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const navigate = useNavigate();
   const { theme, toggle } = useTheme();
-  const listId = useId();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const inputRef = useRef<HTMLInputElement>(null);
-  const listRef = useRef<HTMLDivElement>(null);
-  const [returnTo] = useState(() => document.activeElement as HTMLElement | null);
-  const [query, setQuery] = useState(initialQuery);
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<SearchResult[]>([]);
+  const [searching, setSearching] = useState(false);
   const [active, setActive] = useState(0);
-  const [search, setSearch] = useState<SearchState | null>(null);
-  const [retry, setRetry] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLUListElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
 
-  useEffect(() => {
-    inputRef.current?.focus();
-    const { overflow } = document.body.style;
-    document.body.style.overflow = 'hidden';
-    return () => {
-      document.body.style.overflow = overflow;
-      // Back to the trigger (or the editor the shortcut was pressed in), unless navigation removed it.
-      if (returnTo && document.contains(returnTo)) returnTo.focus({ preventScroll: true });
-    };
-  }, [returnTo]);
-
-  // Same debounce and "results belong to the current term" rule as the old dashboard search box.
-  const term = query.trim();
-  useEffect(() => {
-    let cancelled = false;
-    setSearch(null);
-    if (term.length < 2) return;
-    const timeout = window.setTimeout(() => {
-      api.search(term).then((items) => { if (!cancelled) setSearch({ term, items, error: '' }); })
-        .catch((e) => { if (!cancelled) setSearch({ term, items: [], error: errMsg(e) }); });
-    }, 250);
-    return () => { cancelled = true; window.clearTimeout(timeout); };
-  }, [term, retry]);
-  const current = search && search.term === term ? search : null;
-  const searching = term.length >= 2 && !current;
-
-  const go = (to: string) => () => { onClose(); navigate(to); };
-  const commands: Entry[] = useMemo(() => [
-    { key: 'today', label: 'Go to Today', icon: 'today', group: 'Commands', run: go('/') },
-    { key: 'path', label: 'Go to Path', detail: 'All courses', icon: 'path', group: 'Commands', run: go('/courses') },
-    { key: 'practice', label: 'Go to Practice', icon: 'practice', group: 'Commands', run: go('/practice') },
-    { key: 'review', label: 'Start daily review', icon: 'review', group: 'Commands', run: go('/practice?mode=daily&start=1') },
-    { key: 'projects', label: 'Go to Projects', icon: 'projects', group: 'Commands', run: go('/projects') },
-    { key: 'progress', label: 'Go to Progress', icon: 'progress', group: 'Commands', run: go('/progress') },
-    { key: 'library', label: 'Open bookmarks and notes', icon: 'library', group: 'Commands', run: go('/progress?tab=library') },
-    { key: 'playground', label: 'Go to Playground', icon: 'playground', group: 'Commands', run: go('/playground') },
-    { key: 'settings', label: 'Open settings', detail: 'Daily goal, theme, backups', icon: 'settings', group: 'Commands', run: go('/progress?tab=settings') },
-    { key: 'theme', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', detail: 'Toggle theme', icon: theme === 'dark' ? 'sun' : 'moon', group: 'Commands', run: () => { toggle(); onClose(); } },
+  const go = (url: string) => { onClose(); navigate(url); };
+  const actions: Action[] = useMemo(() => [
+    { id: 'review', label: 'Start daily review', hint: 'Due reviews, most overdue first', run: () => go('/practice?mode=daily&start=1') },
+    { id: 'today', label: 'Go to Today', hint: 'Your queue for today', run: () => go('/') },
+    { id: 'courses', label: 'Browse courses', hint: 'The course catalog', run: () => go('/courses') },
+    { id: 'practice', label: 'Custom practice', hint: 'Build a drill by course, format and difficulty', run: () => go('/practice') },
+    { id: 'notes', label: 'Open notes', hint: 'Every lesson note you wrote', run: () => go('/notes') },
+    { id: 'progress', label: 'Go to Progress', hint: 'Stats, skills, mastery map', run: () => go('/progress') },
+    { id: 'map', label: 'Open the mastery map', hint: 'Modules × lessons, coloured by how you solved them', run: () => go('/progress/map') },
+    { id: 'week', label: 'This week', hint: 'Weekly review', run: () => go('/progress/week') },
+    { id: 'theme', label: theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme', hint: 'Toggle theme', run: () => { toggle(); onClose(); } },
+    { id: 'settings', label: 'Go to settings', hint: 'Backups, export, daily goal', run: () => go('/settings') },
+    { id: 'playground', label: 'Open the playground', hint: 'Scratch code runner', run: () => go('/playground') },
   ], [theme]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const entries = useMemo(() => {
-    const words = term.toLowerCase().split(/\s+/).filter(Boolean);
-    const matching = words.length ? commands.filter((c) => words.every((w) => `${c.label} ${c.detail ?? ''}`.toLowerCase().includes(w))) : commands;
-    const results = (current?.items ?? []);
-    const toEntry = (r: SearchResult, i: number): Entry => ({
-      key: `${r.kind}-${i}-${r.url}`, label: r.title, detail: r.courseTitle, icon: r.kind === 'lesson' ? 'book' : 'practice',
-      group: r.kind === 'lesson' ? 'Lessons' : 'Exercises', run: go(r.url),
-    });
-    return [
-      ...matching,
-      ...results.filter((r) => r.kind === 'lesson').slice(0, RESULT_CAP).map(toEntry),
-      ...results.filter((r) => r.kind === 'exercise').slice(0, RESULT_CAP).map(toEntry),
-    ];
-  }, [term, current, commands]); // eslint-disable-line react-hooks/exhaustive-deps
+  const term = query.trim().toLowerCase();
+  const matchedActions = term ? actions.filter((action) => action.label.toLowerCase().includes(term) || action.hint.toLowerCase().includes(term)) : actions;
+  const options: Option[] = [...matchedActions.slice(0, term ? 4 : actions.length).map((action) => ({ kind: 'action' as const, action })), ...results.map((result) => ({ kind: 'result' as const, result }))];
 
-  // A new term starts at the top; arriving results keep the highlight where it is, clamped to the list.
-  useEffect(() => { setActive(0); }, [term]);
-  const activeIndex = Math.min(active, Math.max(0, entries.length - 1));
-  const optionId = (i: number) => `${listId}-opt-${i}`;
   useEffect(() => {
-    document.getElementById(optionId(activeIndex))?.scrollIntoView({ block: 'nearest' });
-  }, [activeIndex, entries.length]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (!open) return;
+    returnFocus.current = document.activeElement as HTMLElement | null;
+    setQuery(''); setResults([]); setActive(0);
+    window.requestAnimationFrame(() => inputRef.current?.focus());
+    return () => { returnFocus.current?.focus?.(); };
+  }, [open]);
 
-  const onKeyDown = (e: ReactKeyboardEvent) => {
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); onClose(); return; }
-    if (e.key === 'Tab') {
-      // Focus trap: cycle between the dialog's own controls.
-      const focusable = [...(dialogRef.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
-      if (!focusable.length) return;
-      const first = focusable[0], last = focusable[focusable.length - 1];
-      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
-      return;
-    }
-    if (e.target !== inputRef.current) return;
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      if (!entries.length) return;
-      const step = e.key === 'ArrowDown' ? 1 : -1;
-      setActive((activeIndex + step + entries.length) % entries.length);
-    } else if (e.key === 'Home' && e.ctrlKey) { e.preventDefault(); setActive(0); }
-    else if (e.key === 'End' && e.ctrlKey) { e.preventDefault(); setActive(Math.max(0, entries.length - 1)); }
-    else if (e.key === 'Enter') {
-      e.preventDefault();
-      entries[activeIndex]?.run();
-    }
+  useEffect(() => {
+    if (!open) return;
+    setActive(0);
+    if (term.length < 2) { setResults([]); setSearching(false); return; }
+    let cancelled = false;
+    setSearching(true);
+    const timer = window.setTimeout(() => {
+      api.search(term).then((list) => { if (!cancelled) setResults(list.slice(0, 30)); })
+        .catch(() => { if (!cancelled) setResults([]); })
+        .finally(() => { if (!cancelled) setSearching(false); });
+    }, 120);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [term, open]);
+
+  useEffect(() => {
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
+
+  if (!open) return null;
+  const choose = (option: Option | undefined) => {
+    if (!option) return;
+    if (option.kind === 'action') option.action.run();
+    else go(option.result.url);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape') { event.preventDefault(); onClose(); }
+    else if (event.key === 'ArrowDown') { event.preventDefault(); setActive((i) => Math.min(options.length - 1, i + 1)); }
+    else if (event.key === 'ArrowUp') { event.preventDefault(); setActive((i) => Math.max(0, i - 1)); }
+    else if (event.key === 'Enter') { event.preventDefault(); choose(options[active]); }
+    else if (event.key === 'Tab') event.preventDefault(); // focus stays in the palette
   };
 
-  let status = '';
-  if (searching) status = 'Searching lessons and exercises…';
-  else if (current?.error) status = `Search failed: ${current.error}`;
-  else if (current && !current.items.length) status = `No lessons or exercises match “${term}”.`;
-  else if (current) status = `${current.items.length >= 60 ? 'Top ' : ''}${current.items.length} ${current.items.length === 1 ? 'match' : 'matches'}.`;
-  else if (term.length === 1) status = 'Type one more letter to search lessons and exercises.';
-
-  let lastGroup = '';
-  return <div className="palette-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-    <div className="palette" role="dialog" aria-modal="true" aria-label="Search and commands" ref={dialogRef} onKeyDown={onKeyDown}>
-      <div className="palette-input-row">
-        <Icon name="search" size={18} />
-        <input ref={inputRef} className="palette-input" type="text" value={query} onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search lessons and exercises, or type a command" aria-label="Search lessons, exercises and commands"
-          role="combobox" aria-expanded={entries.length > 0} aria-controls={listId} aria-autocomplete="list"
-          aria-activedescendant={entries.length ? optionId(activeIndex) : undefined} autoComplete="off" spellCheck={false} />
-        <button type="button" className="palette-close" onClick={onClose} aria-label="Close search"><Icon name="close" size={16} /></button>
-      </div>
-      <div className="palette-list" role="listbox" id={listId} ref={listRef} aria-label="Results">
-        {entries.map((entry, i) => {
-          const heading = entry.group !== lastGroup ? entry.group : '';
-          lastGroup = entry.group;
-          return <div key={entry.key} role="presentation">
-            {heading && <div className="palette-group" role="presentation">{heading}</div>}
-            <div id={optionId(i)} role="option" aria-selected={i === activeIndex} className={i === activeIndex ? 'palette-option active' : 'palette-option'}
-              onMouseMove={() => { if (i !== activeIndex) setActive(i); }} onClick={entry.run}>
-              <Icon name={entry.icon} size={18} />
-              <span className="palette-option-text"><span className="palette-option-label">{entry.label}</span>{entry.detail && <span className="palette-option-detail">{entry.detail}</span>}</span>
-            </div>
-          </div>;
-        })}
-      </div>
-      <div className="palette-footer">
-        <span role="status" aria-live="polite" className="palette-status">{status}{current?.error && <> <button type="button" className="link-button" onClick={() => setRetry((n) => n + 1)}>Try again</button></>}</span>
-        <span className="palette-keys" aria-hidden="true"><kbd>↑</kbd><kbd>↓</kbd> move <kbd>Enter</kbd> open <kbd>Esc</kbd> close</span>
-      </div>
+  return <div className="palette-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+    <div className="palette" role="dialog" aria-modal="true" aria-label="Search and commands" onKeyDown={onKeyDown}>
+      <input ref={inputRef} className="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list"
+        aria-activedescendant={options[active] ? `palette-option-${active}` : undefined} aria-autocomplete="list"
+        placeholder="Search courses, lessons, exercises — or type a command" value={query} onChange={(e) => setQuery(e.target.value)} />
+      <ul id="palette-list" ref={listRef} className="palette-list" role="listbox" aria-label="Results">
+        {options.map((option, i) => <li key={option.kind === 'action' ? `a-${option.action.id}` : `r-${option.result.kind}-${option.result.url}`}
+          id={`palette-option-${i}`} data-index={i} role="option" aria-selected={i === active}
+          className={`palette-option${i === active ? ' active' : ''}`} onMouseEnter={() => setActive(i)} onMouseDown={(e) => { e.preventDefault(); choose(option); }}>
+          {option.kind === 'action'
+            ? <><span className="palette-kind">Action</span><span className="palette-title">{option.action.label}</span><span className="palette-sub muted small">{option.action.hint}</span></>
+            : <><span className="palette-kind">{option.result.kind}</span><span className="palette-title">{option.result.title}</span><span className="palette-sub muted small">{option.result.courseTitle}{option.result.kind !== 'course' && option.result.excerpt ? ` · ${option.result.excerpt}` : ''}</span></>}
+        </li>)}
+        {term.length >= 2 && !searching && !results.length && <li className="palette-empty muted small" role="presentation">No curriculum matches for “{query.trim()}”.</li>}
+      </ul>
+      <p className="palette-foot muted small" aria-live="polite">{searching ? 'Searching…' : '↑↓ to move · Enter to open · Esc to close'}</p>
     </div>
   </div>;
 }

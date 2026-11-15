@@ -1,6 +1,7 @@
 {
  "id": "read-react",
  "order": 68,
+ "strict": true,
  "track": "code-reading",
  "title": "Reading React: Renders, Effects & Keys",
  "description": "Read React components the way React runs them: every render is a fresh call with its own snapshot, effects run after commits and clean up before re-running, and keys decide which state belongs to which row. Render timelines from a small React-like simulator show each render, effect, cleanup and the resulting markup, and every bug is checked by actually running it.",
@@ -104,7 +105,7 @@
          "question": "Does `Header` re-render, even though its `user` prop is still \"Kim\"?",
          "options": [
           "Yes: children re-render with their parent by default",
-          "No: its props did not change",
+          "No: its props did not change, so React skips rendering it",
           "Only if it uses state",
           "Only in development mode"
          ],
@@ -116,7 +117,7 @@
          "options": [
           "No: it is wrapped in `memo` and `year` is the same",
           "Yes, like every child",
-          "Yes, because `2026` is a new number",
+          "Yes: `memo` compares props by reference, and `2026` is a new number",
           "Only on the first click"
          ],
          "answerIndex": 0
@@ -216,7 +217,7 @@
         "The effect runs once (`[]`). Which render's `seconds` does the interval callback see?",
         "You can keep the deps as they are if the update does not need to read `seconds` from the closure."
        ],
-       "explanation": "The effect ran once, during the first render, so its interval callback closed over that render's `seconds` (0) and keeps setting `0 + 1`. After the first tick the value is 1, every later tick sets 1 again, and React skips the identical update. The updater `setSeconds((s) => s + 1)` reads the current value instead, so the effect can keep its `[]` deps and its single interval.\n\n~~~viz\n{\"kind\":\"diff\",\"title\":\"The fix\",\"lang\":\"jsx\",\"rows\":[[\" \",\"import { useState, useEffect } from 'react';\"],[\" \",\"\"],[\" \",\"function SessionTimer() {\"],[\" \",\"  const [seconds, setSeconds] = useState(0);\"],[\" \",\"\"],[\" \",\"  useEffect(() => {\"],[\" \",\"    const id = setInterval(() => {\"],[\"-\",\"      setSeconds(seconds + 1);\"],[\"+\",\"      setSeconds((s) => s + 1);\"],[\" \",\"    }, 1000);\"],[\" \",\"    return () => clearInterval(id);\"],[\" \",\"  }, []);\"],[\" \",\"\"],[\" \",\"  return <p>Elapsed: {seconds}s</p>;\"],[\" \",\"}\"]]}\n~~~\n",
+       "explanation": "The effect ran once, after the first render, so its interval callback closed over that render's `seconds` (0) and keeps setting `0 + 1`. After the first tick the value is 1, every later tick sets 1 again, and React skips the identical update. The updater `setSeconds((s) => s + 1)` reads the current value instead, so the effect can keep its `[]` deps and its single interval.\n\n~~~viz\n{\"kind\":\"diff\",\"title\":\"The fix\",\"lang\":\"jsx\",\"rows\":[[\" \",\"import { useState, useEffect } from 'react';\"],[\" \",\"\"],[\" \",\"function SessionTimer() {\"],[\" \",\"  const [seconds, setSeconds] = useState(0);\"],[\" \",\"\"],[\" \",\"  useEffect(() => {\"],[\" \",\"    const id = setInterval(() => {\"],[\"-\",\"      setSeconds(seconds + 1);\"],[\"+\",\"      setSeconds((s) => s + 1);\"],[\" \",\"    }, 1000);\"],[\" \",\"    return () => clearInterval(id);\"],[\" \",\"  }, []);\"],[\" \",\"\"],[\" \",\"  return <p>Elapsed: {seconds}s</p>;\"],[\" \",\"}\"]]}\n~~~\n",
        "type": "spot",
        "code": "import { useState, useEffect } from 'react';\n\nfunction SessionTimer() {\n  const [seconds, setSeconds] = useState(0);\n\n  useEffect(() => {\n    const id = setInterval(() => {\n      setSeconds(seconds + 1);\n    }, 1000);\n    return () => clearInterval(id);\n  }, []);\n\n  return <p>Elapsed: {seconds}s</p>;\n}",
        "bugLines": [
@@ -257,7 +258,7 @@
       {
        "id": "read-react/render-model/effects/spot-missing-cleanup",
        "title": "Closed widgets keep listening",
-       "prompt": "A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still has a listener, and each update logs a warning about updating an unmounted component. After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.",
+       "prompt": "A price ticker subscribes to a feed. After the user closes the ticker panel, the feed still has a listener, and every price update still calls the closed ticker's `setPrice`. (React 18 ignores that call silently, so no warning points you at the leak.) After open → close, `feed.size` should be 0, but it is 1. Click the line that causes it.",
        "difficulty": 2,
        "xp": 20,
        "hints": [
@@ -318,7 +319,7 @@
          "question": "What happens when the parent changes `userId` from 1 to 2?",
          "options": [
           "Nothing: the effect never re-runs, so it keeps showing user 1",
-          "It fetches user 2",
+          "It fetches user 2, because the `userId` prop changed and effects follow props",
           "It crashes",
           "It fetches both users"
          ],
@@ -621,7 +622,7 @@
          "question": "What is the draft now?",
          "options": [
           "Still the draft the user typed. `useState` ignores the new prop",
-          "Reset from the new task prop",
+          "Reset from the new task prop, because the component re-renders with it",
           "Empty",
           "The old task"
          ],
@@ -1246,15 +1247,15 @@
       },
       {
        "id": "read-react/identity/checkout-hunt/spot-double-submit",
-       "title": "Two charges from one double-click",
-       "prompt": "A user double-clicks **Pay** and is charged twice. The code has a `submitting` guard, yet two orders are sent. Click the line that removes the protection.",
+       "title": "Two charges from two quick submits",
+       "prompt": "Two submits arrive before the first payment finishes (for example, a keyboard-shortcut handler calls `form.requestSubmit()` while a payment is in flight), and the customer is charged twice. The code has a `submitting` guard, yet two orders are sent. Click the line that removes the protection.",
        "difficulty": 2,
        "xp": 20,
        "hints": [
         "A disabled button helps with real clicks, but the handler must also refuse a second submit on its own.",
         "Which line decides whether a second submit returns early?"
        ],
-       "explanation": "The early return no longer checks `submitting`, so a second submit that arrives before the first finishes sends another order. (The disabled button only helps after a re-render, and submits can arrive by keyboard or by a fast double event.) Guard in the handler, and for payments, also send an idempotency key so the server can drop duplicates.\n\n~~~viz\n{\"kind\":\"diff\",\"title\":\"The fix\",\"lang\":\"jsx\",\"rows\":[[\" \",\"import { useState, useEffect, useMemo } from 'react';\"],[\" \",\"\"],[\" \",\"const PRICES = { basic: 900, pro: 2900 };\"],[\" \",\"const COUPONS = { SPRING: 0.1, VIP: 0.25 };\"],[\" \",\"\"],[\" \",\"function Checkout({ onSubmit }) {\"],[\" \",\"  const [plan, setPlan] = useState('basic');\"],[\" \",\"  const [seats, setSeats] = useState(1);\"],[\" \",\"  const [coupon, setCoupon] = useState('');\"],[\" \",\"  const [errors, setErrors] = useState({});\"],[\" \",\"  const [submitting, setSubmitting] = useState(false);\"],[\" \",\"\"],[\" \",\"  const subtotal = PRICES[plan] * seats;\"],[\" \",\"  const discount = COUPONS[coupon.trim().toUpperCase()] ?? 0;\"],[\" \",\"  const total = useMemo(() => Math.round(subtotal * (1 - discount)), [subtotal, discount]);\"],[\" \",\"\"],[\" \",\"  useEffect(() => {\"],[\" \",\"    setErrors((e) => ({ ...e, coupon: coupon && !discount ? 'Unknown coupon' : undefined }));\"],[\" \",\"  }, [coupon, discount]);\"],[\" \",\"\"],[\" \",\"  async function handleSubmit(e) {\"],[\" \",\"    e.preventDefault();\"],[\" \",\"    if (seats < 1 || seats > 50) return setErrors((x) => ({ ...x, seats: '1 to 50 seats' }));\"],[\"-\",\"    if (errors.coupon) return;\"],[\"+\",\"    if (errors.coupon || submitting) return;\"],[\" \",\"    setSubmitting(true);\"],[\" \",\"    await onSubmit({ plan, seats, coupon: discount ? coupon.trim().toUpperCase() : null, total });\"],[\" \",\"    setSubmitting(false);\"],[\" \",\"  }\"],[\" \",\"\"],[\" \",\"  return (\"],[\" \",\"    <form aria-label=\\\"checkout\\\" onSubmit={handleSubmit}>\"],[\" \",\"      <select name=\\\"plan\\\" value={plan} onChange={(e) => setPlan(e.target.value)} />\"],[\" \",\"      <input name=\\\"seats\\\" value={seats} onChange={(e) => setSeats(Number(e.target.value))} />\"],[\" \",\"      <input name=\\\"coupon\\\" value={coupon} onChange={(e) => setCoupon(e.target.value)} />\"],[\" \",\"      <p>Total: {(total / 100).toFixed(2)}</p>\"],[\" \",\"      {errors.seats && <p>{errors.seats}</p>}\"],[\" \",\"      {errors.coupon && <p>{errors.coupon}</p>}\"],[\" \",\"      <button disabled={submitting}>Pay</button>\"],[\" \",\"    </form>\"],[\" \",\"  );\"],[\" \",\"}\"]]}\n~~~\n",
+       "explanation": "The early return no longer checks `submitting`, so a second submit that arrives before the first finishes sends another order. (In React 18 the disabled button does stop a real double-click, because the re-render commits before the next click is dispatched. But `requestSubmit()`, a shortcut handler, or markup without the disabled button gets through, so the handler must not rely on the button.) Guard in the handler, and for payments, also send an idempotency key so the server can drop duplicates.\n\n~~~viz\n{\"kind\":\"diff\",\"title\":\"The fix\",\"lang\":\"jsx\",\"rows\":[[\" \",\"import { useState, useEffect, useMemo } from 'react';\"],[\" \",\"\"],[\" \",\"const PRICES = { basic: 900, pro: 2900 };\"],[\" \",\"const COUPONS = { SPRING: 0.1, VIP: 0.25 };\"],[\" \",\"\"],[\" \",\"function Checkout({ onSubmit }) {\"],[\" \",\"  const [plan, setPlan] = useState('basic');\"],[\" \",\"  const [seats, setSeats] = useState(1);\"],[\" \",\"  const [coupon, setCoupon] = useState('');\"],[\" \",\"  const [errors, setErrors] = useState({});\"],[\" \",\"  const [submitting, setSubmitting] = useState(false);\"],[\" \",\"\"],[\" \",\"  const subtotal = PRICES[plan] * seats;\"],[\" \",\"  const discount = COUPONS[coupon.trim().toUpperCase()] ?? 0;\"],[\" \",\"  const total = useMemo(() => Math.round(subtotal * (1 - discount)), [subtotal, discount]);\"],[\" \",\"\"],[\" \",\"  useEffect(() => {\"],[\" \",\"    setErrors((e) => ({ ...e, coupon: coupon && !discount ? 'Unknown coupon' : undefined }));\"],[\" \",\"  }, [coupon, discount]);\"],[\" \",\"\"],[\" \",\"  async function handleSubmit(e) {\"],[\" \",\"    e.preventDefault();\"],[\" \",\"    if (seats < 1 || seats > 50) return setErrors((x) => ({ ...x, seats: '1 to 50 seats' }));\"],[\"-\",\"    if (errors.coupon) return;\"],[\"+\",\"    if (errors.coupon || submitting) return;\"],[\" \",\"    setSubmitting(true);\"],[\" \",\"    await onSubmit({ plan, seats, coupon: discount ? coupon.trim().toUpperCase() : null, total });\"],[\" \",\"    setSubmitting(false);\"],[\" \",\"  }\"],[\" \",\"\"],[\" \",\"  return (\"],[\" \",\"    <form aria-label=\\\"checkout\\\" onSubmit={handleSubmit}>\"],[\" \",\"      <select name=\\\"plan\\\" value={plan} onChange={(e) => setPlan(e.target.value)} />\"],[\" \",\"      <input name=\\\"seats\\\" value={seats} onChange={(e) => setSeats(Number(e.target.value))} />\"],[\" \",\"      <input name=\\\"coupon\\\" value={coupon} onChange={(e) => setCoupon(e.target.value)} />\"],[\" \",\"      <p>Total: {(total / 100).toFixed(2)}</p>\"],[\" \",\"      {errors.seats && <p>{errors.seats}</p>}\"],[\" \",\"      {errors.coupon && <p>{errors.coupon}</p>}\"],[\" \",\"      <button disabled={submitting}>Pay</button>\"],[\" \",\"    </form>\"],[\" \",\"  );\"],[\" \",\"}\"]]}\n~~~\n",
        "type": "spot",
        "code": "import { useState, useEffect, useMemo } from 'react';\n\nconst PRICES = { basic: 900, pro: 2900 };\nconst COUPONS = { SPRING: 0.1, VIP: 0.25 };\n\nfunction Checkout({ onSubmit }) {\n  const [plan, setPlan] = useState('basic');\n  const [seats, setSeats] = useState(1);\n  const [coupon, setCoupon] = useState('');\n  const [errors, setErrors] = useState({});\n  const [submitting, setSubmitting] = useState(false);\n\n  const subtotal = PRICES[plan] * seats;\n  const discount = COUPONS[coupon.trim().toUpperCase()] ?? 0;\n  const total = useMemo(() => Math.round(subtotal * (1 - discount)), [subtotal, discount]);\n\n  useEffect(() => {\n    setErrors((e) => ({ ...e, coupon: coupon && !discount ? 'Unknown coupon' : undefined }));\n  }, [coupon, discount]);\n\n  async function handleSubmit(e) {\n    e.preventDefault();\n    if (seats < 1 || seats > 50) return setErrors((x) => ({ ...x, seats: '1 to 50 seats' }));\n    if (errors.coupon) return;\n    setSubmitting(true);\n    await onSubmit({ plan, seats, coupon: discount ? coupon.trim().toUpperCase() : null, total });\n    setSubmitting(false);\n  }\n\n  return (\n    <form aria-label=\"checkout\" onSubmit={handleSubmit}>\n      <select name=\"plan\" value={plan} onChange={(e) => setPlan(e.target.value)} />\n      <input name=\"seats\" value={seats} onChange={(e) => setSeats(Number(e.target.value))} />\n      <input name=\"coupon\" value={coupon} onChange={(e) => setCoupon(e.target.value)} />\n      <p>Total: {(total / 100).toFixed(2)}</p>\n      {errors.seats && <p>{errors.seats}</p>}\n      {errors.coupon && <p>{errors.coupon}</p>}\n      <button disabled={submitting}>Pay</button>\n    </form>\n  );\n}",
        "bugLines": [
@@ -1284,7 +1285,7 @@
          "options": [
           "Sets the seats error and stops, sending nothing",
           "Sends the order",
-          "Sets both errors",
+          "Sets both errors, then still sends the order with the bad seats",
           "Throws"
          ],
          "answerIndex": 0
@@ -1294,7 +1295,7 @@
          "question": "Valid input. `onSubmit` takes 2 s and then **rejects**. What happens to `submitting`?",
          "options": [
           "It stays true: the Pay button stays disabled forever",
-          "It goes back to false",
+          "It goes back to false, because the component re-renders after the error",
           "The form resets",
           "React catches the error"
          ],

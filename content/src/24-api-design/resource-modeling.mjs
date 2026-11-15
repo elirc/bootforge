@@ -34,7 +34,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
     quiz({
       slug: 'quiz-path-grammar',
       prompt: 'In the collection/id grammar, which URL addresses ONE comment that belongs to post 10?',
-      options: ['`/posts/comments/10/5`', '`/posts/10/comments/5`', '`/comments?post=10`', '`/posts/10/comments`'],
+      options: ['`/posts/comments/10`', '`/posts/10/comments/5`', '`/comments?post=10`', '`/posts/10/comments`'],
       answer: 1,
       skills: ['api-modeling'],
       explanation:
@@ -44,8 +44,8 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
       slug: 'quiz-encode-id',
       prompt: "Your file ids can contain slashes, like `'a/b'`. What does `'/files/' + id` produce, and what should you do instead?",
       options: [
-        '`/files/a/b`, three segments; encode the id with `encodeURIComponent`',
-        'It produces `/files/a%2Fb` automatically — JavaScript escapes strings in URLs',
+        'It produces `/files/a/b` — three segments instead of two; encode the id with `encodeURIComponent` first',
+        'It produces `/files/a%2Fb` automatically, because JavaScript escapes every string that is placed inside a URL',
         'Nothing wrong — servers treat `/files/a/b` and `/files/a%2Fb` identically',
         'Use `JSON.stringify(id)` to escape it',
       ],
@@ -79,6 +79,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
             { args: ['users', 'ada lovelace'], expect: '/users/ada%20lovelace' },
           ],
           sol: "export function itemPath(collection, id) {\n  return '/' + collection + '/' + encodeURIComponent(String(id));\n}",
+          nudge: "Only the id can contain characters that break a path, such as '/'. The collection name is used as is.",
           hint: 'String(id) first (ids may be numbers), then encodeURIComponent.',
           why: 'Numbers pass through encoding unchanged, but the string ids show why the encode call is not optional: a slash becomes `%2F` and a space becomes `%20`, keeping the id exactly one path segment. Every path builder in a real client library has this call in it.',
         },
@@ -89,8 +90,10 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           cases: [
             { args: ['users', 42, 'posts'], expect: '/users/42/posts' },
             { args: ['files', 'a/b', 'versions'], expect: '/files/a%2Fb/versions' },
+            { args: ['orgs', 'acme co', 'members'], expect: '/orgs/acme%20co/members', label: 'spaces in the id are encoded' },
           ],
           sol: "export function subCollectionPath(collection, id, sub) {\n  return '/' + collection + '/' + encodeURIComponent(String(id)) + '/' + sub;\n}",
+          nudge: "Start from the item path for the parent, then add the sub-collection name.",
           hint: 'Same as itemPath plus one more static segment.',
           why: "The parent id is the only dynamic part, so it is the only part that needs encoding. The result reads as ownership: 'the posts OF user 42' — the sub-collection route shares its prefix with the item route, which is what makes REST APIs guessable.",
         },
@@ -101,8 +104,10 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           cases: [
             { args: ['posts', 10, 'comments', 5], expect: '/posts/10/comments/5' },
             { args: ['files', 'a/b', 'notes', 7], expect: '/files/a%2Fb/notes/7' },
+            { args: ['users', 3, 'files', 'x/y?z'], expect: '/users/3/files/x%2Fy%3Fz', label: 'the second id is encoded too' },
           ],
           sol: "export function nestedItemPath(collection, id, sub, subId) {\n  return '/' + collection + '/' + encodeURIComponent(String(id)) + '/' + sub + '/' + encodeURIComponent(String(subId));\n}",
+          nudge: "Encode each id on its own. Encoding the whole joined path would also escape the slashes that separate segments.",
           hint: 'Two collection/id pairs; encode each id independently.',
           why: 'Two collection/id pairs joined together — the grammar scales by repetition. Each id is encoded on its own; encoding the joined string instead would escape the structural slashes too and destroy the path.',
         },
@@ -117,6 +122,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
             { args: ['/users//42/'], expect: ['users', '42'] },
           ],
           sol: "export function pathSegments(path) {\n  return path.split('/').filter(Boolean).map(decodeURIComponent);\n}",
+          nudge: "This undoes itemPath: split into pieces, ignore the empty ones, and reverse the encoding.",
           hint: "split('/'), drop empty strings with filter(Boolean), then decode each segment.",
           why: 'Split first, decode second — per segment. The `filter(Boolean)` handles the leading slash, trailing slashes, and accidental doubles in one move. Decoding after splitting is what preserves `a%2Fb` as the single segment `a/b` instead of splitting it in two.',
         },
@@ -132,6 +138,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
             { args: ['/'], expect: false },
           ],
           sol: "export function isItemPath(path) {\n  const n = path.split('/').filter(Boolean).length;\n  return n > 0 && n % 2 === 0;\n}",
+          nudge: "In the collection/id grammar, what does the segment count look like when the path ends on an id?",
           hint: 'Count the segments. Items end on an id, so the count is even (and not zero).',
           why: 'In the alternating grammar, collections sit at odd positions and ids at even ones — so a path ending on an id has an even segment count. The `n > 0` guard keeps the root path `/` from counting as an item. Classifying paths this way is how generic middleware (caching, auth) can treat item and collection routes differently.',
         },
@@ -153,6 +160,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
               return segs.length % 2 === 0 ? segs[segs.length - 2] : segs[segs.length - 1];
             }
           `,
+          nudge: "Where the collection name sits depends on whether the path ends with an id or with a collection.",
           hint: 'Even segment count → the collection is second-to-last; odd → it IS the last segment.',
           why: 'An item path ends on an id, so its collection is the segment before it; a collection path ends on the collection itself. This tiny classifier powers things like per-resource rate limits and metrics (`requests{resource="comments"}`) without a route table.',
         },
@@ -167,6 +175,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
             { args: ['/'], expect: '/' },
           ],
           sol: "export function normalizePath(path) {\n  const segs = path.split('/').filter(Boolean);\n  return segs.length === 0 ? '/' : '/' + segs.join('/');\n}",
+          nudge: "If you reduce the path to its non-empty segments, every slash rule follows from how you join them back.",
           hint: 'Split, filter out empties, rejoin with a single leading slash. Zero segments means root.',
           why: "Split-filter-join resolves every slash irregularity in one pass: duplicates and trailing slashes both produce empty segments that `filter(Boolean)` discards. Normalizing before comparing or routing is why `/users/` and `/users` hit the same handler instead of a mysterious 404.",
         },
@@ -182,7 +191,7 @@ Parsing is the mirror image: \`path.split('/').filter(Boolean)\` gives clean seg
           skills: ['api-modeling'],
           starter: `export function ${p.fn}() {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -341,10 +350,10 @@ Two consequences worth internalizing: **captured params are always strings** (\`
       slug: 'quiz-param-segment',
       prompt: 'In the pattern `/users/:id`, what exactly can `:id` match?',
       options: [
-        'Exactly one path segment, with any value',
-        'Any number of segments, including the slashes between them',
-        'Only numeric segments, such as `/users/42`',
-        'One segment, but only if the value is quoted',
+        'Exactly one path segment — any value, but never across a `/`',
+        'Any number of segments, including any slashes inside the value',
+        'Only numeric segments',
+        'One segment, but only if it is quoted',
       ],
       answer: 0,
       skills: ['api-modeling'],
@@ -355,10 +364,10 @@ Two consequences worth internalizing: **captured params are always strings** (\`
       slug: 'quiz-route-order',
       prompt: 'A first-match-wins router has routes registered as 1) `/users/:id` 2) `/users/me`. What happens for a request to `/users/me`?',
       options: [
-        'Route 2 wins, because an exact match always beats a parameter',
-        'Route 1 wins and the handler receives `params.id === "me"`',
-        'The router throws an ambiguity error at startup, when the second route is registered',
-        'Both handlers run, in registration order, and the last response wins',
+        'Route 2 wins, because the router always prefers an exact static match over a parameter route, whatever order they were registered in',
+        'Route 1 wins and the handler receives `params.id === "me"` — static routes must be registered first (or sorted by specificity)',
+        'The router throws an ambiguity error',
+        'Both handlers run',
       ],
       answer: 1,
       skills: ['api-modeling'],
@@ -480,7 +489,7 @@ Two consequences worth internalizing: **captured params are always strings** (\`
             .filter((s) => !s.startsWith(':')).length;
         }
       `,
-      hints: ['Count segments that do NOT start with a colon.'],
+      hints: ["Parameter segments are the ones that start with ':'. Count the others.", 'Count segments that do NOT start with a colon.'],
       explanation:
         'Static segments are commitments; parameters are wildcards — so counting static segments measures how choosy a pattern is. Sorting routes by this number (descending) before first-match-wins dispatch is how `/users/me` reliably beats `/users/:id` without the author having to remember registration order.',
     }),
@@ -834,12 +843,12 @@ There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing
   [
     quiz({
       slug: 'quiz-list-conventions',
-      prompt: 'An endpoint accepts multiple tags. Clients could send `?tag=a&tag=b` (repeated key) or `?tags=a,b` (comma list). Which statement about the two spellings is TRUE?',
+      prompt: 'An endpoint accepts multiple tags. Which statement about the two common spellings is TRUE?',
       options: [
-        'Both are legitimate conventions; the API must document which one it accepts',
+        '`?tag=a&tag=b` (repeated key) and `?tags=a,b` (comma list) are both legitimate conventions — the API must document which one it accepts',
         'Repeated keys are invalid HTTP',
-        'Comma lists are parsed automatically by URLSearchParams, which returns them as an array',
-        'Browsers convert one form to the other, so a server only ever sees repeated keys',
+        'Comma lists are parsed automatically by URLSearchParams',
+        'Browsers convert one form into the other before sending, so a server only ever receives one of the two forms and never needs to document it',
       ],
       answer: 0,
       skills: ['api-modeling'],
@@ -953,7 +962,7 @@ There is also a caching angle: \`?a=1&b=2\` and \`?b=2&a=1\` mean the same thing
             .filter(Boolean);
         }
       `,
-      hints: ['Guard the null/empty cases first, then split → trim → filter(Boolean).'],
+      hints: ["A missing or empty parameter means no entries, so handle it before splitting.", 'Guard the null/empty cases first, then split → trim → filter(Boolean).'],
       explanation:
         'The trim-and-filter steps are the difference between a parser and a footgun: clients WILL send `?fields=id, name` with a space, and UI code WILL produce trailing commas. Returning `[]` for absent input (rather than null) lets callers iterate unconditionally — absence and emptiness behave the same downstream.',
     }),

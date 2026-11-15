@@ -75,15 +75,15 @@ down its neighbours.
       skills: [SD, 'type-narrowing'],
       prompt: 'A client does `const order = (await res.json()) as Order;` What protects the app if the server sends `{ total: "12.50" }` instead of a number?',
       options: [
-        'The compiler emits a runtime check for `as`, which throws a TypeError on the string',
-        'Nothing: `as` is erased, so the string flows into state',
+        'TypeScript throws a TypeError at runtime',
+        'Nothing: `as` is erased, so the bad shape reaches state',
         'React rejects props of the wrong type',
-        '`res.json()` coerces each field to the type named in `as`, so total becomes 12.5',
+        'The JSON parser enforces the interface that the `as` assertion names at runtime',
       ],
       answer: 1,
       hints: ['What does the transpiled JavaScript look like?'],
       explanation:
-        'Type assertions disappear when TypeScript compiles to JavaScript, so the wrong shape sits in state until something crashes later. Only a runtime check at the boundary (a parser returning a Result) actually protects state, and it fails close to the cause instead of three components away.',
+        'Type assertions disappear when TypeScript compiles to JavaScript. Only a runtime check at the boundary (a parser returning a Result) actually protects state, and it fails close to the cause instead of three components away.',
     }),
     quiz({
       slug: 'quiz-version-skew',
@@ -92,15 +92,15 @@ down its neighbours.
       prompt:
         'The API team wants to rename `name` to `displayName` on `/users/:id`. Browser tabs stay open for days, and deploys roll out server by server. What is the safe plan?',
       options: [
-        'Rename it in one deploy; clients will reload eventually',
-        'Add `displayName` next to `name`, read `displayName ?? name`, remove `name` last',
-        'Ship clients that read `displayName` first, then rename the field in one server deploy',
+        'Rename it in one deploy; every client will reload eventually and pick up the change',
+        'Add `displayName` beside `name`, and remove `name` after old clients go',
+        'Bump the TypeScript version',
         'Make the field optional in the interface',
       ],
       answer: 1,
       hints: ['During the rollout, which server versions can an old tab talk to?'],
       explanation:
-        'Expand, migrate, contract: the same pattern as database migrations, applied to an API contract. A tolerant reader handles both shapes, so neither old servers nor old clients break while versions are mixed. `name` is removed only after old clients are gone. Shipping `displayName`-only clients first breaks them against servers the rollout has not reached yet.',
+        'Expand, migrate, contract: the same pattern as database migrations, applied to an API contract. A tolerant reader handles both shapes, so neither old servers nor old clients break while versions are mixed.',
     }),
     quiz({
       slug: 'quiz-refreshing-state',
@@ -108,15 +108,15 @@ down its neighbours.
       skills: [SD, 'discriminated-unions'],
       prompt: 'Why does a production `RemoteData<T>` union often have `{ status: "refreshing"; data: T }` instead of reusing `{ status: "loading" }` for refetches?',
       options: [
-        'So a refetch keeps showing the current data, and the type proves it is there',
-        'Because a union can have only one payload-free variant, and `idle` already is one',
+        'So a refetch keeps showing current data, and the type proves it exists',
+        'Because a loading state cannot hold a type parameter in a discriminated union',
         'To make the reducer shorter',
         'Because refetches never fail',
       ],
       answer: 0,
       hints: ['What does the user see during a refetch if the state goes back to loading?'],
       explanation:
-        'Refetches happen constantly (focus, polling, invalidation). Carrying `data` in a refreshing variant keeps the screen stable instead of flashing a spinner, and because the variant requires `data: T`, a component that switches on status can render it without a null check.',
+        'Refetches happen constantly (focus, polling, invalidation). Carrying `data` in a refreshing variant keeps the screen stable, and because the variant requires `data: T`, a component that switches on status can render it without a null check.',
     }),
     quiz({
       slug: 'quiz-retry-which',
@@ -124,7 +124,7 @@ down its neighbours.
       skills: [SD, 'reliability'],
       prompt: 'Which set of outcomes should a typed API client retry automatically (with backoff)?',
       options: [
-        '400 Bad Request, 404 Not Found, and 422',
+        '400, 404, 422',
         'A dropped connection, 429, and 503',
         '401 and 403',
         'Every non-2xx status',

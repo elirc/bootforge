@@ -855,7 +855,7 @@ Use this loop on every example in the lesson:
       { text: 'Start with plain JavaScript: `function applyDiscount(priceCents, percent) { return Math.round(priceCents * (1 - percent / 100)); }`. Form inputs are strings, so someone calls `applyDiscount("2000", 25)`.',
         question: 'In plain JavaScript, what happens?', options: ['It throws a TypeError', 'It returns 1500, because `*` coerces the string', 'It returns "2000"'], answer: 1 },
       { text: 'JavaScript coerces `"2000"` with `*`, so this call happens to work. The same string with `+` elsewhere would concatenate instead. Now annotate:\n\n```ts\nfunction applyDiscount(priceCents: number, percent: number): number {\n  return Math.round(priceCents * (1 - percent / 100));\n}\n```',
-        question: 'Which call does the compiler now reject?', options: ['`applyDiscount(2000, 150)`', '`applyDiscount("2000", 25)`', '`applyDiscount(-5, 10)`'], answer: 1 },
+        question: 'Which call does the compiler now reject?', options: ['`applyDiscount(2000, 150.5)`', '`applyDiscount("2000", 25)`', '`applyDiscount(-5, 10)`'], answer: 1 },
       { text: 'The string argument is a compile error. But `150` percent and `-5` cents are valid *numbers*, so they compile.',
         question: 'How do you reject a percent above 100?', options: ['A stricter annotation such as `percent: 0..100`', 'A runtime check such as `if (percent > 100) throw new Error(...)`'], answer: 1 },
       { text: 'Types check **kinds** of values, not ranges. Rules about values still need runtime checks:\n\n```ts\nif (percent < 0 || percent > 100) throw new Error("percent must be 0 to 100");\n```\n\nAnnotations and runtime guards do different jobs.' },

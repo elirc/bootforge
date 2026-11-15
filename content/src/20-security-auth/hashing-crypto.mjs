@@ -1,5 +1,6 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { createHash, createHmac } from 'node:crypto';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, fillEx, variants, code } from '../_lib.mjs';
+import { createHash, createHmac, scryptSync } from 'node:crypto';
+import { noEarlyExitTest, timingSafeSpy, withTests } from '../_timing.mjs';
 
 // Expected values are computed at BUILD TIME with the same node:crypto
 // primitives the reference solutions use — fixed inputs, fixed keys, fixed
@@ -10,7 +11,9 @@ const hmacHex = (msg, key) => createHmac('sha256', key).update(msg).digest('hex'
 const b64u = (s) => Buffer.from(s, 'utf8').toString('base64url');
 const chainOf = (entries) => entries.reduce((prev, e) => sha256hex(prev + '|' + e), '');
 const chainSteps = (entries) => entries.map((_, i) => chainOf(entries.slice(0, i + 1)));
-const pwHash = (password, salt) => salt + ':' + sha256hex(salt + ':' + password);
+// Password records are 'saltHex:scryptHex' (scrypt with Node's default cost, 64-byte key).
+// The salts below stand in for randomBytes(16).toString('hex') so the expected values reproduce.
+const pwHash = (password, salt) => salt + ':' + scryptSync(password, salt, 64).toString('hex');
 
 // ---------- Lesson: sha256-digests ----------
 
@@ -48,10 +51,10 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
       title: 'What makes a hash useful?',
       prompt: 'A deploy pipeline stores the SHA-256 digest of each artifact and re-hashes the artifact before running it. Which property combination makes this an integrity check?',
       options: [
-        'Hashes are encrypted with the pipeline\'s key, so an attacker who swaps the artifact cannot read or replace the digest',
-        'Hashing is deterministic and collision-resistant, so a matching digest means the bytes are unchanged',
+        'Hashes are encrypted, so attackers cannot read them',
+        'The same bytes always give the same digest, and no feasible other input matches it',
         'Hashes are random, so attackers cannot guess them',
-        'The digest contains a compressed copy of the artifact, which the pipeline restores and compares byte by byte',
+        'The digest contains a compressed copy of the artifact that can be restored and compared',
       ],
       answer: 1,
       skills: ['hashing', 'data-integrity'],
@@ -64,9 +67,9 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
       prompt: 'A teammate suggests "decrypting the password hashes" to help users recover forgotten passwords. What is wrong with this plan?',
       options: [
         'Nothing — hashes decrypt with the right key',
-        'Hashing has no key and is one-way: the password cannot be recovered from the digest',
-        'It would work, but decrypting SHA-256 takes too long per password to be practical for a support team',
-        'Hashes can be decrypted only with the private key of the user who created them, which the server never has',
+        'Hashes are one-way with no key, so recovery means a reset',
+        'It would work but is too slow to be practical',
+        'Hashes can only be decrypted by the same user account that created them',
       ],
       answer: 1,
       skills: ['hashing'],
@@ -108,7 +111,7 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
             }
           `,
           hints: ["The three-step chain: createHash('sha256'), .update(text), .digest('hex')."],
-          why: "This is the canonical digest pipeline: pick the algorithm, feed the bytes, finalize with an encoding. Note that even the empty string has a digest — SHA-256 of nothing is a famous constant starting e3b0c442. Every integrity check, password hash, and signature in this course builds on exactly this three-call chain.",
+          why: "This is the canonical digest pipeline: pick the algorithm, feed the bytes, finalize with an encoding. Note that even the empty string has a digest — SHA-256 of nothing is a famous constant starting e3b0c442. Every integrity check, fingerprint, and HMAC signature in this course builds on exactly this three-call chain. (Passwords are the exception: they need a deliberately slow function, which the next lesson uses.)",
         },
         {
           slug: 'digest-encodings',
@@ -128,7 +131,7 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
               return createHash('sha256').update(text).digest(encoding);
             }
           `,
-          hints: ['digest(encoding) does the conversion for you — no manual Buffer work needed.'],
+          hints: ["createHash('sha256').update(text) is the same for every encoding; only the final digest call changes.", 'digest(encoding) does the conversion for you — no manual Buffer work needed.'],
           why: "Compare the three outputs for 'abc': 64 hex chars, 44 base64 chars ending in '=', 43 base64url chars with '-'/'_' instead of '+'/'/'. They are the SAME 32 bytes written three ways. Mixing encodings is a classic integration bug — a token signed in base64url but verified against hex will never match, even though nothing is 'wrong' cryptographically.",
         },
         {
@@ -147,7 +150,7 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
               return Buffer.from(text, 'utf8').toString('base64url');
             }
           `,
-          hints: ["Node's Buffer supports 'base64url' directly as an encoding name."],
+          hints: ["Node's Buffer supports 'base64url' directly as an encoding name.", "Buffer.from(text, 'utf8').toString('base64url') already drops the = padding and uses - and _."],
           why: "Plain base64 uses '+', '/', and '=' — all three of which have special meanings in URLs, query strings, and cookies, where they get mangled or percent-encoded. base64url swaps them for '-' and '_' and drops the padding, which is why JWTs and signed cookies use it. The '???' case makes the difference visible: base64 'Pz8/' becomes base64url 'Pz8_'.",
         },
         {
@@ -185,7 +188,7 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
               return createHash('sha256').update(text).digest('hex').slice(0, 12);
             }
           `,
-          hints: ['Compute the full 64-char hex digest first, then take .slice(0, 12).'],
+          hints: ["The fingerprint is just a prefix of the normal hex SHA-256 digest of the input.", 'Compute the full 64-char hex digest first, then take .slice(0, 12).'],
           why: 'Truncated digests trade collision resistance for readability — 12 hex chars (48 bits) are plenty for "did the config change?" and cache-busting filenames, where an accidental collision is merely a stale cache. They are NOT enough where an attacker benefits from engineering a collision; security decisions should compare the full digest.',
         },
       ],
@@ -322,9 +325,43 @@ Line 1 creates a fresh hash object — one per digest, they are not reusable aft
 
 const HM_KEY1 = 'secret-key-1';
 const HM_KEY2 = 'secret-key-2';
-const storedA = pwHash('hunter2', 'salt-a');
-const storedB = pwHash('hunter2', 'salt-b');
+// Test prelude: replaces node:crypto's scryptSync (also in ESM named imports) with a fast recorder that
+// returns 64 bytes of 0x07, so the tests that only check HOW scrypt is called cost no real key derivation
+// (scryptSync with the default cost takes tens of milliseconds, far more on a loaded machine).
+const SCRYPT_STUB = `
+            const { default: nodeCrypto } = await import('node:crypto');
+            const { syncBuiltinESMExports } = await import('node:module');
+            const realScrypt = nodeCrypto.scryptSync;
+            const scryptCalls = [];
+            nodeCrypto.scryptSync = (password, salt, keylen) => { scryptCalls.push([password, salt, keylen]); return Buffer.alloc(keylen, 7); };
+            syncBuiltinESMExports();
+            const restoreScrypt = () => { nodeCrypto.scryptSync = realScrypt; syncBuiltinESMExports(); };`;
+const SALT_A = '5f2b9c0e7d1a4b6c8e3f0a9d2c7b1e4f';
+const SALT_B = '9e8d7c6b5a4f3e2d1c0b9a8f7e6d5c4b';
+const storedA = pwHash('hunter2', SALT_A);
+const storedB = pwHash('hunter2', SALT_B);
+// A legacy fast-hash record with the same salt: a SHA-256 verifier would accept it.
+const legacyShaA = SALT_A + ':' + sha256hex(SALT_A + ':' + 'hunter2');
 const cookieSig = (v, k) => hmacHex(v, k);
+
+// One fnEx drill per entry (the hmac and password drills share this shape).
+const hashDrill = (p) => withTests(
+  fnEx({
+    slug: p.slug,
+    title: p.fn,
+    prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
+    fn: p.fn,
+    cases: p.cases,
+    difficulty: 2,
+    starter: p.starter,
+    solution: p.sol,
+    hints: p.hints,
+    explanation: p.why,
+    skills: ['hashing', ...(p.vocab || [])],
+    reviewOf: p.reviewOf,
+  }),
+  p.extraTests || [],
+);
 
 const hmacLesson = lesson(
   'hmac-and-salts',
@@ -349,13 +386,36 @@ export function hmacVerify(message, key, tag) {
 
 Line 1 is the key insight: verification is *recomputation*. You never "decode" the tag — you rebuild it from the message you received plus the key you hold, and check that it matches. If the message was altered, the recomputed tag differs; if the sender lacked the key, they could not have produced a matching tag in the first place.
 
-For **passwords**, hashing gains a second ingredient: a **salt**, a unique value stored next to each hash, mixed in before hashing. Salts make equal passwords hash differently, which defeats precomputed rainbow tables and stops "these two users have the same password" leaks. (Here we use fixed salts so exercises are reproducible — real systems generate a random salt per user and use a deliberately *slow* function like bcrypt, scrypt, or argon2.)
+### Passwords need a slow, salted hash
+
+**Passwords are different.** SHA-256 is built to be fast, and that is exactly wrong for passwords: after a database leak the attacker guesses *offline*, and a single GPU computes billions of SHA-256 hashes per second, so every common password falls in moments, salt or no salt. Password storage uses a deliberately slow, tunable key-derivation function: **scrypt** (built into \`node:crypto\`), **Argon2** or **bcrypt**. Each guess then costs tens of milliseconds of CPU and memory instead of nanoseconds.
+
+The second ingredient is a **salt**: a random value generated for each user (\`randomBytes(16)\`), stored next to the hash. Salts make equal passwords hash differently, which defeats precomputed tables and hides which users share a password. A salt is not secret; its power is that it is unique.
+
+\`\`\`js
+import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+
+export function hashPassword(password) {
+  const salt = randomBytes(16).toString('hex');                // 1. fresh salt per user
+  return salt + ':' + scryptSync(password, salt, 64).toString('hex'); // 2. slow KDF, store both
+}
+
+export function verifyPassword(password, stored) {
+  const [salt, hash] = stored.split(':');
+  const expected = Buffer.from(hash, 'hex');                   // 3. the stored key bytes
+  const attempt = scryptSync(password, salt, 64);              // 4. same recipe, stored salt
+  return attempt.length === expected.length && timingSafeEqual(attempt, expected); // 5.
+}
+\`\`\`
+
+Line 2 runs scrypt with Node's default cost (N = 16384, r = 8), which takes tens of milliseconds. Verification (line 4) never decrypts anything; it re-runs the same recipe with the stored salt. Line 5 compares the bytes with \`crypto.timingSafeEqual\`, which reads every byte wherever the first difference is, so response time does not reveal how close a guess was. It throws on unequal lengths, hence the length check first.
 
 ### Common mistakes
 
 - Hashing \`secret + message\` yourself instead of using HMAC — the HMAC construction exists because naive concatenation has real weaknesses (length-extension).
 - Comparing secrets with early-exit \`===\` in timing-sensitive contexts — production code uses \`crypto.timingSafeEqual\`.
 - Storing one global salt: it must differ per user to do its job.
+- Storing passwords as SHA-256, even salted: it is fast, so stolen hashes are cheap to guess. Use scrypt, Argon2 or bcrypt.
 `,
   [
     quiz({
@@ -363,10 +423,10 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
       title: 'What does the key add?',
       prompt: 'A webhook sender includes `sha256(body)` with each delivery so receivers can check integrity. An attacker who can modify traffic can still forge messages. Why — and what fixes it?',
       options: [
-        'SHA-256 is too weak; a longer digest such as SHA-512 fixes it',
-        'Anyone can compute a plain hash of a new body; an HMAC with a shared secret key fixes it',
+        'SHA-256 is too weak; switching to SHA-512 fixes it',
+        'Anyone can recompute a plain hash; an HMAC needs the shared secret key',
         'The hash should be sent in base64url instead of hex',
-        'Hashing the body twice would prevent forgery',
+        'Hashing the body twice, then comparing both digests, would prevent forgery',
       ],
       answer: 1,
       skills: ['hashing', 'data-integrity'],
@@ -379,8 +439,8 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
       prompt: 'Two users both choose the password `hunter2`. The database stores `sha256(password)` with no salt. What does an attacker with a database dump learn, and how does a per-user salt change it?',
       options: [
         'Nothing — hashes are one-way, so the dump is useless',
-        'Identical hashes reveal shared passwords and can be looked up in precomputed tables; a per-user salt makes each hash distinct',
-        'Nothing useful: SHA-256 cannot be reversed; a salt would encrypt each stored hash',
+        'Shared passwords show up as equal hashes; a per-user salt makes each unique',
+        'The salt encrypts each stored hash, so a leaked database dump cannot be read',
         'Salting makes the hash shorter and faster to verify',
       ],
       answer: 1,
@@ -394,14 +454,14 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
       prompt: 'Salted SHA-256 password hashes still worry a security reviewer. Why is a FAST hash the wrong tool for passwords, even salted?',
       options: [
         'Fast hashes produce shorter digests',
-        'A GPU tries billions of SHA-256 guesses per second, so one salted hash falls to a password list quickly',
-        'Fast hashes cannot use salts correctly, because the salt has to be mixed in over many rounds to take effect',
-        'SHA-256 can be reversed when the input is shorter than one 64-byte block, and almost every password is that short',
+        'GPUs try billions of fast hashes a second; password KDFs make each guess slow',
+        'Fast hashes cannot use salts correctly, so equal passwords still collide in the dump',
+        'SHA-256 is reversible when the input is short',
       ],
       answer: 1,
       skills: ['hashing'],
       explanation:
-        "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. We practice the mechanics with sha256 here only because it is deterministic and built in.",
+        "The salt stops precomputation but not brute force against one hash: at billions of guesses per second, every password in the \"top 100 million\" list falls in moments. Purpose-built password hashes burn CPU time and memory ON PURPOSE — turning each guess from nanoseconds into tens of milliseconds, which multiplies the attacker's cost by a factor of millions. That is why the exercises in this lesson store passwords with scrypt from node:crypto.",
     }),
     outputEx({
       slug: 'output-hmac-keys',
@@ -438,7 +498,7 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
               return createHmac('sha256', key).update(message).digest('hex');
             }
           `,
-          hints: ["createHmac('sha256', key) — the key is part of construction, then update/digest as usual."],
+          hints: ["createHmac('sha256', key) — the key is part of construction, then update/digest as usual.", "createHmac('sha256', key).update(message).digest('hex') is the whole body."],
           why: 'The shape mirrors createHash exactly, with the key supplied up front — the HMAC construction mixes it into the computation twice internally, which is what defeats the length-extension tricks that plague naive hash(key + message) schemes. The second test case shows the same message under a different key: a completely different tag.',
         },
         {
@@ -464,56 +524,117 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
           hints: ['You never decode a tag — rebuild it from (message, key) and compare.', 'Guard the tag argument first: empty or missing tags must fail closed.'],
           why: 'Verification is recomputation: the receiver independently derives what the tag MUST be and compares. The second case is a tampered message (tag no longer matches), the third is a forger without the right key, and the fourth is the lazy client that sent nothing — all fail closed. Production comparisons use crypto.timingSafeEqual; the logic is otherwise identical.',
         },
-        {
-          slug: 'hash-password',
-          fn: 'hashPassword',
-          desc: "produces a salted password record: return `salt + ':' + sha256hex(salt + ':' + password)` — the stored string carries its own salt so verification can reproduce the hash. (Fixed salts keep this exercise deterministic; real systems generate a random salt per user and use a slow KDF.)",
-          cases: [
-            { args: ['hunter2', 'salt-a'], expect: pwHash('hunter2', 'salt-a') },
-            { args: ['hunter2', 'salt-b'], expect: pwHash('hunter2', 'salt-b') },
-            { args: ['correct horse', 'salt-a'], expect: pwHash('correct horse', 'salt-a') },
-          ],
-          starter: "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // hash 'salt:password', then prefix the salt so it travels with the hash\n}\n",
-          sol: code`
-            import { createHash } from 'node:crypto';
+      ],
+      (p) => hashDrill(p)
+    ),
+    codeEx({
+      slug: 'hash-password',
+      title: 'hashPassword',
+      difficulty: 2,
+      skills: ['hashing', 'password-storage'],
+      prompt: code`
+        Export \`hashPassword(password)\` that returns a password record to store in the database:
+        \`salt + ':' + hash\`, where
 
-            export function hashPassword(password, salt) {
-              const digest = createHash('sha256').update(salt + ':' + password).digest('hex');
-              return salt + ':' + digest;
-            }
+        - \`salt\` is a FRESH random salt for every call: \`randomBytes(16).toString('hex')\` (32 hex characters);
+        - \`hash\` is \`scryptSync(password, salt, 64).toString('hex')\` (128 hex characters), passing the
+          hex string itself as the salt, so a verifier can recompute it from the record alone.
+
+        Use \`randomBytes\` and \`scryptSync\` from \`node:crypto\`. Do not use a fast hash such as SHA-256:
+        passwords need a deliberately slow function. Hashing the same password twice must give two
+        different records.
+      `,
+      starter: "import { randomBytes, scryptSync } from 'node:crypto';\n\nexport function hashPassword(password) {\n  // 1. a new random salt  2. scrypt with that salt  3. 'salt:hash'\n}\n",
+      solution: code`
+        import { randomBytes, scryptSync } from 'node:crypto';
+
+        export function hashPassword(password) {
+          const salt = randomBytes(16).toString('hex');
+          const hash = scryptSync(password, salt, 64).toString('hex');
+          return salt + ':' + hash;
+        }
+      `,
+      tests: [
+        {
+          name: "the record is a 32-hex-character salt, ':' and the 128-hex-character scrypt key",
+          code: `
+            assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');
+            const { scryptSync } = await import('node:crypto');
+            const record = mod.hashPassword('correct horse');
+            assert.equal(typeof record, 'string', 'return the record as a string');
+            assert.match(record, /^[0-9a-f]{32}:[0-9a-f]{128}$/, 'expected 32 hex characters of salt, a colon, then the 128 hex characters of a 64-byte scrypt key (a 64-character part means a SHA-256 digest, which is too fast for passwords)');
+            const [salt, hash] = record.split(':');
+            assert.equal(hash, scryptSync('correct horse', salt, 64).toString('hex'), 'the hash part must equal scryptSync(password, salt, 64) in hex, with the salt string from the record');
           `,
-          hints: ["Two steps: digest of salt + ':' + password, then prepend salt + ':' to the digest.", 'The first two test cases are the SAME password with different salts — the records must differ.'],
-          why: 'Storing the salt inside the record is standard practice (bcrypt strings do the same): the verifier needs it to reproduce the hash, and it was never secret. Compare the first two cases — one password, two salts, two unrelated records. That is the property that stops rainbow tables and cross-user password matching.',
         },
+        {
+          name: "scryptSync is called with the password, the record's own salt and 64",
+          code: `
+            assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');
+            ${SCRYPT_STUB}
+            let record;
+            try { record = String(mod.hashPassword('hunter2')); } finally { restoreScrypt(); }
+            assert.equal(scryptCalls.length, 1, 'derive the key with crypto.scryptSync (exactly once per password); a fast hash such as SHA-256 is the wrong tool');
+            const [salt, hash] = record.split(':');
+            assert.deepStrictEqual(scryptCalls[0], ['hunter2', salt, 64], 'call scryptSync(password, salt, 64) with the same salt string the record stores');
+            assert.equal(hash, '07'.repeat(64), 'store the hex of the Buffer scryptSync returned');
+          `,
+        },
+        {
+          name: 'edge: the same password hashed twice gets two different salts and records',
+          code: `
+            assert.equal(typeof mod.hashPassword, 'function', 'export a function named hashPassword');
+            ${SCRYPT_STUB}
+            let first, second;
+            try { first = String(mod.hashPassword('hunter2')); second = String(mod.hashPassword('hunter2')); } finally { restoreScrypt(); }
+            assert.notEqual(first.split(':')[0], second.split(':')[0], 'each call must generate a new random salt: a fixed or reused salt lets an attacker see which users share a password and attack them all at once');
+            assert.notEqual(first, second, 'two users with the same password must get different records');
+          `,
+        },
+      ],
+      hints: [
+        "Generate the salt inside the function with randomBytes(16).toString('hex'); never take it from a constant.",
+        "scryptSync(password, salt, 64) returns a Buffer: turn it into hex and join it to the salt with ':'.",
+      ],
+      explanation:
+        'The salt is generated per call, so two users who both pick hunter2 get unrelated records and an attacker cannot crack them both with one guess. Storing the salt inside the record is standard practice (bcrypt and Argon2 strings do the same): the verifier needs it, and it was never secret. scrypt is slow and memory-hungry on purpose, so each offline guess against a stolen record costs tens of milliseconds instead of the nanoseconds a SHA-256 guess costs on a GPU.',
+    }),
+    ...variants(
+      [
         {
           slug: 'verify-password',
           fn: 'verifyPassword',
-          desc: "verifies a password attempt against a stored `'salt:hash'` record: split out the salt, recompute `sha256hex(salt + ':' + password)`, and compare with the stored hash. Return a boolean",
+          vocab: ['password-storage'],
+          desc: "verifies a password attempt against a stored `'salt:hash'` record made by `hashPassword` (salt in hex, then the hex of `scryptSync(password, salt, 64)`). Split the record on its colon, recompute `scryptSync(password, salt, 64)` with the STORED salt string, and compare the bytes in constant time: `Buffer.from(hash, 'hex')` for the stored key, return `false` when the lengths differ, otherwise use `timingSafeEqual` from `node:crypto`. Return a boolean; a truncated or malformed record returns `false` and must not throw",
+          extraTests: [{ name: 'compares with crypto.timingSafeEqual', code: timingSafeSpy(`mod.verifyPassword('hunter2', ${JSON.stringify(storedA)})`, 'true', 'the key comparison') }],
           cases: [
             { args: ['hunter2', storedA], expect: true },
             { args: ['hunter3', storedA], expect: false },
-            { args: ['hunter2', storedB], expect: true },
-            { args: ['', storedA], expect: false },
+            { args: ['hunter2', storedB], expect: true, label: 'the same password verifies against a record with a different salt' },
+            { args: ['hunter2', storedA.slice(0, 32 + 1 + 64)], expect: false, label: 'edge: a truncated key returns false instead of throwing' },
+            { args: ['hunter2', legacyShaA], expect: false, label: 'edge: a fast SHA-256 record is not a valid scrypt record' },
           ],
-          starter: "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hash', recompute from the attempt, compare\n}\n",
+          starter: "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, stored) {\n  // split 'salt:hash', recompute with the stored salt, compare the bytes in constant time\n}\n",
           sol: code`
-            import { createHash } from 'node:crypto';
+            import { scryptSync, timingSafeEqual } from 'node:crypto';
 
             export function verifyPassword(password, stored) {
               const sep = stored.indexOf(':');
+              if (sep === -1) return false;
               const salt = stored.slice(0, sep);
-              const hash = stored.slice(sep + 1);
-              const attempt = createHash('sha256').update(salt + ':' + password).digest('hex');
-              return attempt === hash;
+              const expected = Buffer.from(stored.slice(sep + 1), 'hex');
+              if (expected.length !== 64) return false;
+              return timingSafeEqual(scryptSync(password, salt, 64), expected);
             }
           `,
-          hints: ['The record is salt, one colon, then the hex digest — indexOf/slice splits it cleanly.', 'Recompute using the STORED salt, not a new one — that is the whole point of storing it.'],
-          why: 'Like HMAC verification, this never reverses anything: it re-runs the hashing recipe on the attempt, using the salt the record carries, and compares digests. The third case proves salt-portability — the same password verifies against a record made with a different salt because the salt travels with the hash.',
+          hints: ['Recompute with the STORED salt (the text before the colon); that is why the record carries it.', "Buffer.from(hash, 'hex') gives the stored bytes; timingSafeEqual throws on unequal lengths, so compare lengths first."],
+          why: 'Verification never reverses anything: it re-runs scrypt on the attempt with the salt the record carries and compares the bytes. timingSafeEqual reads every byte wherever the first difference is, while === on hex strings stops at the first mismatch, and that timing difference leaks how close a guess was. The length check turns a truncated record into a clean false instead of a RangeError, and the SHA-256 case shows a fast-hash verifier accepting a record this system must never trust.',
         },
         {
           slug: 'constant-time-equal',
           fn: 'constantTimeEqual',
-          desc: 'compares two strings in constant time relative to their contents: if lengths differ return `false`; otherwise XOR every character-code pair into an accumulator and return whether it ended at 0 — NO early exit on the first mismatch',
+          desc: 'compares two strings in constant time relative to their contents: if lengths differ return `false`; otherwise XOR every character-code pair into an accumulator and return whether it ended at 0 — NO early exit on the first mismatch. Read the strings only through `.length` and `.charCodeAt(i)` (or `a[i]`), and do not check `typeof`: one test passes string wrapper objects that count how many characters you read, and requires a mismatch at position 0 to cost as many reads as a full match',
+          extraTests: [{ name: 'no early exit: every comparison reads the same number of characters', code: noEarlyExitTest('constantTimeEqual') }],
           cases: [
             { args: ['deadbeef', 'deadbeef'], expect: true },
             { args: ['deadbeef', 'deadbeee'], expect: false },
@@ -536,22 +657,57 @@ For **passwords**, hashing gains a second ingredient: a **salt**, a unique value
           why: "An early-exit === comparison runs longer the more leading characters match, so an attacker submitting guesses and timing responses can discover a secret one character at a time. Accumulating XORs makes the work identical for 'wrong at position 0' and 'wrong at the last position' — the timing reveals nothing. Node ships crypto.timingSafeEqual for production; this exercise is the idea behind it.",
         },
       ],
-      (p) =>
-        fnEx({
-          slug: p.slug,
-          title: p.fn,
-          prompt: `Export a function \`${p.fn}\` that ${p.desc}.`,
-          fn: p.fn,
-          cases: p.cases,
-          difficulty: 2,
-          starter: p.starter,
-          solution: p.sol,
-          hints: p.hints,
-          explanation: p.why,
-          skills: ['hashing', ...(p.vocab || [])],
-          reviewOf: p.reviewOf,
-        })
+      (p) => hashDrill(p)
     ),
+    fnEx({
+      slug: 'needs-rehash',
+      title: 'needsRehash',
+      difficulty: 2,
+      skills: ['password-storage'],
+      prompt: `Password hashing costs are raised over time (a bigger scrypt \`N\` as hardware gets faster), and old records are upgraded when the user next logs in, the only moment the plain password is available. Export \`needsRehash(record, policy)\`. \`record\` is the stored parameters \`{ alg, N, r, p }\`; \`policy\` is the current \`{ N, r, p }\` for scrypt. Return \`true\` when the record must be re-hashed after a successful login:
+
+- \`alg\` is not \`'scrypt'\` (for example a legacy \`'sha256'\` record);
+- any of \`N\`, \`r\`, \`p\` is not a positive integer;
+- any of \`N\`, \`r\`, \`p\` is LOWER than the policy value.
+
+A record with parameters equal to or stronger than the policy needs no rehash: never downgrade it.`,
+      fn: 'needsRehash',
+      cases: [
+        { args: [{ alg: 'scrypt', N: 16384, r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: false },
+        { args: [{ alg: 'scrypt', N: 8192, r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: true },
+        { args: [{ alg: 'sha256', N: 16384, r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: true, label: 'edge: a fast legacy hash is always upgraded' },
+        { args: [{ alg: 'scrypt', N: 32768, r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: false, label: 'edge: stronger than the policy is never downgraded' },
+        { args: [{ alg: 'scrypt', N: 16384, r: 4, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: true, label: 'a lower block size r counts too' },
+        { args: [{ alg: 'scrypt', N: 16384, r: 8, p: 1 }, { N: 16384, r: 8, p: 2 }], expect: true, label: 'a lower parallelism p counts too' },
+        { args: [{ alg: 'scrypt', r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: true, label: 'edge: a missing parameter means the record cannot be trusted' },
+        { args: [{ alg: 'scrypt', N: '16384', r: 8, p: 1 }, { N: 16384, r: 8, p: 1 }], expect: true, label: 'edge: parameters must be numbers' },
+      ],
+      starter: 'export function needsRehash(record, policy) {\n  // your code here\n}\n',
+      solution: code`
+        export function needsRehash(record, policy) {
+          if (record.alg !== 'scrypt') return true;
+          for (const key of ['N', 'r', 'p']) {
+            const value = record[key];
+            if (!Number.isInteger(value) || value < 1) return true;
+            if (value < policy[key]) return true;
+          }
+          return false;
+        }
+      `,
+      hints: ['Check the algorithm first, then each of N, r and p in turn.', 'Use `<` against the policy (not `!==`), so a stronger record is left alone.'],
+      explanation:
+        'Login is the only time you hold the plain password, so it is when a weak record can be replaced: verify against the old parameters, then hash again with the current policy and store the new record. A legacy SHA-256 record is always upgraded, because a fast hash is the weakest thing in the table. Comparing with `<` keeps records that were hashed under a later, stronger policy from being downgraded when an older server version reads them.',
+    }),
+    fillEx({
+      slug: 'fill-scrypt-verify',
+      title: 'Verify a password record',
+      skills: ['password-storage'],
+      prompt: 'Complete the verification of a `salt:hash` record made with scrypt and a 64-byte key. Use the two `node:crypto` functions this lesson relies on.',
+      template: "const [salt, hash] = stored.split(':');\nconst expected = Buffer.from(hash, 'hex');\nconst attempt = crypto.___(password, salt, 64);\nif (attempt.length !== expected.length) return false;\nreturn crypto.___(attempt, expected);",
+      blanks: [['scryptSync'], ['timingSafeEqual']],
+      hints: ['The first function is the slow key-derivation function, called synchronously.', 'The second compares two Buffers without stopping at the first difference.'],
+      explanation: 'Verification re-runs the same slow function with the stored salt; there is nothing to decrypt. The length check comes first because `timingSafeEqual` throws on Buffers of different lengths, and the constant-time compare keeps response times from revealing how much of a guess matched.',
+    }),
     codeEx({
       slug: 'signed-cookie',
       title: 'Challenge: sign and unsign a cookie value',

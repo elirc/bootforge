@@ -42,10 +42,10 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-excluded',
       prompt: 'In `ON CONFLICT (key) DO UPDATE SET value = excluded.value`, what exactly is `excluded`?',
       options: [
-        'A pseudo-table holding the row the INSERT attempted to write',
-        'The stored row that was deleted to make room for the incoming one',
+        'A pseudo-table holding the row the INSERT attempted, so excluded.value is the incoming value and bare value the stored one',
+        'The row that was deleted to make room',
         'A keyword meaning NULL',
-        'The set of all rows in the statement that did not hit the conflict',
+        'The set of all the other rows in the same multi-row INSERT that did not hit any conflict, kept for the update arm to read from',
       ],
       answer: 0,
       skills: ['sql-transactions'],
@@ -56,7 +56,7 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-or-replace-danger',
       prompt: 'Why is `INSERT OR REPLACE` dangerous as an "upsert" on a row other tables reference?',
       options: [
-        'It deletes the old row and inserts a new one, so cascades fire and the id can change',
+        'It deletes the old row and inserts a new one — the rowid/id can change, unsupplied columns reset to defaults, and ON DELETE CASCADE wipes the children',
         'It is only dangerous for TEXT primary keys',
         'It locks the table for the duration of the statement',
         'Nothing — it is exactly equivalent to ON CONFLICT DO UPDATE',
@@ -70,8 +70,8 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       slug: 'quiz-idempotency',
       prompt: 'A sync job may deliver the same "set theme=dark" message twice. Which write makes redelivery harmless (idempotent)?',
       options: [
-        "An upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET value = excluded.value`",
-        'A counter-style upsert like `INSERT ... ON CONFLICT (key) DO UPDATE SET hits = hits + 1`',
+        "A value-setting upsert like `ON CONFLICT (key) DO UPDATE SET value = excluded.value`: twice leaves the same state as once",
+        'A counter-style upsert like `SET hits = hits + 1`, since each delivery lands on the same row instead of adding a brand new one',
         'A plain INSERT',
         'Any statement inside a transaction is automatically idempotent',
       ],
@@ -92,6 +92,9 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       ],
       verify: 'SELECT key, value FROM settings ORDER BY key',
       difficulty: 2,
+      extra: [
+        { name: "run with params [\"lang\", \"fr\"] updates the other existing key", sql: "", params: ["lang","fr"] },
+      ],
       hints: [
         'INSERT ... VALUES (?, ?) ON CONFLICT (key) DO UPDATE SET value = excluded.value',
         'excluded.value is the value you just tried to insert.',
@@ -110,6 +113,9 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       times: 2,
       verify: 'SELECT page, hits FROM visits ORDER BY page',
       difficulty: 2,
+      extra: [
+        { name: "run 2 times with params [\"/about\"] takes the other stored page from 2 to 4", sql: "", params: ["/about"] },
+      ],
       hints: [
         'The conflict arm never looks at excluded — it increments what is already stored: hits = hits + 1.',
         'First run for a new page takes the INSERT path (hits = 1); every run after takes the UPDATE path.',
@@ -130,7 +136,10 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       ],
       verify: 'SELECT key, value FROM settings ORDER BY key',
       difficulty: 2,
-      hints: ['DO NOTHING is the whole conflict arm — no SET clause.'],
+      extra: [
+        { name: "run with params [\"lang\", \"fr\"] leaves the other stored key alone", sql: "", params: ["lang","fr"] },
+      ],
+      hints: ["The statement is a plain INSERT plus a conflict clause that does nothing at all.", 'DO NOTHING is the whole conflict arm — no SET clause.'],
       explanation:
         'DO NOTHING inverts the settings-upsert policy: on conflict the statement silently stands down (info.changes reports 0, the stored light survives) while new keys insert normally. "First write wins" fits defaults and seed data — anywhere the existing value is the authoritative one.',
       skills: ['sql-transactions', 'idempotency', 'sql-data/mutations-and-modeling'],
@@ -147,7 +156,10 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       ],
       verify: 'SELECT player, high_score FROM scores ORDER BY player',
       difficulty: 2,
-      hints: ['OR IGNORE goes between INSERT and INTO.'],
+      extra: [
+        { name: "run with params [\"grace\", 5000] ignores even a higher score", sql: "", params: ["grace",5000] },
+      ],
+      hints: ["This is the older conflict syntax: the keyword sits in the INSERT itself, not in an ON CONFLICT clause.", 'OR IGNORE goes between INSERT and INTO.'],
       explanation:
         'OR IGNORE predates ON CONFLICT and behaves like DO NOTHING for this case — the colliding ada row is skipped (even though 50 would have *lowered* her score, nothing happens at all). You will meet it constantly in older codebases; prefer ON CONFLICT in new code because it says which constraint it expects to absorb and can carry a DO UPDATE arm.',
       skills: ['sql-transactions', 'sql-data/mutations-and-modeling'],
@@ -185,6 +197,9 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       ],
       verify: 'SELECT warehouse, sku, qty FROM stock ORDER BY warehouse, sku',
       difficulty: 2,
+      extra: [
+        { name: "run with params [\"MUC\", \"MS-02\", 2] inserts a new sku in an existing warehouse", sql: "", params: ["MUC","MS-02",2] },
+      ],
       hints: [
         'ON CONFLICT lists both columns of the UNIQUE (warehouse, sku) constraint.',
         'The arm mixes both row versions: stored qty + excluded.qty.',
@@ -206,6 +221,9 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       ],
       verify: 'SELECT id, email, name, updated_at FROM contacts ORDER BY id',
       difficulty: 2,
+      extra: [
+        { name: "statement returns rows via RETURNING (params [\"grace@example.com\", \"Grace Hopper\", \"2024-04-05\"]) keeps id 2", sql: "", params: ["grace@example.com","Grace Hopper","2024-04-05"] },
+      ],
       hints: [
         'Several assignments in one arm: SET name = excluded.name, updated_at = excluded.updated_at.',
         'RETURNING hands back the row that actually resulted — updated or inserted.',
@@ -223,7 +241,11 @@ Know the alternatives to recognize them: \`ON CONFLICT DO NOTHING\` and the olde
       paramSets: [['ada@example.com', 'Ada 2.0', '2024-05-01']],
       verify: 'SELECT id, email, name, updated_at FROM contacts ORDER BY id',
       difficulty: 2,
-      hints: ['Write exactly what the prompt says — the point is to observe the resulting table state.'],
+      extra: [
+        { name: "run with params [\"grace@example.com\", \"Grace 2.0\", \"2024-05-02\"]: Grace loses id 2", sql: "", params: ["grace@example.com","Grace 2.0","2024-05-02"] },
+        { name: "run with params [\"linus@example.com\", \"Linus\", \"2024-05-03\"]: no conflict, a plain insert", sql: "", params: ["linus@example.com","Linus","2024-05-03"] },
+      ],
+      hints: ["Copy the statement from the prompt as written; the lesson is in the table it leaves behind.", 'Write exactly what the prompt says — the point is to observe the resulting table state.'],
       explanation:
         "The verify query tells the story: Grace keeps id 2, but 'Ada 2.0' sits at id 3 — the original row 1 is gone, deleted by the REPLACE resolution, and anything referencing contact 1 now dangles (or was cascade-deleted). The statement 'worked', which is what makes it treacherous: the damage is in what else happened. Default to ON CONFLICT DO UPDATE; reach for OR REPLACE only when delete-and-recreate is genuinely the intent.",
       skills: ['sql-transactions', 'data-integrity'],
@@ -281,6 +303,22 @@ db.exec("CREATE TABLE visits (page TEXT PRIMARY KEY, hits INTEGER NOT NULL);");
 db.exec("INSERT INTO visits (page, hits) VALUES ('/home', 5), ('/about', 2);");
 assert.equal(mod.recordVisit(db, '/about'), 3);
 assert.equal(db.prepare("SELECT hits FROM visits WHERE page = '/home'").get().hits, 5, 'other pages must not change');
+`,
+        },
+        {
+          name: 'each visit is one upsert statement that RETURNs the count (no SELECT first)',
+          code: `
+assert.equal(typeof mod.recordVisit, 'function', 'export a function named recordVisit');
+const { DatabaseSync } = await import('node:sqlite');
+const real = new DatabaseSync(':memory:');
+real.exec("CREATE TABLE visits (page TEXT PRIMARY KEY, hits INTEGER NOT NULL);");
+real.exec("INSERT INTO visits (page, hits) VALUES ('/home', 5), ('/about', 2);");
+const sqls = [];
+const db = { prepare: (s) => { sqls.push(s); return real.prepare(s); }, exec: (s) => { sqls.push(s); return real.exec(s); } };
+assert.equal(mod.recordVisit(db, '/about'), 3);
+assert.equal(mod.recordVisit(db, '/new'), 1);
+assert.equal(sqls.length, 2, 'one statement per visit; got: ' + sqls.join(' | '));
+for (const s of sqls) { assert.match(s, /ON\\s+CONFLICT/i, 'use an upsert'); assert.match(s, /RETURNING\\s+hits/i, 'read the new count with RETURNING hits'); }
 `,
         },
       ],

@@ -66,7 +66,7 @@ To debug races deterministically, control when each promise resolves. In tests, 
     options: [
       '`forEach` ignores the promises returned by its callback, so nothing waits for them',
       '`await` does not work inside arrow functions',
-      '`console.log` always runs before promises resolve',
+      '`console.log` is queued as a microtask, so it always runs before any pending save promise resolves',
       'The saves are running in a separate thread',
     ],
     answer: 0,
@@ -80,11 +80,11 @@ To debug races deterministically, control when each promise resolves. In tests, 
     prompt: 'Users report that typing quickly in the search box sometimes shows results for an earlier, shorter query. Reproduce it deterministically.',
     steps: [
       { text: 'The handler is `async function onInput(q) { const results = await search(q); render(q, results); }`. Real network timing makes the bug rare, so in a test replace `search` with a fake that returns a deferred promise per query.',
-        question: 'Which order of events triggers the bug?', options: ['Start "ca", start "cat", resolve "cat", then resolve "ca"', 'Start "ca", resolve "ca", then start "cat"', 'Start "cat" only'], answer: 0 },
+        question: 'Which order of events triggers the bug?', options: ['Start "ca", start "cat", resolve "cat", then resolve "ca"', 'Start "ca", resolve "ca", then start "cat" and resolve "cat"', 'Start "cat" only'], answer: 0 },
       { text: 'Start both, resolve "cat" first: the screen shows "cat" results. Then resolve "ca": its `render` runs last and overwrites the screen with "ca" results. The test now fails every time.',
-        question: 'What is the cause?', options: ['Responses can arrive out of order, and the handler renders whatever finishes last', 'The search API is returning wrong results', '`render` is too slow'], answer: 0 },
+        question: 'What is the cause?', options: ['Responses can arrive out of order, and the handler renders whatever finishes last', 'The search API returns results for the previous query because its cache key ignores the text', '`render` is too slow'], answer: 0 },
       { text: 'Nothing ties a response to whether it is still wanted. Tag each call with an increasing id and keep `latest` in an outer variable.',
-        question: 'Where must the `id !== latest` check go?', options: ['After the `await`, right before `render`', 'Before calling `search`', 'Inside `search`'], answer: 0 },
+        question: 'Where must the `id !== latest` check go?', options: ['After the `await`, right before `render`', 'Before calling `search`, when the input event first fires', 'Inside `search`'], answer: 0 },
       { text: 'After the `await` is the only place the request can have become stale. With the check there, the late "ca" response sees `id 1 !== latest 2` and is dropped. The deferred-promise test passes and stays as a regression test.' },
     ],
     hints: ['A race needs the slow response to be the older one.'],
@@ -347,6 +347,11 @@ To debug races deterministically, control when each promise resolves. In tests, 
         assert.deepStrictEqual(out, { id: 7, name: 'Unknown', fallback: true });`),
       t('successes pass through', `${has('loadProfile')}
         assert.deepStrictEqual(await mod.loadProfile(async (id) => ({ id, name: 'Ada' }), 1), { id: 1, name: 'Ada' });`),
+      t('late and synchronous failures also fall back', `${has('loadProfile')}
+        const late = await mod.loadProfile((id) => new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5)), 3);
+        assert.deepStrictEqual(late, { id: 3, name: 'Unknown', fallback: true });
+        const sync = await mod.loadProfile((id) => { throw new TypeError('bad id ' + id); }, 'u9');
+        assert.deepStrictEqual(sync, { id: 'u9', name: 'Unknown', fallback: true });`),
     ],
     hints: ['`return promise` inside `try` hands the promise to the caller before it settles.', 'What would make the function wait for the promise while still inside the `try`?'],
     explanation: '`return fetchProfile(id)` returns the pending promise, and the function leaves the `try` block before the rejection happens, so the `catch` never sees it. `return await` keeps the function inside the `try` until the promise settles, which lets the `catch` handle the rejection.',
@@ -430,6 +435,12 @@ To debug races deterministically, control when each promise resolves. In tests, 
         assert.deepStrictEqual(await p, [{ id: 'a', price: 1 }, { id: 'b', price: 2 }, { id: 'c', price: 3 }]);`),
       t('rejections propagate', `${has('fetchAll')}
         await assert.rejects(mod.fetchAll([1, 2], async (id) => { if (id === 2) throw new Error('404'); return id; }), /404/);`),
+      t('empty lists and repeated ids', `${has('fetchAll')}
+        assert.deepStrictEqual(await mod.fetchAll([], async () => 'never'), []);
+        const calls = [];
+        const out = await mod.fetchAll([3, 1, 3], async (id) => { calls.push(id); await new Promise((r) => setTimeout(r, 10 - id * 3)); return id * 2; });
+        assert.deepStrictEqual(out, [6, 2, 6]);
+        assert.deepStrictEqual(calls.sort(), [1, 3, 3], 'fetch each position once');`),
     ],
     hints: ['`push` adds results in the order they finish.', '`Promise.all` already returns results in input order.'],
     explanation: 'Pushing inside the callbacks records completion order, which depends on network timing, so the bug only appeared when a later product happened to respond first. `Promise.all` places each result at the index of its input promise, whatever order they settle in.',
@@ -591,7 +602,7 @@ When the file is missing, the callback returns without settling, so \`await read
     options: [
       'The rejection is unhandled, and Node prints it and exits the process with a non-zero code',
       'The rejection is silently ignored',
-      'The surrounding try/catch in the handler catches it',
+      'The surrounding try/catch in the handler catches it, because the call was started inside the try block',
       'Node retries the call automatically',
     ],
     answer: 0,
@@ -628,11 +639,11 @@ When the file is missing, the callback returns without settling, so \`await read
     prompt: 'Some requests to `/report` never respond. There is no error in the logs. Find the hang.',
     steps: [
       { text: 'A hang means some promise never settles. The handler awaits three things: `loadUser`, `loadOrders`, and `renderPdf`. Wrap each in a labeled timeout of 5 seconds.',
-        question: 'The logs now show `renderPdf timed out after 5000ms`. What do you know?', options: ['`renderPdf` returns a promise that sometimes never settles', '`renderPdf` is slow but always finishes', 'The database is down'], answer: 0 },
+        question: 'The logs now show `renderPdf timed out after 5000ms`. What do you know?', options: ['`renderPdf` returns a promise that sometimes never settles', '`renderPdf` is slow but always finishes, so the timeout is just too short', 'The database is down'], answer: 0 },
       { text: 'A timeout cannot tell "slow" from "never", but the same requests stayed stuck for hours before, so it is a hang. Inside, `renderPdf` wraps a callback API in `new Promise((resolve) => ...)`.',
         question: 'What should you look for in that wrapper?', options: ['A code path in the callback that neither resolves nor rejects', 'A missing semicolon', 'A slow loop'], answer: 0 },
       { text: 'The callback does `if (err) { log.warn("pdf failed"); return; }`. On error the promise is left pending forever. Also, the executor only takes `resolve`, so there is no way to reject.',
-        question: 'What is the fix?', options: ['Take `reject` in the executor and call `reject(err)` on the error path', 'Increase the timeout to 60 seconds', 'Retry `renderPdf` in a loop'], answer: 0 },
+        question: 'What is the fix?', options: ['Take `reject` in the executor and call `reject(err)` on the error path', 'Increase the timeout to 60 seconds so the slow renders have time to finish', 'Retry `renderPdf` in a loop'], answer: 0 },
       { text: 'Rejecting on the error path turns a silent hang into a normal error, which the route returns as a 500 and logs with its cause. Keep the labeled timeout too: it is cheap insurance that turns any future hang into an error message with a name.' },
     ],
     hints: ['Labeled timeouts tell you which promise is stuck.'],
@@ -779,8 +790,15 @@ When the file is missing, the callback returns without settling, so \`await read
       t('price errors reject the total', `${has('getCartTotal')}
         const api = { getCart: async () => ({ ids: [1] }), getPrices: async () => { throw new Error('price service down'); } };
         await assert.rejects(mod.getCartTotal(api), /price service down/);`),
+      t('empty carts and cart errors', `${has('getCartTotal')}
+        const seen = [];
+        const empty = { getCart: async () => ({ ids: [] }), getPrices: async (ids) => { seen.push(ids); return []; } };
+        assert.equal(await mod.getCartTotal(empty), 0);
+        assert.deepStrictEqual(seen, [[]], 'getPrices receives cart.ids');
+        const down = { getCart: async () => { throw new Error('cart service down'); }, getPrices: async () => [1] };
+        await assert.rejects(mod.getCartTotal(down), /cart service down/);`),
     ],
-    hints: ['What does a `.then` callback with a `{ }` body and no `return` pass to the next step?'],
+    hints: ['What does a `.then` callback with a `{ }` body and no `return` pass to the next step?', 'Return `api.getPrices(cart.ids)` from the first callback, so the next `.then` waits for it and receives the prices (or its error).'],
     explanation: 'Without `return`, the first callback resolves to `undefined`, so the next step tries `undefined.reduce`. The prices promise also floats unobserved, so its errors would become unhandled rejections. Returning it links it into the chain: the next step waits for it and receives its value or its error.',
     format: 'debugging',
     skills: ['debugging', 'async-control-flow'],

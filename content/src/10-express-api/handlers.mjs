@@ -24,7 +24,7 @@ function health(req, res) {
 }
 \`\`\`
 
-\`req\` describes the incoming request; \`res\` is how you answer. Most drills in this course run your handler against a **simulated** \`req\` and \`res\`, which is faithful enough that everything you write is real Express muscle memory. The last two exercises of each lesson are the real thing: you export \`createApp(deps)\`, the grader starts your Express app on \`127.0.0.1\` and sends it real HTTP requests, and the tests check status codes, headers and JSON bodies as a client sees them.
+\`req\` describes the incoming request; \`res\` is how you answer. In this course the exercises use **no network and no Express**: we simulate both with plain objects. The simulation copies Express's shapes (\`req.params\`, \`req.body\`, \`res.status(...).json(...)\`, \`(req, res, next)\` middleware), so the habits carry over, but it is a simplified model. It is synchronous, has no sockets, streams or headers-sent rules, and covers only the parts of the API these exercises use. Where the model and real Express differ in a way that matters, the lesson says so.
 
 **The convention used by every exercise in this course:**
 
@@ -57,7 +57,7 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       slug: 'quiz-handler-signature',
       prompt: 'What is the signature of a basic Express-style route handler?',
       options: [
-        '`(req, res) => void`',
+        '`(req, res) => void` — read the request, record the response',
         '`(res, req) => void` — response first',
         '`(req) => response` — return the response object',
         '`(url, body) => json`',
@@ -71,9 +71,9 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       prompt: 'Why does `res.status(404).json({ ... })` work as a chain?',
       options: [
         '`json` is a static method',
-        '`status()` returns `res` itself',
+        '`status()` returns `res` itself, so `.json()` runs on the same object',
         'JavaScript automatically chains any two method calls',
-        'It only works in our simulation, not in real Express',
+        'It only works in our simulation; real Express needs two separate statements',
       ],
       answer: 1,
       explanation:
@@ -91,8 +91,8 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       slug: 'quiz-double-respond',
       prompt: 'In our simulation, a buggy handler calls `res.status(400).json(a)` and then later `res.status(200).json(b)`. What does the test observe?',
       options: [
-        'The first response wins — 400 with body `a`',
-        'The last calls win — 200 with body `b`',
+        'The first response wins — 400 with body `a`; later calls are silently ignored',
+        'The last calls win: 200 with `b`; each call overwrites the recorded fields',
         'An exception on the second `json`',
         'Both bodies, merged',
       ],
@@ -105,13 +105,13 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       prompt: 'Which values can `res.json(...)` meaningfully carry as a response body?',
       options: [
         'Only objects',
-        'Any JSON value: objects, arrays, strings, numbers, booleans, or null',
-        'Only objects and arrays, because a JSON text must have one of them at the top level',
+        'Any JSON value: objects, arrays, strings, numbers, booleans or null',
+        'Only objects and arrays, because a JSON document must start with { or [',
         'Only strings',
       ],
       answer: 1,
       explanation:
-        '`res.json(42)` or `res.json("ok")` are legal JSON documents. (The old RFC 4627 required an object or array at the top level; RFC 8259, the current standard, allows any value.) APIs still standardize on object envelopes (`{ data: ... }`) because objects can grow fields compatibly — a bare `42` response that later needs metadata becomes a breaking change. Legal ≠ advisable.',
+        '`res.json(42)` or `res.json("ok")` are legal JSON documents. APIs still standardize on object envelopes (`{ data: ... }`) because objects can grow fields compatibly — a bare `42` response that later needs metadata becomes a breaking change. Legal ≠ advisable.',
     }),
     outputEx({
       slug: 'output-recorder-basics',
@@ -259,8 +259,9 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
           name: 'echoes null',
           code: `${RES} mod.echoBody({ method: 'POST', path: '/echo', headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.equal(res.body, null);`,
         },
+        { name: 'echoes an array body unchanged', code: `${RES} const body = [1, 'x', { y: true }]; mod.echoBody({ method: 'PUT', path: '/echo', headers: {}, body }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, [1, 'x', { y: true }]);` },
       ],
-      hints: ['The response body argument is just `req.body`.'],
+      hints: ['The response body argument is just `req.body`.', "One line: res.status(200).json(req.body). Do not copy or reshape it; null must come back as null."],
       explanation:
         'Your first handler that READS the request. Echo endpoints look like toys but are real debugging tools (httpbin.org is a whole service of them) — when a client swears it sent something, an echo route settles it.',
     }),
@@ -280,8 +281,9 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
           name: 'different request, different answer',
           code: `${RES} mod.whoCalled({ method: 'GET', path: '/health', headers: {}, body: null }, res); assert.deepStrictEqual(res.body, { method: 'GET', path: '/health' });`,
         },
+        { name: 'answers with only method and path', code: `${RES} mod.whoCalled({ method: 'PATCH', path: '/a/b', headers: { 'x-trace': '1' }, query: { q: '1' }, body: { z: 1 } }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { method: 'PATCH', path: '/a/b' });` },
       ],
-      hints: ['Build a fresh object from two req fields: `{ method: req.method, path: req.path }`.'],
+      hints: ['Build a fresh object from two req fields: `{ method: req.method, path: req.path }`.', "res.status(200).json({ method: req.method, path: req.path }), and nothing else from req."],
       explanation:
         'Reading two request fields and shaping a response object — the minimal version of what every real handler does. The response is a NEW object; handlers should never hand pieces of `req` back by reference when they intend a snapshot.',
     }),
@@ -347,9 +349,9 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       prompt: 'Per this course\'s convention, how does a handler produce a 204 No Content, and what will the tests see?',
       options: [
         '`res.status(204).json({})` — tests see body `{}`',
-        '`res.status(204)` only; `body` stays `undefined`',
+        '`res.status(204)` with no `json` call, so `body` stays `undefined`',
         '`res.json(204)`',
-        '`res.status(204).json(null)` — tests see body `null`',
+        '`res.status(204).json(null)` — tests see body `null`, which means empty',
       ],
       answer: 1,
       explanation:
@@ -396,6 +398,7 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
           name: 'missing id → 400 (not overwritten!)',
           code: `${RES} mod.getItem({ method: 'GET', path: '/items/', params: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'BAD_REQUEST', message: 'id required' } });`,
         },
+        { name: 'an empty-string id is rejected and not overwritten', code: `${RES} mod.getItem({ method: 'GET', path: '/items/', params: { id: '' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 400); assert.equal(res.body.error.code, 'BAD_REQUEST');` },
       ],
       hints: [
         'After the 400 is recorded, does the function stop?',
@@ -443,13 +446,13 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
       prompt: 'In `makeStaticHandler(503, body)`, when does the factory run and when does the returned handler run?',
       options: [
         'Both run once per request',
-        'The factory runs once at setup; the handler runs per matching request',
-        'The factory runs on every request, building a fresh handler that then runs once',
+        'The factory runs once at setup; the returned handler runs per request',
+        'The factory runs on every request; the handler it returns runs once at setup',
         'They are the same function',
       ],
       answer: 1,
       explanation:
-        'Two lifetimes: setup time (factories, configuration, store injection) and request time (handlers). The factory runs once and captures `503` and `body` in a closure; every request then runs the same returned handler. Confusing them causes real bugs — expensive work accidentally placed in the handler runs on every request; per-request state accidentally placed in the factory is shared by all requests. Every `make...` in this course runs once; everything it returns runs per request.',
+        'Two lifetimes: setup time (factories, configuration, store injection) and request time (handlers). Confusing them causes real bugs — expensive work accidentally placed in the handler runs on every request; per-request state accidentally placed in the factory is shared by all requests. Every `make...` in this course runs once; everything it returns runs per request.',
     }),
     outputEx({
       slug: 'output-closure-independence',
@@ -492,8 +495,9 @@ One more convention: a **204 No Content** response calls \`res.status(204)\` and
           name: 'absent header → none',
           code: `${RES} mod.echoRequestId({ method: 'GET', path: '/x', headers: {}, body: null }, res); assert.deepStrictEqual(res.body, { requestId: 'none' });`,
         },
+        { name: 'an empty header is present, so it is echoed', code: `${RES} mod.echoRequestId({ method: 'GET', path: '/', headers: { 'x-request-id': '', 'x-other': '1' }, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { requestId: '' });` },
       ],
-      hints: ["Bracket access with the lowercase name, defaulted with `??`."],
+      hints: ["Bracket access with the lowercase name, defaulted with `??`.", "?? only falls back for undefined (and null), so an empty header value is echoed as ''. || would wrongly turn it into 'none'."],
       explanation:
         'Headers are the third input channel (after params and query), and `x-request-id` is the classic one: clients send it so that your logs and their logs can be correlated across the boundary. The `?? \'none\'` keeps the response shape stable whether or not the client participated.',
     }),
@@ -587,7 +591,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
         '`req.params = { postId: \'10\' }`, `req.query = { page: \'2\' }`',
         '`req.params = { postId: 10, page: 2 }`',
         '`req.query = { postId: \'10\', page: \'2\' }`',
-        '`req.params = { postId: \'10\', page: \'2\' }`, `req.query = {}`',
+        '`req.params = { postId: \'10\', page: \'2\' }`',
       ],
       answer: 0,
       explanation:
@@ -598,7 +602,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
       prompt: 'A user row has `id: 7` (a number). The handler does `users.find(u => u.id === req.params.id)` for the request `/users/7`. What happens?',
       options: [
         'Finds user 7',
-        'Finds nothing',
+        'Finds nothing — `7 === \'7\'` is false; params are strings',
         'Throws a TypeError',
         'Finds user 7 only in strict mode',
       ],
@@ -664,7 +668,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
           code: `${RES} mod.getSquare({ method: 'GET', path: '/square/-3', params: { n: '-3' }, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { result: 9 });`,
         },
       ],
-      hints: ['parse → Number.isNaN guard with 400 + return → compute.'],
+      hints: ["Route params are always strings; parse first, then decide between the 400 and the 200.", 'parse → Number.isNaN guard with 400 + return → compute.'],
       explanation:
         'The worked example from the explanation, written by your own hands: parse with a radix, guard with `Number.isNaN` (the reliable check — remember `NaN === NaN` is false), 400-and-return on garbage. The validated number — and only it — flows into the logic.',
     }),
@@ -847,8 +851,8 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
       prompt: 'The route is registered as `/users/:id`. A request arrives for `/users`. What happens?',
       options: [
         'The handler runs with `req.params.id` as `undefined`',
-        'No match; the router moves on and the request 404s',
-        'The handler runs with `req.params.id` as the empty string',
+        'It does not match (segment counts differ), so the router moves on, then 404s',
+        'The handler runs with `req.params.id` set to the empty string, since it is optional',
         'The router throws',
       ],
       answer: 1,
@@ -957,6 +961,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
             { name: 'defaults to world', code: `%RES% mod.greetQuery({ method: 'GET', path: '/greet', params: {}, query: {}, headers: {}, body: null }, res); assert.deepStrictEqual(res.body, { message: 'Hello, world!' });` },
             { name: 'empty string also defaults', code: `%RES% mod.greetQuery({ method: 'GET', path: '/greet', params: {}, query: { name: '' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body, { message: 'Hello, world!' });` },
           ],
+          nudge: "Two cases fall back to 'world': no name parameter at all, and name=.",
           hint: "`req.query.name || 'world'` — here || is RIGHT because empty string should also fall back.",
           why: "For once truthiness (`||`) beats `??`: the spec says empty string should ALSO default, and `'' || 'world'` delivers exactly that. Choosing between || and ?? is a per-field decision about whether empty-but-present counts as provided.",
         },
@@ -980,6 +985,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
             { name: 'junk → 400', code: `%RES% mod.getSorted({ method: 'GET', path: '/items', params: {}, query: { sort: 'price; DROP TABLE' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 400);` },
           ],
           hint: 'Default with ??, then validate against the two allowed strings.',
+          hint2: "const sort = req.query.sort ?? 'name'; if (sort !== 'name' && sort !== 'date') return the 400; otherwise respond 200.",
           why: "Sort values eventually reach a database ORDER BY — the whitelist is what stands between `?sort=` and SQL injection. Enum query params should always be validated against an explicit list, and the test's hostile value shows why.",
         },
         {
@@ -1001,6 +1007,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
             { name: 'verbose=1 → terse, not 400', code: `%RES% mod.getStatusReport({ method: 'GET', path: '/status', params: {}, query: { verbose: '1' }, headers: {}, body: null }, res); assert.deepStrictEqual(res.body, { status: 'ok' });` },
           ],
           hint: "One strict comparison against 'true'; everything else takes the terse path.",
+          hint2: "if (req.query.verbose === 'true') send the long object; otherwise send { status: 'ok' }. '1', 'TRUE' and 'yes' are all the terse path.",
           why: 'Contrast with the strict done-filter earlier: a FILTER changes which data you get (wrong value = wrong answer = 400), while a cosmetic FLAG only changes presentation, so silently ignoring junk is friendlier than failing. Strictness should track the cost of misunderstanding.',
         },
       ],
@@ -1013,7 +1020,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
           starter: `export function ${p.fn}(req, res) {\n  // your code here\n}\n`,
           solution: p.sol,
           tests: p.tests.map((t) => ({ name: t.name, code: t.code.replaceAll('%RES%', RES) })),
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1141,7 +1148,7 @@ Line by line: parse the param with an explicit radix; reject garbage with a 400 
       prompt: '`GET /users?role=sysadmin` matches zero users (the role exists; nobody has it). Correct response?',
       options: [
         '404 — nothing was found',
-        '200 with `{ data: [] }`',
+        '200 with `{ data: [] }` — the request succeeded; the answer is "none"',
         '204 — no content',
         '400 — probably a typo in the role',
       ],
@@ -1262,34 +1269,34 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       prompt: 'A valid `POST /users` inserts a row. The conventional response?',
       options: [
         '200 with the full user list',
-        '201 with the created user',
+        '201 with the created user (including its server-assigned id) in the body',
         '204 — the client knows what it sent',
         '302 redirect to the new user',
       ],
       answer: 1,
       explanation:
-        'The client needs the server-assigned id to do anything further with the resource, so 201 + the created object (id included) is the contract. Returning the whole list wastes bandwidth and leaks other rows; 204 would force an immediate follow-up GET just to learn the id.',
+        'The client needs the server-assigned id to do anything further with the resource, so 201 + the created object is the contract. Returning the whole list wastes bandwidth and leaks other rows; 204 would force an immediate follow-up GET just to learn the id.',
     }),
     quiz({
       slug: 'quiz-delete-again',
       prompt: '`DELETE /users/9` returned 204. The client, retrying on a flaky network, sends the exact same DELETE again. What should the second response be, and is this a problem?',
       options: [
         '204 again — the server must pretend it worked',
-        '404, and that is fine',
-        '409 Conflict — the resource is in a deleted state',
+        '404, and that is fine: DELETE\'s idempotency is about server state',
+        '409 Conflict — the resource is now in a deleted state, so it cannot be deleted',
         '500 — deleting a missing row is a server error',
       ],
       answer: 1,
       explanation:
-        'From the HTTP course: idempotency is about state, not responses. The second DELETE finds nothing → 404 is the truthful answer, and user 9 is equally gone: the server state is identical either way, which is all DELETE\'s idempotency promises. (Some APIs return 204 for both to simplify clients — a defensible choice — but 404 is not a bug.)',
+        'From the HTTP course: idempotency is about state, not responses. The second DELETE finds nothing → 404 is the truthful answer, and user 9 is equally gone. (Some APIs return 204 for both to simplify clients — a defensible choice — but 404 is not a bug.)',
     }),
     quiz({
       slug: 'quiz-why-factory',
       prompt: 'Why do our CRUD handlers come from a factory (`makeUserHandlers(store)`) instead of importing a shared top-level `store`?',
       options: [
         'Factories run faster',
-        'Each test can inject its own store',
-        'Maps cannot be declared at module top level',
+        'Each test passes its own store, so tests are isolated from hidden globals',
+        'Maps cannot be declared at module top level in an ES module, only inside functions',
         'Express requires factories',
       ],
       answer: 1,
@@ -1301,13 +1308,13 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       prompt: 'Every CRUD test in this lesson builds a FRESH store (`new Map([...])`) rather than sharing one across tests. What does that buy?',
       options: [
         'Faster tests',
-        'Isolation: test order stops mattering',
-        'Nothing — shared stores are equivalent',
+        'Each test sets its own preconditions, so tests pass alone, in any order',
+        'Nothing — a shared store is equivalent, as long as tests always run in file order',
         'It is required by the assert library',
       ],
       answer: 1,
       explanation:
-        'A shared store makes test ORDER part of the test: delete-test runs before get-test and suddenly get-test fails, or worse, passes only because an earlier test seeded data. With a fresh store, each test states its own preconditions and can run alone, in any order, or in parallel. Fresh fixtures per test are the testing twin of the dependency-injection quiz — the same factory design enables both.',
+        'A shared store makes test ORDER part of the test: delete-test runs before get-test and suddenly get-test fails, or worse, passes only because an earlier test seeded data. Fresh fixtures per test are the testing twin of the dependency-injection quiz — the same factory design enables both.',
     }),
     outputEx({
       slug: 'output-map-refresher',
@@ -1408,8 +1415,9 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
           name: 'missing → 404 with id in message',
           code: `const h = mod.makeGet(new Map()); ${RES} h({ method: 'GET', path: '/users/9', params: { id: '9' }, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'NOT_FOUND', message: 'user 9 not found' } });`,
         },
+        { name: 'looks up the id from the params', code: `const store = new Map([['a', { id: 'a', name: 'Ada' }], ['b', { id: 'b', name: 'Bo' }]]); ${RES} mod.makeGet(store)({ method: 'GET', path: '/users/b', params: { id: 'b' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { data: { id: 'b', name: 'Bo' } });` },
       ],
-      hints: ['store.get returns undefined on a miss — guard, 404, return.'],
+      hints: ['store.get returns undefined on a miss — guard, 404, return.', "Build the message from req.params.id with a template literal, and return right after the 404 so the 200 never runs."],
       explanation:
         'The guard-respond-return triplet, now against a store. `Map.get` returning `undefined` (instead of throwing) maps perfectly onto the 404 branch. Every read-one endpoint in existence is this function with a fancier store.',
     }),
@@ -1546,6 +1554,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
           name: 'second delete → 404',
           code: `const store = new Map([['1', { id: '1', name: 'Ada' }]]); const h = mod.makeRemove(store); ${RES} h({ method: 'DELETE', path: '/users/1', params: { id: '1' }, query: {}, headers: {}, body: null }, res); const res2 = { statusCode: 200, body: undefined, status(c){ this.statusCode = c; return this; }, json(b){ this.body = b; return this; } }; h({ method: 'DELETE', path: '/users/1', params: { id: '1' }, query: {}, headers: {}, body: null }, res2); assert.equal(res2.statusCode, 404);`,
         },
+        { name: 'removes only the requested id', code: `const store = new Map([['a', { id: 'a' }], ['b', { id: 'b' }]]); ${RES} mod.makeRemove(store)({ method: 'DELETE', path: '/users/a', params: { id: 'a' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 204); assert.equal(res.body, undefined); assert.deepStrictEqual([...store.keys()], ['b']);` },
       ],
       hints: ["`store.delete` both mutates and reports — one call drives both branches.", 'The 204 branch must not call json.'],
       explanation:
@@ -1556,9 +1565,9 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       prompt: 'In handler terms, what separates a PUT update from a PATCH update of `/users/1`?',
       options: [
         'Nothing — the method name is cosmetic',
-        'PUT replaces the stored object with the body; PATCH changes only the fields provided',
-        'PATCH can only change one field per request',
-        'PUT merges the body into the stored object; PATCH replaces the stored object with the body',
+        'PUT replaces the object from the body; PATCH overwrites only the fields sent',
+        'PATCH can only change one field per request, while PUT can change any number of them',
+        'PUT creates, PATCH updates',
       ],
       answer: 1,
       explanation:
@@ -1688,8 +1697,9 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
           name: 'missing id → 404 false',
           code: `const h = mod.makeExists(new Map()); ${RES} h({ method: 'GET', path: '/users/9/exists', params: { id: '9' }, query: {}, headers: {}, body: null }, res); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { exists: false });`,
         },
+        { name: 'checks the requested id and leaves the store alone', code: `const store = new Map([['a', { id: 'a' }], ['x', { id: 'x' }]]); ${RES} mod.makeExists(store)({ method: 'GET', path: '/users/x', params: { id: 'x' }, headers: {}, body: null }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { exists: true }); assert.equal(store.size, 2);` },
       ],
-      hints: ['`store.has` — no need to fetch the value you will not send.'],
+      hints: ['`store.has` — no need to fetch the value you will not send.', "if (store.has(id)) return res.status(200).json({ exists: true }); then res.status(404).json({ exists: false })."],
       explanation:
         '`has` instead of `get` signals intent: existence, not content. The status still tells the truth (404 for absent) while the body carries the answer in both cases — the HTTP-level signal for machines-in-the-middle, the body for the application. Real APIs often expose this as a HEAD request on the item route, where only the status survives.',
     }),
@@ -1750,14 +1760,14 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       slug: 'quiz-map-vs-object',
       prompt: 'Why is a `Map` a slightly better in-memory store than a plain object (`{}`) keyed by id?',
       options: [
-        'Maps keep their keys sorted, so lookups use binary search instead of hashing',
-        'Keys cannot collide with inherited names, and `size` is built in',
+        'Maps are faster for everything',
+        'Maps have a real size, no inherited keys like `constructor`, and clean iteration',
         'Objects cannot hold other objects',
-        'JSON.stringify works on Maps but not objects',
+        'JSON.stringify works on Maps directly but needs a replacer for every plain object',
       ],
       answer: 1,
       explanation:
-        "A plain object works until an id collides with something on Object.prototype (`'constructor'`, `'__proto__'` — real ids in real incidents) or you need size (Object.keys(o).length every time). Map also has a `delete` that reports whether the key existed, and iterates cleanly in insertion order (it is a hash table that remembers insertion order, not a sorted structure). Map was designed as a dictionary; objects were drafted into the job. For serialization Maps need the `[...map.values()]` step you have been writing — the one Map inconvenience.",
+        "A plain object works until an id collides with something on Object.prototype (`'constructor'`, `'__proto__'` — real ids in real incidents) or you need size (Object.keys(o).length every time). Map was designed as a dictionary; objects were drafted into the job. For serialization Maps need the `[...map.values()]` step you have been writing — the one Map inconvenience.",
     }),
     outputEx({
       slug: 'output-id-collision',
@@ -1792,7 +1802,7 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       difficulty: 2,
       starter: 'export function sortIds(ids) {\n  // your code here\n}\n',
       solution: 'export function sortIds(ids) {\n  return [...ids].sort((a, b) => Number(a) - Number(b));\n}',
-      hints: ['Copy first (sort mutates!), compare with Number(a) - Number(b).'],
+      hints: ['Copy first (sort mutates!), compare with Number(a) - Number(b).', "[...ids].sort((a, b) => Number(a) - Number(b))"],
       explanation:
         "Two classic traps in one line: `.sort()` with no comparator sorts LEXICOGRAPHICALLY ('10' < '2' because '1' < '2'), and it mutates in place. The spread-copy plus numeric comparator fixes both. Any store listing that should read 1, 2, ..., 10 instead of 1, 10, 2 needs this.",
     }),
@@ -1856,9 +1866,9 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       prompt: 'Our conflict check scans every user for a matching email. For a real system with a million users, what replaces the scan?',
       options: [
         'A faster for-loop',
-        'A UNIQUE constraint in the database',
+        'A UNIQUE index: the insert fails atomically on a duplicate, mapped to 409',
         'Caching all emails in a global array',
-        'Checking only the 100 most recent users',
+        'Checking only the 100 most recent users, since old accounts rarely sign up again',
       ],
       answer: 1,
       explanation:
@@ -1869,8 +1879,8 @@ Max-plus-one (not \`store.size + 1\`!): after creating ids 1,2,3 and deleting 2,
       prompt: 'After a create or update, the handler responds with the object it just STORED (not the raw request body). Why does the distinction matter?',
       options: [
         'It does not — they are the same object',
-        'The stored record has the generated id and defaults, minus stripped fields',
-        'Echoing the body sends the client\'s own input back, a security hole in itself',
+        'The stored object has server additions (id, defaults) the raw body lacks',
+        'Responding with the request body is a security hole in itself, whatever it contains',
         'JSON cannot serialize request bodies',
       ],
       answer: 1,
@@ -2023,52 +2033,52 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       prompt: "Error codes in this course are SCREAMING_SNAKE_CASE tokens ('NOT_FOUND', 'RATE_LIMITED'). What property matters most about them?",
       options: [
         'The casing itself is required by HTTP',
-        'Clients branch on them, so they must not change',
-        'They must match the JavaScript error class names',
+        'Clients branch on them, so renaming or removing one breaks the API',
+        'They must match the JavaScript error class names that the handlers throw internally',
         'They should be localized per user',
       ],
       answer: 1,
       explanation:
-        'The casing is just convention (loud, visibly-a-constant); the CONTRACT is what counts: each code is a promise to every client that wrote `if (error.code === \'CONFLICT\')`. Treat the code list like a public enum — append-only, documented, reviewed: adding a code is fine, but renaming or removing one is a breaking API change. Messages can be reworded freely precisely because codes cannot.',
+        'The casing is just convention (loud, visibly-a-constant); the CONTRACT is what counts: each code is a promise to every client that wrote `if (error.code === \'CONFLICT\')`. Treat the code list like a public enum — append-only, documented, reviewed. Messages can be reworded freely precisely because codes cannot.',
     }),
     quiz({
       slug: 'quiz-500-message',
       prompt: 'An unexpected exception (`TypeError: Cannot read properties of undefined (reading \'id\')`) escapes a handler. What belongs in the 500 response body?',
       options: [
-        'The exception message — clients deserve details',
+        'The exception message — clients deserve to know exactly what went wrong',
         'The full stack trace, for easier debugging',
-        "A generic error with code `'INTERNAL'`",
+        "A generic `INTERNAL` error body; the real details go to your logs",
         'Nothing — close the connection',
       ],
       answer: 2,
       explanation:
-        "Unexpected error messages leak implementation detail (table names, file paths, library versions) that helps attackers and confuses users. The client gets `{ error: { code: 'INTERNAL', message: 'internal server error' } }` and learns 'our fault, not yours'; the real details and the stack trace go to your logs, where YOU can see them. Expected errors (400, 404...) carry real messages because you wrote those messages for clients on purpose.",
+        "Unexpected error messages leak implementation detail (table names, file paths, library versions) that helps attackers and confuses users. The client learns 'our fault, not yours'; the stack trace goes to logging where YOU can see it. Expected errors (400, 404...) carry real messages because you wrote those messages for clients on purpose.",
     }),
     quiz({
       slug: 'quiz-throw-unhandled',
       prompt: 'In real Express 4, a SYNCHRONOUS throw inside a handler with no error middleware configured results in...',
       options: [
         'The response hangs forever',
-        'The default error handler sends a 500',
-        'The process crashes with an uncaught exception',
+        "Express's default error handler catches it and answers 500",
+        'The process always crashes, because nothing catches a synchronous throw',
         'A 404',
       ],
       answer: 1,
       explanation:
-        'Express wraps synchronous handler calls in try/catch and routes throws to error-handling middleware — the built-in one sends a 500, with the stack trace in development mode. (The historical trap was ASYNC throws: before Express 5, a rejected promise with no .catch skipped this safety net entirely and could crash the process.) Our simulated wrapper plays the role of that safety net.',
+        'Express wraps synchronous handler calls in try/catch and routes throws to error-handling middleware — the built-in one sends a 500. (The historical trap was ASYNC throws: before Express 5, a rejected promise with no .catch skipped this safety net entirely and could crash the process.) Our simulated wrapper plays the role of that safety net.',
     }),
     quiz({
       slug: 'quiz-error-name',
       prompt: 'Why tag errors with a `name` like `\'NotFoundError\'` instead of the handler choosing a status number at the throw site?',
       options: [
         'Names are shorter than numbers',
-        'One central table maps error names to HTTP',
-        'HTTP statuses cannot be stored in variables',
+        'Code says WHAT went wrong; one table maps it to HTTP, consistently',
+        'HTTP statuses cannot be stored in variables or passed between modules safely',
         'It avoids typos in status codes',
       ],
       answer: 1,
       explanation:
-        "A service function that throws `NotFoundError` can be reused from a CLI, a queue worker, or a test — none of which know what a 404 is. The throw site states WHAT went wrong in domain language, so business logic stays protocol-free; the HTTP layer owns the translation, in exactly one place, so the mapping is consistent. If the team later decides validation failures should be 422 instead of 400, that is a one-line change.",
+        "A service function that throws `NotFoundError` can be reused from a CLI, a queue worker, or a test — none of which know what a 404 is. The HTTP layer owns the translation, in exactly one place. If the team later decides validation failures should be 422 instead of 400, that is a one-line change.",
     }),
     outputEx({
       slug: 'output-error-name',
@@ -2116,7 +2126,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           return table[name] ?? 500;
         }
       `,
-      hints: ['Lookup object with ?? 500 — the shape you used for pickStatus.'],
+      hints: ["Five named errors map to fixed numbers; everything unknown is the server's fault.", 'Lookup object with ?? 500 — the shape you used for pickStatus.'],
       explanation:
         'Note what maps to 500: `TypeError`, plain `Error` — the errors NOBODY expected. The table enumerates the errors your domain deliberately throws; everything else is by definition a bug, and 500 is the honest status for bugs. The `??` fallback encodes "unknown = our fault".',
     }),
@@ -2166,13 +2176,13 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       prompt: 'What is the strongest argument for ONE shared error wrapper over a try/catch inside each handler?',
       options: [
         'Fewer keystrokes',
-        'Every error is formatted in one place',
+        'The error contract lives in one audited place no handler can diverge from',
         'try/catch is slow',
-        'Handlers cannot legally contain try/catch',
+        'Handlers cannot legally contain try/catch blocks once they are mounted by Express',
       ],
       answer: 1,
       explanation:
-        'With per-handler catches, every handler is an opportunity to format an error differently, leak a message, or forget a case — and code review is the only defense. With one wrapper, the error contract (shapes, codes, leak protection) lives in one audited place, and divergence is impossible by construction: consistency becomes structural, not a matter of discipline. (Per-handler try/catch still has a place: when a handler can meaningfully RECOVER, not just translate.)',
+        'With per-handler catches, every handler is an opportunity to format an error differently, leak a message, or forget a case — and code review is the only defense. With one wrapper, divergence is impossible by construction. (Per-handler try/catch still has a place: when a handler can meaningfully RECOVER, not just translate.)',
     }),
     outputEx({
       slug: 'output-catch-branch',
@@ -2216,7 +2226,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           return ['ValidationError', 'AuthError', 'ForbiddenError', 'NotFoundError', 'ConflictError'].includes(name);
         }
       `,
-      hints: ['Membership in the known-error list IS the 4xx predicate.'],
+      hints: ['Membership in the known-error list IS the 4xx predicate.', "['ValidationError', 'AuthError', 'ForbiddenError', 'NotFoundError', 'ConflictError'].includes(name)"],
       explanation:
         'The known/unknown split from toHttpError, reduced to its essence: every error we deliberately throw blames the request (4xx); every error we did not anticipate blames us (500). Monitoring dashboards use this exact predicate — 4xx volume is "clients being clients", 5xx volume pages someone.',
     }),
@@ -2298,7 +2308,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           code: "const a = mod.notFoundError('todos', 1); const b = mod.notFoundError('users', 2); assert.notEqual(a, b); assert.equal(b.message, 'users 2 not found');",
         },
       ],
-      hints: ['new Error(message), then overwrite .name, then return (not throw).'],
+      hints: ['new Error(message), then overwrite .name, then return (not throw).', "const err = new Error(resource + ' ' + id + ' not found'); err.name = 'NotFoundError'; return err;"],
       explanation:
         'Real `Error` instances matter: they capture stack traces for your logs, and `instanceof Error` checks in catch-all code keep working. Setting `.name` is the lightweight alternative to subclassing (`class NotFoundError extends Error` is the heavyweight version — same effect). Returning rather than throwing lets the CALLER decide: `throw notFoundError(\'users\', id)` reads like a sentence.',
     }),
@@ -2324,8 +2334,9 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           name: 'empty details still 400 with the shape',
           code: `${RES} mod.sendValidationErrors(res, []); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.details, []);`,
         },
+        { name: 'keeps every detail in order', code: `${RES} const errors = [{ field: 'email', message: 'required' }, { field: 'age', message: 'must be a number' }]; mod.sendValidationErrors(res, errors); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body, { error: { code: 'VALIDATION', message: 'validation failed', details: [{ field: 'email', message: 'required' }, { field: 'age', message: 'must be a number' }] } });` },
       ],
-      hints: ['The envelope grows a third key, details, INSIDE error.'],
+      hints: ['The envelope grows a third key, details, INSIDE error.', "res.status(400).json({ error: { code: 'VALIDATION', message: 'validation failed', details: errors } })"],
       explanation:
         'The envelope is extensible by design: `code` and `message` stay for generic clients, while `details` gives forms the per-field array your `validateBody` produces. Clients that do not know about `details` ignore it — additive evolution, no breakage. This marries the validation lesson to the error lesson.',
     }),
@@ -2418,6 +2429,7 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           name: 'missing → throws a tagged error, res untouched',
           code: `const h = mod.makeGetOrThrow(new Map()); ${RES} let thrown = null; try { h({ params: { id: '9' }, query: {}, body: null }, res); } catch (e) { thrown = e; } assert.ok(thrown instanceof Error, 'should throw'); assert.equal(thrown.name, 'NotFoundError'); assert.equal(thrown.message, 'user 9 not found'); assert.equal(res.statusCode, 200); assert.equal(res.body, undefined);`,
         },
+        { name: 'the thrown error names the requested id', code: `${RES} const handler = mod.makeGetOrThrow(new Map([['1', { id: '1' }]])); let caught = null; try { handler({ method: 'GET', path: '/users/42', params: { id: '42' }, headers: {}, body: null }, res); } catch (e) { caught = e; } assert.ok(caught, 'expected a throw'); assert.equal(caught.name, 'NotFoundError'); assert.equal(caught.message, 'user 42 not found'); assert.equal(res.body, undefined);` },
       ],
       hints: [
         'The 404 branch becomes: build the tagged error, throw it, done.',
@@ -2430,14 +2442,14 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'quiz-async-errors',
       prompt: 'Our wrapper try/catches a SYNCHRONOUS handler call. What breaks when handlers become async (`async (req, res) => { ... }`)?',
       options: [
-        'Nothing: try/catch catches a rejection as long as the call is inside the `try` block',
-        'The handler returns a rejected promise, which a sync try/catch never sees',
+        'Nothing — a plain try/catch already handles everything that a handler throws',
+        'A throw in an async function rejects its promise; sync try/catch misses it',
         'Async handlers cannot throw',
         'try/catch is not allowed in async code',
       ],
       answer: 1,
       explanation:
-        'A sync try/catch only catches what throws DURING the call — an async handler returns its promise instantly and fails later, as a rejection of that promise. Being inside the `try` block is not enough; the wrapper must `await` the call (or `.catch` the promise). The async wrapper is `async (req, res) => { try { await handler(req, res); } catch ... }`. This exact gap was THE classic Express 4 footgun (rejected promises skipping error middleware); Express 5 finally awaits handlers natively.',
+        'A sync try/catch only catches what throws DURING the call — an async handler returns its promise instantly and fails later. The async wrapper is `async (req, res) => { try { await handler(req, res); } catch ... }`. This exact gap was THE classic Express 4 footgun (rejected promises skipping error middleware); Express 5 finally awaits handlers natively.',
     }),
     fnEx({
       slug: 'http-error-builder',
@@ -2484,8 +2496,9 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
           name: 'throws a tagged NotFoundError when absent',
           code: "let thrown = null; try { mod.getOrThrow(new Map(), '9', 'todo'); } catch (e) { thrown = e; } assert.ok(thrown instanceof Error); assert.equal(thrown.name, 'NotFoundError'); assert.equal(thrown.message, 'todo 9 not found');",
         },
+        { name: 'uses the resource name, and a stored 0 is still found', code: `assert.equal(mod.getOrThrow(new Map([['n', 0]]), 'n', 'count'), 0); assert.throws(() => mod.getOrThrow(new Map(), '9', 'post'), (e) => e.name === 'NotFoundError' && e.message === 'post 9 not found');` },
       ],
-      hints: ['Get, check undefined, throw the tagged error, else return.'],
+      hints: ['Get, check undefined, throw the tagged error, else return.', "Compare with === undefined, not a falsy check, so a stored 0 or '' is still returned."],
       explanation:
         'The throwing style pays off at the DATA layer: every lookup in every handler becomes one line with no 404 branch, because the branch lives here and the translation lives in the wrapper. `const user = getOrThrow(...); const post = getOrThrow(...)` — two lookups, zero error plumbing, both correctly 404 on miss. This is the pattern ORMs encourage with methods like findOrFail.',
     }),
@@ -2553,14 +2566,14 @@ Walk the fallback branch carefully: an **unrecognized** error is a bug, and its 
       slug: 'quiz-wrapper-placement',
       prompt: 'Using the wrapper approach, which statement about a new `createOrder` handler is true?',
       options: [
-        'It must try/catch its own validation errors and send the 400 itself',
-        'It can throw domain errors and never import a status code',
-        'It must return error objects instead of throwing',
+        'It must try/catch its own validation errors',
+        'It throws domain errors freely, as long as it is mounted wrapped',
+        'It must return error objects instead of throwing them, so the wrapper sees them',
         'It needs its own copy of the error table',
       ],
       answer: 1,
       explanation:
-        'That is the contract the wrapper buys you: `createOrder` can `throw validationError(...)` or `throw conflictError(...)` freely, provided it is mounted wrapped. Handlers speak in domain errors, the wrapper speaks HTTP, and the mounting site (`withErrorHandling(createOrder)`) is where they meet. The discipline to maintain is simply that everything is mounted wrapped — which real apps guarantee by wrapping inside their route-registration helper.',
+        'That is the contract the wrapper buys you: handlers speak in domain errors, the wrapper speaks HTTP, and the mounting site (`withErrorHandling(createOrder)`) is where they meet. The discipline to maintain is simply that everything is mounted wrapped — which real apps guarantee by wrapping inside their route-registration helper.',
     }),
   ]
 );

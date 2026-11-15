@@ -5,6 +5,7 @@ import practiceLab from './05-errors-modules/practice-lab.mjs';
 
 export default {
   id: 'errors-modules',
+  strict: true,
   order: 5,
   title: 'Errors, Modules & Defensive Code',
   description:

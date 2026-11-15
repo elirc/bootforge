@@ -5,6 +5,7 @@ import practiceLab from './06-ts-basics/practice-lab.mjs';
 
 export default {
   id: 'ts-basics',
+  strict: true,
   order: 6,
   title: 'TypeScript Basics',
   description:

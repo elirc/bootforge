@@ -14,7 +14,7 @@ const boundaries = lesson('error-boundaries', 'Error Boundaries', `
 
 If any component throws while rendering, React has no valid tree to show. Without help, it unmounts the whole app and the user sees an empty page. An **error boundary** is a component that catches errors thrown while rendering its subtree and shows a **fallback** instead, so the rest of the page keeps working.
 
-Conceptually, a boundary is a \`try/catch\` around rendering its children:
+In real React, an error boundary is a **class component** that defines \`static getDerivedStateFromError\` (to switch to the fallback) and usually \`componentDidCatch\` (to report the error). There is no hook equivalent, so most apps use the \`ErrorBoundary\` component from the \`react-error-boundary\` package rather than writing the class. This lesson models what any of them does. Conceptually, a boundary is a \`try/catch\` around rendering its children:
 
 ### Worked example
 
@@ -191,7 +191,7 @@ assert.deepStrictEqual(reports, [['bad price', 7]]);`],
       ['onError is optional', `const Safe = mod.withBoundary(() => { throw new Error('x'); }, () => null);
 assert.equal(Safe({}), null);`],
     ],
-    hints: ['Return a new function that wraps the call in `try/catch`.'],
+    hints: ['Return a new function that wraps the call in `try/catch`.', "In the `catch`, call `onError(error, props)` only when `onError` was given, then return `fallback(error)`."],
     why: 'A higher-order wrapper is the function-component version of a boundary: the catch turns a crash into a fallback and the report gives you something to investigate. Passing `props` to `onError` records which input broke the component.',
     skills: ['error-handling', 'higher-order-functions'],
   }),
@@ -411,9 +411,11 @@ const suspense = lesson('suspense-loading', 'Suspense-Style Data Loading', `
 
 Error boundaries catch **errors** thrown during render and show a fallback. Suspense applies the same idea to **waiting**: a component that needs data that is not ready yet *suspends*, and the nearest \`Suspense\` boundary above it shows a fallback (a spinner, a skeleton) until the data arrives. Then React renders the subtree again.
 
-The protocol libraries build on is simple, if surprising: to suspend, a component **throws a promise**. The boundary catches it, shows the fallback, and waits for the promise before retrying.
+**How app code suspends in real React.** In React 19 a component suspends by calling \`use(promise)\`: if the promise is still pending, React stops rendering that component, shows the nearest \`Suspense\` fallback, and renders it again once the promise settles. The promise must be created outside render (passed in from a route loader, a parent, or a cache), or every render would start a new request. The other supported route is a Suspense-enabled library or framework (for example a data library's "suspense query" hook, or a framework's server components), which does the same thing for you.
 
-### Worked example
+**What this lesson models.** Under the hood, an older and still-visible mechanism makes the idea concrete: a \`read()\` that **throws a promise** when the data is not ready. The model boundary catches the thrown promise, shows the fallback, and waits for it before retrying. Throwing a promise is React's internal, undocumented protocol, not an API for application code; this lesson uses it because it makes the boundary logic visible in a few lines.
+
+### Worked example (the internal mechanism)
 
 \`\`\`js
 function createResource(load) {
@@ -447,14 +449,15 @@ When navigating, replacing the current page with a spinner feels worse than keep
 
 ### Common mistakes
 
-- Creating the resource inside the component, so each retry starts a new request that never finishes in time.
+- Throwing promises from your own components in a real app. Use \`use(promise)\` or a Suspense-enabled library; the throw is an implementation detail.
+- Creating the resource (or the promise passed to \`use\`) inside the component, so each retry starts a new request that never finishes in time.
 - Wrapping every component in its own \`Suspense\`, so the page pops in piece by piece.
 - Fetching in a child only after the parent's fetch finished (waterfalls).
 `, [
   flashcard({
     slug: 'card-throw-promise', front: 'How does a component signal "my data is not ready yet" to a Suspense boundary?',
-    back: 'It **throws a promise** during render (usually from a `read()` call on a cached resource). The nearest `Suspense` boundary catches it, shows its fallback, and re-renders the subtree when the promise settles.',
-    explanation: 'Using `throw` means the component stops immediately at the line that needs the data, and the boundary, not the component, owns the loading UI.',
+    back: 'In app code, by calling `use(promise)` (React 19) on a promise created outside render, or through a Suspense-enabled library or framework. React then stops rendering it, the nearest `Suspense` boundary shows its fallback, and the subtree renders again when the promise settles.',
+    explanation: 'Internally the render is interrupted much like a thrown exception, which is what this lesson\'s `read()` model does by throwing a promise. That throw is React\'s implementation detail, not an API to call from your components. Either way the component stops at the line that needs the data, and the boundary, not the component, owns the loading UI.',
   }),
   quiz({
     slug: 'quiz-waterfall',
@@ -720,7 +723,7 @@ assert.equal(cache.read('k'), 2);`],
       [[[100, 300, 200], 'together'], [300, 300, 300]],
       [[[], 'forwards'], []],
     ],
-    hints: ['"forwards" is a running maximum.'],
+    hints: ['"forwards" is a running maximum.', "For \"together\" every section appears at `Math.max(...readyAt)`; for \"forwards\" keep `soFar = Math.max(soFar, t)` while mapping; \"independent\" returns a copy of `readyAt`."],
     why: 'Independent reveal is fastest but can make content jump as sections pop in out of order. Revealing forwards or together trades a little speed for a calmer layout, which is the choice coordinated Suspense boundaries let you make.',
   }),
   drill({
@@ -777,7 +780,7 @@ assert.equal(cache.read('k'), 2);`],
     template: 'A component suspends by throwing a ___. When each child starts its request only after its parent\'s data arrives, the requests form a ___. While a transition is pending, React keeps showing the ___ content.',
     blanks: [['promise', 'thenable'], ['waterfall'], ['old', 'previous', 'stale', 'current']],
     hints: ['These terms all appear in this lesson.'],
-    explanation: 'A thrown promise is the suspend signal that a boundary catches. Requests that wait on each other form a waterfall, which preloading avoids. A transition keeps the old (current) content on screen until the new content is ready.',
+    explanation: 'In the lesson\'s model of React internals, a thrown promise is the suspend signal that a boundary catches (app code triggers it with `use(promise)` or a Suspense-enabled library). Requests that wait on each other form a waterfall, which preloading avoids. A transition keeps the old (current) content on screen until the new content is ready.',
     skills: ['async-control-flow'],
   }),
   tested({

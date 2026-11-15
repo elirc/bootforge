@@ -54,7 +54,7 @@ An identity map is **per session**, not global. A process-wide map would serve s
     prompt: 'Without an identity map, a request loads user 1 in two places, sets `a.displayName = "A"` on the first copy and `b.email = "b@x.io"` on the second, then saves both copies with full-row UPDATEs. What ends up in the database?',
     options: [
       'Only the email change, because the second save writes its stale displayName over the first',
-      'Both changes, because the database merges them',
+      'Both changes, because the database merges the two UPDATE statements column by column for you',
       'Only the displayName change',
       'An error, because the row was loaded twice',
     ],
@@ -90,7 +90,7 @@ An identity map is **per session**, not global. A process-wide map would serve s
       { text: 'Start with a `Map` in the session. On `find`, compute a key and check the map before running SQL.',
         question: 'Which key is safe for `find("users", 1)`?', options: ['`"users:1"`', '`1`', '`"1"`'], answer: 0 },
       { text: 'The key must include the table, or posts and users with the same id collide. A route might pass `"1"` while code passes `1`, so normalize with `String(id)` too: `"users:" + String(id)`.',
-        question: 'The row does not exist. Should the session store `null` under the key?', options: ['No, so a row inserted later in the request can still be found', 'Yes, to save the query next time', 'Store `undefined`'], answer: 0 },
+        question: 'The row does not exist. Should the session store `null` under the key?', options: ['No, so a row inserted later in the request can still be found', 'Yes, so the next lookup of that id can skip the query entirely', 'Store `undefined`'], answer: 0 },
       { text: 'Caching "missing" would hide rows created later in the same request. Store only real entities.',
         question: 'Where should the map live?', options: ['In the session object created per request', 'In a module-level variable shared by all requests', 'In the database'], answer: 0 },
       { text: 'A per-request session gives consistency and fewer queries without becoming a stale global cache. When the request ends, the session and its map are garbage collected.' },
@@ -190,6 +190,16 @@ An identity map is **per session**, not global. A process-wide map would serve s
         db.prepare("INSERT INTO users (id, email, display_name, created_at) VALUES (9, 'new@example.com', 'New', 't')").run();
         assert.deepStrictEqual(finder.find(9), { id: 9, email: 'new@example.com', displayName: 'New' });
         assert.equal(s.log.length, 2);`),
+      t('each finder has its own cache', `${has('createUserFinder')}${DB}${SPY}
+        const s = spy(db);
+        const f1 = mod.createUserFinder(s);
+        const f2 = mod.createUserFinder(s);
+        const a = f1.find(1);
+        const b = f2.find(1);
+        assert.notStrictEqual(a, b, 'separate finders must not share objects');
+        assert.notStrictEqual(f1.find(4), a);
+        assert.strictEqual(f1.find(1), a);
+        assert.equal(s.log.length, 3);`),
     ],
     hints: ['Keep a `Map` inside the closure created by `createUserFinder`.', 'Return early on a cache hit, before preparing any SQL.'],
     explanation: 'The finder consults its map before SQL and stores only found rows. Because the map lives in the closure of one finder, its lifetime is whatever scope you create the finder in, ideally a single request.',
@@ -283,6 +293,15 @@ An identity map is **per session**, not global. A process-wide map would serve s
         const again = mod.findMany(s, cache, [1, 2]);
         assert.equal(s.log.length, 1);
         assert.strictEqual(again[0], first[1]);`),
+      t('missing ids are not cached and are asked for again', `${has('findMany')}${DB}${SPY}
+        const s = spy(db);
+        const cache = new Map();
+        assert.deepStrictEqual(mod.findMany(s, cache, [99]), []);
+        assert.deepStrictEqual(mod.findMany(s, cache, [99]), []);
+        assert.equal(s.log.length, 2);
+        assert.equal(cache.has(99), false);
+        assert.deepStrictEqual(mod.findMany(s, cache, []), []);
+        assert.equal(s.log.length, 2);`),
     ],
     hints: ['Split the ids into cached and missing first.', 'After the query, every found id is in the cache, so build the result from the cache.'],
     explanation: 'This combines two ideas: the identity map avoids re-loading rows the request already has, and the IN query loads the rest in one round trip. ORMs do exactly this when you load a list of related records.',
@@ -319,6 +338,14 @@ An identity map is **per session**, not global. A process-wide map would serve s
         cache.set(99, ghost);
         assert.equal(mod.renameUser(db, cache, 99, 'Still Ghost'), false);
         assert.equal(ghost.displayName, 'Ghost');`),
+      t('only the cached object for that id changes, and other fields stay', `${has('renameUser')}${DB}
+        const ada = { id: 1, email: 'ada@example.com', displayName: 'Ada Lovelace', role: 'x' };
+        const grace = { id: 2, email: 'grace@example.com', displayName: 'Grace Hopper' };
+        const cache = new Map([[1, ada], [2, grace]]);
+        assert.equal(mod.renameUser(db, cache, 1, 'Countess'), true);
+        assert.deepStrictEqual(ada, { id: 1, email: 'ada@example.com', displayName: 'Countess', role: 'x' });
+        assert.equal(grace.displayName, 'Grace Hopper');
+        assert.deepStrictEqual(db.prepare('SELECT display_name FROM users WHERE id IN (1, 2) ORDER BY id').all().map((r) => r.display_name), ['Countess', 'Grace Hopper']);`),
     ],
     hints: ['Check `changes` before touching the cache.', 'Mutate the cached object; do not replace it with a new one.'],
     explanation: 'An identity map is only trustworthy if writes keep it in sync. Mutating the cached object (rather than replacing it) matters because other code in the request holds references to that exact object.',
@@ -485,6 +512,18 @@ An identity map is **per session**, not global. A process-wide map would serve s
         assert.equal(calls, 1);
         assert.deepStrictEqual(await loader.load(5), { id: 5 });
         assert.equal(calls, 2);`),
+      t('null is a cached result; forget starts a fresh fetch', `${has('createUserLoader')}
+        let calls = 0;
+        const loader = mod.createUserLoader(async (id) => { calls++; await null; return Number(id) === 7 ? null : { id: Number(id) }; });
+        assert.strictEqual(await loader.load(7), null);
+        assert.strictEqual(await loader.load('7'), null);
+        assert.equal(calls, 1, 'null is a result, not a failure');
+        const p1 = loader.load(1);
+        loader.forget(1);
+        const p2 = loader.load(1);
+        assert.deepStrictEqual(await p1, { id: 1 });
+        assert.deepStrictEqual(await p2, { id: 1 });
+        assert.equal(calls, 3);`),
     ],
     hints: ['Cache the **promise**, not the resolved value, so concurrent callers share it.', 'On rejection, delete the entry, but only if it is still the same promise.'],
     explanation: 'Caching the in-flight promise is the async version of an identity map: one fetch, one object, shared by everyone in the scope. Evicting failures keeps a transient error from becoming a permanent one. The identity check in the catch handler avoids deleting a newer entry created after `forget`.',
@@ -552,7 +591,7 @@ Foreign keys constrain the order: insert parents before children, delete childre
       'So it can compare at commit time and update only the fields that changed',
       'So it can restore the entity if the user presses undo',
       'So it can skip the SELECT next time',
-      'Because the database requires the old values in every UPDATE',
+      'Because the database requires the old values of every column in each UPDATE it runs',
     ],
     answer: 0,
     hints: ['What does commit need to know about each tracked entity?'],
@@ -591,11 +630,11 @@ Foreign keys constrain the order: insert parents before children, delete childre
     prompt: 'A request creates post P (new), adds comment C on P (new), edits user U\'s name, and removes old comment D. Plan the commit.',
     steps: [
       { text: 'The unit of work holds: new = [P, C], dirty = [U] (snapshot differs on `display_name`), removed = [D]. Everything runs between `BEGIN` and `COMMIT`.',
-        question: 'Can C be inserted before P?', options: ['No, C\'s post_id must reference an existing post', 'Yes, order never matters inside a transaction', 'Only if C is deleted first'], answer: 0 },
+        question: 'Can C be inserted before P?', options: ['No, C\'s post_id must reference an existing post', 'Yes, order never matters inside a single transaction', 'Only if C is deleted first'], answer: 0 },
       { text: 'With foreign keys enforced, inserting C first fails because P does not exist yet. Inserting in registration order (P, then C) works, and P\'s new id must be written into C\'s `post_id` before C is inserted.',
         question: 'What does the UPDATE for U contain?', options: ['Only `display_name`', 'Every column of the users table', 'Nothing; updates run at the next request'], answer: 0 },
       { text: 'Only changed columns: `UPDATE users SET display_name = ? WHERE id = ?`. Untouched columns are not overwritten, which also avoids clobbering a concurrent change to, say, `email`.',
-        question: 'The DELETE of D fails with a constraint error. What happens to P, C, and U?', options: ['All rolled back; the database is unchanged', 'P and C stay, U rolls back', 'Everything before the failure is saved'], answer: 0 },
+        question: 'The DELETE of D fails with a constraint error. What happens to P, C, and U?', options: ['All rolled back; the database is unchanged', 'P and C stay, U rolls back', 'Everything before the failure is saved and stays committed'], answer: 0 },
       { text: 'The failure triggers `ROLLBACK`, undoing the inserts and the update. The unit of work rethrows the error and keeps its pending lists, so the caller can fix the problem and commit again.' },
     ],
     hints: ['Foreign keys and transactions decide the answers.'],
@@ -651,6 +690,17 @@ Foreign keys constrain the order: insert parents before children, delete childre
         u.name = 'Grace';
         assert.deepStrictEqual(tr.changes(u), { name: 'Grace' }, 'reverting after accept is a change');
         assert.throws(() => tr.changes({ id: 3 }));`),
+      t('removed keys report null; snapshots belong to objects, not ids', `${has('createChangeTracker')}
+        const tr = mod.createChangeTracker();
+        const a = { id: 1, note: 'x' };
+        const b = { id: 1, note: 'x' };
+        tr.track(a);
+        tr.track(b);
+        delete a.note;
+        assert.deepStrictEqual(tr.changes(a), { note: null });
+        assert.deepStrictEqual(tr.changes(b), {});
+        assert.equal(tr.isDirty(b), false);
+        assert.throws(() => tr.changes({ id: 1, note: 'x' }), undefined, 'an untracked object with the same id is still untracked');`),
     ],
     hints: ['Keep snapshots in a `WeakMap` keyed by entity.', '`structuredClone` copies nested arrays, so pushes do not leak into the snapshot.'],
     explanation: 'A deep snapshot is what makes in-place mutations like `tags.push()` detectable. The WeakMap ties each snapshot to its entity without adding properties to it, and `accept` moves the baseline after a successful write.',
@@ -735,6 +785,9 @@ Foreign keys constrain the order: insert parents before children, delete childre
         assert.strictEqual(mod.buildUpdateForChanges('posts', 1, {}, { title: 'title' }), null);
         assert.throws(() => mod.buildUpdateForChanges('posts', 1, { views: 1 }, { title: 'title' }));
         assert.throws(() => mod.buildUpdateForChanges('posts', 1, { constructor: 1 }, { title: 'title' }));`),
+      t('false and null are written, in changes order', `${has('buildUpdateForChanges')}
+        const cols = { displayName: 'display_name', isAdmin: 'is_admin' };
+        assert.deepStrictEqual(mod.buildUpdateForChanges('users', 4, { isAdmin: false, displayName: null }, cols), { sql: 'UPDATE users SET is_admin = ?, display_name = ? WHERE id = ?', params: [0, null, 4] });`),
     ],
     hints: ['Collect `"column = ?"` strings and params in one loop.', 'The id is the last param.'],
     explanation: 'Feeding a change set (from the tracker) into this builder produces a minimal UPDATE: only the changed columns, so concurrent edits to other columns survive. Returning `null` for no changes lets the unit of work skip clean entities entirely.',
@@ -823,6 +876,16 @@ Foreign keys constrain the order: insert parents before children, delete childre
         db.prepare('SELECT 1').get();
         assert.throws(() => uow.registerNew('posts; --', { a: 1 }));
         assert.throws(() => uow.registerUpdate('posts', 1, { 'title = 1 --': 'x' }));`),
+      t('inserts run before updates and deletes, whatever the registration order', `${has('createUnitOfWork')}${DB}
+        const uow = mod.createUnitOfWork(db);
+        uow.registerUpdate('posts', 7, { title: 'Renamed' });
+        uow.registerDeleted('comments', 10);
+        uow.registerNew('posts', { id: 7, author_id: 1, title: 'Draft', created_at: 't' });
+        uow.registerNew('comments', { id: 10, post_id: 7, author_id: 2, body: 'temp' });
+        assert.deepStrictEqual(uow.commit(), { inserted: 2, updated: 1, deleted: 1 });
+        assert.equal(db.prepare('SELECT title FROM posts WHERE id = 7').get().title, 'Renamed');
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments WHERE id = 10').get().n, 0);
+        db.exec('BEGIN'); db.exec('ROLLBACK');`),
     ],
     hints: ['Store queued operations as plain objects; build SQL only in `commit`.', 'Clear the queues only after `COMMIT` succeeds.', 'The connection must be usable after a rollback, so always run `ROLLBACK` in the catch.'],
     explanation: 'Queuing and then writing inside one transaction makes the whole request atomic. Keeping the queues after a failure leaves the unit of work in a known state the caller can inspect or retry. Validating identifiers at registration time reports a bad call where it happens, not at commit.',
@@ -968,6 +1031,18 @@ Foreign keys constrain the order: insert parents before children, delete childre
         assert.equal(db.prepare("SELECT COUNT(*) AS n FROM comments WHERE body = 'Retry me'").get().n, 1);
         assert.throws(() => session.load('secrets', 1));
         assert.throws(() => session.remove({ id: 1 }));`),
+      t('removed entities are not updated and leave the map; added ones join it', `${has('createSession')}${DB}
+        const session = mod.createSession(db);
+        const c1 = session.load('comments', 1);
+        c1.body = 'edited before delete';
+        session.remove(c1);
+        const u = { email: 'new@example.com', display_name: 'New', is_admin: 0, created_at: 't', deleted_at: null };
+        session.add('users', u);
+        assert.deepStrictEqual(session.flush(), { inserted: 1, updated: 0, deleted: 1 });
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments WHERE id = 1').get().n, 0);
+        assert.equal(u.id, 5);
+        assert.strictEqual(session.load('users', 5), u, 'added entities join the identity map');
+        assert.strictEqual(session.load('comments', 1), null, 'a removed row is gone');`),
     ],
     hints: ['Keep one metadata record per entity: `{ table, snapshot }`.', 'Do all writes first; only touch ids, snapshots, and pending lists after `COMMIT` succeeds.', 'Compare each column with its snapshot value to decide what goes into the UPDATE.'],
     explanation: 'This is how an ORM session works: loads go through the identity map and record snapshots, and `flush` turns the differences into a minimal, ordered set of statements inside one transaction. Deferring every in-memory bookkeeping step until after COMMIT is what makes a failed flush safe to retry.',
@@ -1029,6 +1104,14 @@ Foreign keys constrain the order: insert parents before children, delete childre
         assert.deepStrictEqual(applied.map((o) => o.key), ['x', 'y']);
         const p = w.pending(); p.push('junk');
         assert.deepStrictEqual(w.pending(), [], 'pending() returns a copy');`),
+      t('a key keeps the position where it was first touched', `${has('createBatchWriter')}
+        const calls = [];
+        const w = mod.createBatchWriter({ batch: (ops) => calls.push(ops) });
+        w.delete('z'); w.set('a', 1); w.set('z', 0);
+        assert.deepStrictEqual(w.pending(), [{ op: 'set', key: 'z', value: 0 }, { op: 'set', key: 'a', value: 1 }]);
+        assert.equal(w.flush(), 2);
+        assert.equal(w.flush(), 0);
+        assert.equal(calls.length, 1);`),
     ],
     hints: ['A `Map` keeps first-insertion order even when you overwrite a key.', 'Clear pending only after `store.batch` returns.'],
     explanation: 'The same unit-of-work idea without SQL: record intent, collapse redundant operations, and send one atomic batch. Keeping pending work after a failure mirrors the rollback rule from the SQLite session.',
@@ -1124,7 +1207,7 @@ function attachAuthor(post, db) {
       { text: 'A plain property (`post.author = loadAuthor()`) runs the query immediately, which is eager loading. To defer it, install a getter with `Object.defineProperty(post, "author", { get() { ... } })`.',
         question: 'The getter calls `loadAuthor()` every time it runs. How many queries for three reads?', options: ['Three', 'One', 'Zero'], answer: 0 },
       { text: 'A getter runs on every read, so memoize: keep `loaded` and `value` in a closure and only query when `loaded` is false.',
-        question: 'The author was deleted, so the query returns `null`. With `if (!value)` as the guard, what happens on the next read?', options: ['It queries again, because null is falsy', 'It returns null from the cache', 'It throws'], answer: 0 },
+        question: 'The author was deleted, so the query returns `null`. With `if (!value)` as the guard, what happens on the next read?', options: ['It queries again, because null is falsy', 'It returns null from the cache without a query', 'It throws'], answer: 0 },
       { text: 'A separate boolean flag caches "not found" as well. Next, the API layer calls `res.json(post)`.',
         question: 'What makes the getter safe from serialization?', options: ['`enumerable: false`', '`writable: false`', '`configurable: true`'], answer: 0 },
       { text: 'Final design: non-enumerable getter, closure with `loaded` and `value`, one query on first read, `null` cached. Serializing the post never triggers a query, and the caller decides when the cost is paid.' },
@@ -1230,6 +1313,14 @@ function attachAuthor(post, db) {
         assert.strictEqual(post.author, null);
         assert.strictEqual(post.author, null);
         assert.equal(s.log.length, 1);`),
+      t('each post loads its own author by author_id', `${has('attachLazyAuthor')}${DB}${SPY}
+        const s = spy(db);
+        const p1 = mod.attachLazyAuthor({ id: 4, author_id: 1 }, s);
+        const p2 = mod.attachLazyAuthor({ id: 1, author_id: 4 }, s);
+        assert.deepStrictEqual(p2.author, { id: 4, displayName: 'Margaret Hamilton' });
+        assert.deepStrictEqual(p1.author, { id: 1, displayName: 'Ada Lovelace' });
+        p1.author;
+        assert.equal(s.log.length, 2);`),
     ],
     hints: ['`Object.defineProperty(post, "author", { enumerable: false, get() { ... } })`.', 'Keep `loaded` and `author` in the closure of this one call.'],
     explanation: 'Each post gets its own closure, so each post caches its own author. The test proves the three properties that matter: no query until read, exactly one query after, and serialization stays query-free.',
@@ -1338,8 +1429,16 @@ function attachAuthor(post, db) {
         session.close();
         assert.equal(early.load().display_name, 'Ada Lovelace');
         assert.throws(() => late.load(), /session closed/);`),
+      t('a ref loaded as null still works after close; new refs can be made but not loaded', `${has('createLazySession')}${DB}
+        const session = mod.createLazySession(db);
+        const missing = session.ref('posts', 99);
+        assert.strictEqual(missing.load(), null);
+        session.close();
+        assert.strictEqual(missing.load(), null, 'null was cached before close');
+        const late = session.ref('comments', 1);
+        assert.throws(() => late.load(), /session closed/);`),
     ],
-    hints: ['Keep an `open` flag in the session closure; each ref checks it only when it still needs a query.'],
+    hints: ['Keep an `open` flag in the session closure; each ref checks it only when it still needs a query.', "The cache lives in each ref; `close()` only blocks refs that still need a query, and a cached `null` counts as loaded."],
     explanation: 'A clear error at the moment of the lazy read beats a cryptic driver failure or, worse, a silent query on a connection that now belongs to someone else. Already-loaded values are just data, so they stay readable.',
     skills: ['closures', 'error-handling'],
   }),
@@ -1401,6 +1500,14 @@ function attachAuthor(post, db) {
         assert.equal(posts[3].author.displayName, 'Margaret Hamilton');
         posts[3].author;
         assert.equal(s.log.length, 2);`),
+      t('eager asks for each author once; other includes stay lazy', `${has('listPosts')}${DB}${SPY}
+        const s = spy(db);
+        mod.listPosts(s, { include: ['author'] });
+        assert.equal(s.log[1].split('?').length - 1, 3, 'one placeholder per distinct author: ' + s.log[1]);
+        const s2 = spy(db);
+        const lazy = mod.listPosts(s2, { include: ['comments'] });
+        assert.equal(s2.log.length, 1);
+        assert.deepStrictEqual(Object.keys(lazy[0]), ['id', 'title', 'authorId']);`),
     ],
     hints: ['Load the posts first, then branch on `include`.', 'For the eager path, collect distinct author ids and index the users in a Map.'],
     explanation: 'This is the `include` option found in most ORMs. Eager loading costs one extra query regardless of how many posts there are; lazy loading costs nothing until used, then one query per post. The next module shows why that difference matters.',
@@ -1536,6 +1643,16 @@ function attachAuthor(post, db) {
         assert.equal(JSON.stringify(cfg), '{"a":1,"b":2}');
         assert.equal(JSON.stringify(cfg), '{"a":1,"b":2}');
         assert.equal(n, 2);`),
+      t('undefined results are cached; loadedKeys follows the loaders order', `${has('lazyObject')}
+        let n = 0; let y = 0;
+        const cfg = mod.lazyObject({ x: () => { n++; }, y: () => { y++; return 'Y'; }, z: () => 'Z' });
+        assert.equal(cfg.z, 'Z');
+        assert.strictEqual(cfg.x, undefined);
+        assert.strictEqual(cfg.x, undefined);
+        assert.equal(n, 1);
+        assert.deepStrictEqual(cfg.loadedKeys(), ['x', 'z']);
+        assert.equal(y, 0);
+        assert.ok(!Object.keys(cfg).includes('loadedKeys'));`),
     ],
     hints: ['One shared `Map` caches every key, and `cache.has` distinguishes "not loaded" from "loaded as null".', 'Define `loadedKeys` with `Object.defineProperty` so it stays out of `Object.keys`.'],
     explanation: 'The same memoized-getter technique, applied to configuration instead of relations. Here the getters are deliberately enumerable, and the second test shows the trade-off: serializing the object loads everything, which is fine for config but is exactly what you avoid for database relations.',

@@ -43,8 +43,8 @@ One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof
       prompt: 'Why do validation endpoints return an ARRAY of field-level errors instead of the first failure as a message string?',
       options: [
         'Arrays compress better over the wire',
-        'So the client can fix everything in one round trip and mark each field by name',
-        'Because HTTP requires arrays in error bodies',
+        'So the client can fix everything in one round trip and highlight each offending form field by name',
+        'Because the HTTP specification requires error bodies to list their problems in an array, one entry per field',
         'Strings cannot be serialized to JSON',
       ],
       answer: 1,
@@ -57,9 +57,9 @@ One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof
       prompt: "A rule is `{ type: 'number', min: 13 }` and the value is the string `'x'`. What should the validator report?",
       options: [
         "Both a 'type' and a 'min' error",
-        "Only 'type': range checks on a value of the wrong type are meaningless",
-        "Only 'min', because it is the more specific check and implies that the type is wrong too",
-        "Nothing: `'x' < 13` is false, so the value is not below the minimum and the rule passes",
+        "Only 'type' — when the type is wrong, range checks on that value are meaningless, so type gates the rest",
+        "Only 'min' — it is the more specific check, so it replaces the more general type error for the same field",
+        "Nothing — 'x' < 13 is false, so min passes",
       ],
       answer: 1,
       skills: ['request-validation'],
@@ -104,7 +104,7 @@ One subtlety JavaScript forces on you: \`typeof null === 'object'\` and \`typeof
           return typeof value;
         }
       `,
-      hints: ['Check null and Array.isArray BEFORE falling back to typeof.'],
+      hints: ["typeof says 'object' for both null and arrays. Handle those two before trusting typeof.", 'Check null and Array.isArray BEFORE falling back to typeof.'],
       explanation:
         "Two guards before the fallback: `null` first (since `typeof null` lies), arrays second (since they are objects to `typeof`), then the built-in operator handles the honest cases. Every schema validator ships some version of this function — the JSON type system and JavaScript's do not quite line up, and this is the adapter.",
     }),
@@ -485,9 +485,9 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
       slug: 'quiz-boolean-trap',
       prompt: "A query arrives as `?archived=false`. What is `Boolean(req.query.archived)` and why is it a bug?",
       options: [
-        "`false`, because JavaScript parses the string, but only for this exact lowercase spelling",
-        "`true`, because any non-empty string is truthy, including `'false'`",
-        '`null`, because query values have no boolean form and `Boolean` cannot convert them',
+        "`false` — JavaScript parses the string",
+        "`true` — ANY non-empty string is truthy, including 'false'; you must compare against the literal spellings",
+        '`null` — query values have no boolean form, so the truthiness check rejects the string and reports nothing at all',
         'A TypeError',
       ],
       answer: 1,
@@ -562,7 +562,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
           return null;
         }
       `,
-      hints: ['Allowlist the four spellings; everything else is null, not a guess.'],
+      hints: ["Normalise the casing, then accept only the four listed spellings. Anything else is null, including non-strings.", 'Allowlist the four spellings; everything else is null, not a guess.'],
       explanation:
         "An allowlist of spellings is the only honest string-to-boolean conversion — `Boolean()` answers a different question entirely. Returning `null` for `'yes'` instead of guessing pushes the decision to the caller, which can then 400 the request with a message naming the accepted values. Accepting `'1'`/`'0'` costs nothing and matches what HTML forms and some clients send.",
     }),
@@ -603,7 +603,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
           return null;
         }
       `,
-      hints: ['Three branches delegating to the helpers; unknown types fail closed with null.'],
+      hints: ["Dispatch on the type name and reuse the coercion helpers from the earlier exercises.", 'Three branches delegating to the helpers; unknown types fail closed with null.'],
       explanation:
         'The dispatcher is what lets coercion be DRIVEN BY A SPEC (`{ page: \'number\' }`) instead of scattered through handler code — the next exercise does exactly that. Unknown types returning `null` rather than passing the value through is failing closed: a typo in a spec surfaces as a visible validation failure, not as an unvalidated string sneaking deeper into the system.',
     }),
@@ -690,6 +690,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
             { args: ['name'], expect: 'name' },
           ],
           sol: "export function snakeToCamel(str) {\n  return str.replace(/_([a-z0-9])/g, (_, c) => c.toUpperCase());\n}",
+          nudge: "Each underscore and the letter after it become one uppercase letter.",
           hint: 'A regex replace with a function: match _x, emit X.',
           why: 'The replacer function receives each captured letter after an underscore and uppercases it — the underscore itself is consumed by the match and vanishes. Databases speak snake_case, JSON speaks camelCase; this one-liner (and its inverse) is why your API layer can let each side keep its own convention.',
         },
@@ -703,6 +704,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
             { args: ['name'], expect: 'name' },
           ],
           sol: "export function camelToSnake(str) {\n  return str.replace(/[A-Z]/g, (c) => '_' + c.toLowerCase());\n}",
+          nudge: "Every uppercase letter marks a word boundary.",
           hint: 'Replace each capital with underscore + its lowercase form.',
           why: "The inverse direction: every capital letter marks a word boundary, so it becomes an underscore plus its lowercase self. Together with snakeToCamel it forms a lossless round trip for conventional identifiers — the pair sits at the DTO boundary translating between your database's dialect and your JSON's.",
         },
@@ -718,7 +720,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
           skills: ['request-validation'],
           starter: `export function ${p.fn}(str) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -744,7 +746,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
           return Object.fromEntries(Object.entries(obj).map(([key, value]) => [snakeToCamel(key), value]));
         }
       `,
-      hints: ['Object.entries → map the key through the converter → Object.fromEntries.'],
+      hints: ["Only the keys change, so convert each key and keep its value as it is.", 'Object.entries → map the key through the converter → Object.fromEntries.'],
       explanation:
         'entries → transform → fromEntries is the standard object-rewriting pipeline: it builds a NEW object (the input survives untouched) and expresses "same values, renamed keys" in one readable line. Note it is shallow by design — nested objects are usually mapped by their own DTO functions rather than blind recursion, because depth is where accidental exposure hides.',
     }),
@@ -784,7 +786,7 @@ Line by line: the guard rejects non-strings and whitespace-only input *before* \
           return dto;
         }
       `,
-      hints: ['Loop the MAP, not the model — that is what makes it an allowlist.'],
+      hints: ["Let fieldMap decide which fields appear; a model field not in it must never reach the output.", 'Loop the MAP, not the model — that is what makes it an allowlist.'],
       explanation:
         'Driving the loop from the field map inverts the failure mode: when someone adds `password_hash` to the model next quarter, the DTO does not change — leaking would require someone to explicitly map the field. Compare with `{ ...model }`, where every new model field leaks by default. Allowlists make the safe thing the lazy thing, which is the only kind of safety that survives staff turnover.',
     }),

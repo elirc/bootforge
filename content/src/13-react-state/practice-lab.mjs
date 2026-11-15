@@ -387,7 +387,7 @@ The blank takes a callback and must return a **new array of the same length**, w
     slug: 'fill-latest-guard', title: 'Ignore stale responses',
     prompt: 'Complete the guard so a response from an older request is dropped.',
     template: 'const id = ++latest;\nconst data = await fetchData(q);\nif (id ___ latest) return;\nshow(data);',
-    blanks: [['!==', '<']],
+    blanks: [['!==', '!=', '<']],
     hints: ['A newer request has bumped `latest` past this id.'],
     explanation: 'If another request started during the `await`, `latest` is now larger than `id`, so the strict inequality is true and the stale response is ignored.',
     skills: ['async-control-flow'],

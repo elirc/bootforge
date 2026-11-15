@@ -80,7 +80,7 @@ All the services, probes, and load balancers in this lesson are simulated with p
       options: [
         'TypeScript throws a TypeError when the cast runs',
         'Nothing checks it: `req.amountCents` is the string "500" despite the type',
-        'JSON.parse converts it to a number because of the interface',
+        'JSON.parse converts it to the number 500 because of the declared interface type',
         'The request is rejected with HTTP 400 automatically',
       ],
       answer: 1,
@@ -112,7 +112,7 @@ All the services, probes, and load balancers in this lesson are simulated with p
       prompt:
         'The orders service and the billing service both need the `ChargeRequest` interface. Which approach catches a renamed field at build time on BOTH sides?',
       options: [
-        'Each service declares its own copy of the interface',
+        'Each service declares its own copy of the interface, so the two can be deployed independently',
         'Use `any` for the request so neither side breaks',
         'Put the interface in one shared types module that both services import with `import type`',
         'Describe the fields in a README',
@@ -130,8 +130,8 @@ All the services, probes, and load balancers in this lesson are simulated with p
       prompt:
         'Billing wants a new `currency` field on `ChargeRequest`. Orders instances deploy gradually, so for an hour some still send the old shape. What should billing do first?',
       options: [
-        "Add `currency: string` as required and reject requests without it",
-        "Add `currency?: string` as optional, defaulting to 'USD' when missing, and make it required only after every sender is updated",
+        "Add `currency: string` as required right away and reject every request that arrives without it, so senders update quickly",
+        "Add `currency?: string` as optional, default to 'USD' when missing, and require it only after every sender is updated",
         'Rename the interface to `ChargeRequest2` and delete the old one',
         'Change `amountCents` to a string that includes the currency',
       ],
@@ -540,7 +540,7 @@ All the services, probes, and load balancers in this lesson are simulated with p
           return cMajor === sMajor && sMinor >= cMinor;
         }
       `,
-      hints: ['Destructure both tuples. Majors must match exactly.'],
+      hints: ["Compatibility needs two things: the same major version, and a server minor that is at least the client minor.", 'Destructure both tuples. Majors must match exactly.'],
       explanation:
         'This is semantic versioning applied to a contract: a minor bump only adds (optional fields, new endpoints), so an older client still works against a newer server. A client expecting minor 4 may send fields a minor-3 server does not understand, and a major bump means something was removed or changed. Typing versions as tuples makes the two numbers impossible to swap.',
     }),

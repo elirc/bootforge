@@ -54,7 +54,7 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
   quiz({
     slug: 'quiz-incremental',
     prompt: 'A 3-chunk upload is hashed with one `createHash("sha256")` object, calling `update(chunk)` per chunk and `digest()` once. A second server receives the same bytes in 7 chunks. Do the digests match?',
-    options: ['Yes, the digest depends only on the bytes and their order', 'No, the chunk count changes the digest', 'Only if the chunks have equal sizes', 'Only with base64 output'],
+    options: ['Yes, the digest depends only on the bytes and their order', 'No, the chunk count changes the digest', 'Only if every chunk has the same size, so the hash blocks line up', 'Only with base64 output'],
     answer: 0,
     hints: ['`update` appends to the same running computation.'],
     explanation: 'Incremental hashing is defined to equal hashing the concatenated input, so chunk boundaries never matter. Hashing chunks separately and combining the digests is a different, chunking-dependent function.',
@@ -109,6 +109,9 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
       t('empty stream and other algorithms', R`${has('hashStream')}${PRE}
         assert.equal(await mod.hashStream(Readable.from([])), '${sha('')}');
         assert.equal(await mod.hashStream(Readable.from([Buffer.from('abc')]), 'sha1'), '${createHash('sha1').update('abc').digest('hex')}');`),
+      t('string chunks hash as UTF-8; other algorithms work', R`${has('hashStream')}${PRE}
+        assert.equal(await mod.hashStream(Readable.from(['caf', 'é'])), '${sha('café')}');
+        assert.equal(await mod.hashStream(Readable.from([Buffer.from('a'), Buffer.from('b')]), 'sha512'), '${createHash('sha512').update('ab').digest('hex')}');`),
     ],
     hints: ['Create the hash before the loop.', 'Call `digest("hex")` once, after the loop.'],
     explanation: 'Memory use is one chunk plus the hash state, whatever the file size. The empty-stream case matters: the SHA-256 of zero bytes is a fixed, well-known value, not an error.',
@@ -157,6 +160,20 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
         const hasher = mod.createHasher('md5');
         await pipeline(Readable.from([bin.subarray(0, 2), bin.subarray(2)]), hasher, sink());
         assert.equal(hasher.digest, '${createHash('md5').update(Buffer.from([0, 255, 128, 10, 13])).digest('hex')}');`),
+      t('digest stays null until the input ends; empty input works', R`${has('createHasher')}${PRE}
+        const h1 = mod.createHasher();
+        await pipeline(Readable.from([]), h1, sink());
+        assert.equal(h1.digest, '${sha('')}');
+        assert.equal(h1.bytes, 0);
+        const h2 = mod.createHasher();
+        h2.resume();
+        h2.write(Buffer.from('ab'));
+        await new Promise((res) => setImmediate(res));
+        assert.equal(h2.digest, null, 'not final until the input ends');
+        h2.end();
+        await once(h2, 'end');
+        assert.equal(h2.digest, '${sha('ab')}');
+        assert.equal(h2.bytes, 2);`),
     ],
     hints: ['`update` in `transform`, `digest` in `flush`.', 'Pass the original chunk on with `callback(null, chunk)`.'],
     explanation: 'Placing the hasher between the upload and the storage writer computes the content hash in the same pass that saves the file. `flush` is the right moment to finalize, because it runs only after every chunk has gone through.',
@@ -180,7 +197,7 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
         return 'sha256-' + createHash('sha256').update(content, 'utf8').digest('base64');
       }
     `,
-    hints: ['`digest("base64")` gives the encoding SRI uses.'],
+    hints: ['`digest("base64")` gives the encoding SRI uses.', "Hash the string's UTF-8 bytes (the default for `update` with a string) and put `sha256-` in front of the base64 digest, with no separator or padding changes."],
     explanation: 'Browsers compare this value against the downloaded file before running it, so a tampered CDN copy is refused. The format names the algorithm so it can be upgraded later.',
   }),
   fnEx({
@@ -218,11 +235,11 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
     prompt: 'An upload must be stored and its SHA-256 recorded, without reading the data twice.',
     steps: [
       { text: 'The slow way: write the upload to storage, then read it back to hash it. That doubles the I/O for every file.',
-        question: 'Where can the hash be computed instead?', options: ['In a Transform between the upload and the storage writer', 'In the storage writer after `finish`', 'From the Content-Length header'], answer: 0 },
+        question: 'Where can the hash be computed instead?', options: ['In a Transform between the upload and the storage writer', 'In the storage writer, by reading the file back after `finish`', 'From the Content-Length header'], answer: 0 },
       { text: 'Build `pipeline(upload, hasher, storageWriter)`. The hasher calls `update` on every chunk it passes through.',
-        question: 'When is the digest available?', options: ['After the pipeline resolves, because flush has run', 'After the first chunk', 'Before the upload starts'], answer: 0 },
+        question: 'When is the digest available?', options: ['After the pipeline resolves, because flush has run', 'After the first chunk', 'Before the upload starts, from the declared Content-Length'], answer: 0 },
       { text: 'The hasher finalizes in `flush`, which runs after the last chunk. Once `await pipeline(...)` resolves, `hasher.digest` holds the hex digest.',
-        question: 'The client sent a header `X-Checksum-SHA256`. What do you do with it?', options: ['Compare it with the computed digest and reject on mismatch', 'Store it as the digest without checking', 'Ignore it'], answer: 0 },
+        question: 'The client sent a header `X-Checksum-SHA256`. What do you do with it?', options: ['Compare it with the computed digest and reject on mismatch', 'Store it as the digest without checking, since the client computed it', 'Ignore it'], answer: 0 },
       { text: 'Compare the client\'s value with the digest you computed. A mismatch means the bytes were damaged or tampered with in transit; delete the stored object and reply with an error. The value you computed is the only one you store.' },
     ],
     hints: ['Hash in the middle of the pipeline.'],
@@ -291,6 +308,9 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
       t('empty and single chunk', R`${has('buildManifest')}
         assert.deepStrictEqual(mod.buildManifest(Buffer.alloc(0), 4), ${JSON.stringify({ size: 0, chunkSize: 4, chunks: [], root: sha('') })});
         assert.deepStrictEqual(mod.buildManifest(Buffer.from('xy'), 8).chunks, ${JSON.stringify([sha('xy')])});`),
+      t('a length that is an exact multiple adds no empty chunk', R`${has('buildManifest')}
+        assert.deepStrictEqual(mod.buildManifest(Buffer.from('abcd'), 4), ${JSON.stringify({ size: 4, chunkSize: 4, chunks: [sha('abcd')], root: sha(sha('abcd')) })});
+        assert.deepStrictEqual(mod.buildManifest(Buffer.from('abcdefgh'), 4).chunks, ${JSON.stringify([sha('abcd'), sha('efgh')])});`),
     ],
     hints: ['Slice with `subarray(i, i + chunkSize)` and hash each slice with a fresh hash object.', 'The root hashes the text of the digests, not the original data.'],
     explanation: 'Per-chunk digests let a client resume after a failure by re-sending only chunks the server does not have, and verify each one independently. The root digest summarizes the whole manifest, so one value identifies the full file layout.',
@@ -396,6 +416,9 @@ One hash object lives for the whole stream. Each chunk updates it. \`digest\` is
         assert.equal(reads, 3);`),
       t('empty input', R`${has('digests')}${PRE}
         assert.deepStrictEqual(await mod.digests(Readable.from([]), ['sha256']), { bytes: 0, sha256: '${sha('')}' });`),
+      t('bytes counts bytes, not chunks; no algorithms still reads', R`${has('digests')}${PRE}
+        assert.deepStrictEqual(await mod.digests(Readable.from([Buffer.from('é'), Buffer.from('z')]), ['md5']), { bytes: 3, md5: '${createHash('md5').update('éz').digest('hex')}' });
+        assert.deepStrictEqual(await mod.digests(Readable.from([Buffer.from('abc')]), []), { bytes: 3 });`),
     ],
     hints: ['Create one hash object per algorithm before reading.', 'Update all of them with each chunk.'],
     explanation: 'Like the verifier, this keeps hashing inside the single streaming pass. Several hash objects can consume the same chunk; reading the source once per algorithm would multiply I/O and is impossible for a network stream that cannot be replayed.',
@@ -461,7 +484,7 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
   quiz({
     slug: 'quiz-dedup',
     prompt: 'Two users upload the same 20 MB video to a content-addressed store. How much blob storage is used?',
-    options: ['20 MB, because both uploads have the same key', '40 MB, one copy per user', '0 MB until someone downloads it', 'It depends on the filenames'],
+    options: ['20 MB, because both uploads have the same key', '40 MB, one copy per user', '0 MB until someone downloads it, because storage is lazy', 'It depends on the filenames'],
     answer: 0,
     hints: ['What is the key derived from?'],
     explanation: 'Both uploads hash to the same key, so the second `put` finds the blob already present. Each user gets a metadata record pointing at the single blob.',
@@ -575,6 +598,17 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
         assert.equal(out.toString(), 'original', 'mutating the input must not change the blob');
         out.fill(0);
         assert.equal(s.get(key).toString(), 'original', 'mutating the result must not change the blob');`),
+      t('binary keys hash the raw bytes; an empty blob is a blob', R`${has('createBlobStore')}${STORE_PRE}
+        const s = mod.createBlobStore();
+        const bin = Buffer.from([0xff, 0xfe, 0x00]);
+        assert.equal(s.put(bin), sha(bin));
+        const e = s.put(Buffer.alloc(0));
+        assert.equal(e, sha(''));
+        assert.ok(Buffer.isBuffer(s.get(e)));
+        assert.equal(s.get(e).length, 0);
+        assert.equal(s.count(), 2);
+        assert.equal(s.bytes(), 3);
+        assert.equal(s.has('nope'), false);`),
     ],
     hints: ['`Buffer.from(buf)` makes a copy.', 'Only add to the byte total when the key is new.'],
     explanation: 'The defining rule of CAS is that the bytes under a key always hash to that key. Copying on `put` and `get` protects that rule from callers who reuse or modify their Buffers, which is easy to do by accident with `subarray` views.',
@@ -586,11 +620,11 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
     prompt: 'A user uploads `q3.pdf` (3 MB). Follow it into content-addressed storage.',
     steps: [
       { text: 'The upload streams through a size limiter and a hasher. When the pipeline finishes, the digest is `9f86d0...` and the size is 3,145,728 bytes.',
-        question: 'The store already has a blob with key `9f86d0...`. What happens to the uploaded bytes?', options: ['They are discarded; the existing blob is reused', 'They overwrite the existing blob', 'They are stored under a new random key'], answer: 0 },
+        question: 'The store already has a blob with key `9f86d0...`. What happens to the uploaded bytes?', options: ['They are discarded; the existing blob is reused', 'They overwrite the existing blob', 'They are stored under a new random key next to the old blob'], answer: 0 },
       { text: 'Same key means same bytes, so nothing new is stored. (If the upload went to a temporary location first, that temporary copy is deleted.)',
         question: 'What record ties the user\'s file name to the blob?', options: ['A metadata row: owner, path q3.pdf, key 9f86d0..., size', 'The blob key itself', 'The shard folder name'], answer: 0 },
       { text: 'A metadata row `{ owner: 42, path: "reports/q3.pdf", key: "9f86d0...", size: 3145728 }` is inserted, and the blob\'s reference count goes from 1 to 2.',
-        question: 'The other user deletes their copy. Should the blob be deleted?', options: ['No; the reference count drops to 1, so it is still in use', 'Yes, immediately', 'Only if the paths match'], answer: 0 },
+        question: 'The other user deletes their copy. Should the blob be deleted?', options: ['No; the reference count drops to 1, so it is still in use', 'Yes, immediately', 'Only if the paths match exactly, since paths are the real owners'], answer: 0 },
       { text: 'Deleting a path removes the metadata row and decrements the count. Only when the count reaches 0 does garbage collection remove the blob. Access checks use the metadata (who owns which path), never the blob key alone.' },
     ],
     hints: ['Blobs are shared; metadata is per user.'],
@@ -632,6 +666,16 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
       t('empty uploads have a key too', R`${has('putStream')}${PRE}${STORE_PRE}
         const blobs = new Map();
         assert.deepStrictEqual(await mod.putStream(blobs, Readable.from([])), { key: sha(''), size: 0, deduped: false });`),
+      t('binary bytes are stored exactly; an existing blob is not replaced', R`${has('putStream')}${PRE}${STORE_PRE}
+        const blobs = new Map();
+        const bin = Buffer.from([0xff, 0x00, 0x80]);
+        const r = await mod.putStream(blobs, Readable.from([bin.subarray(0, 1), bin.subarray(1)]));
+        assert.deepStrictEqual(r, { key: sha(bin), size: 3, deduped: false });
+        assert.ok(blobs.get(r.key).equals(bin));
+        const stored = Buffer.from('dup');
+        blobs.set(sha('dup'), stored);
+        assert.equal((await mod.putStream(blobs, Readable.from([Buffer.from('dup')]))).deduped, true);
+        assert.equal(blobs.get(sha('dup')), stored, 'keep the stored Buffer');`),
     ],
     hints: ['Update the hash with each chunk while collecting it.', 'Check `blobs.has(key)` before storing.'],
     explanation: 'The key cannot be known until the last byte arrives, which is why real stores write to a temporary location while hashing and then rename or copy to the final key. Here the Map stands in for the store, and dedup is a single `has` check.',
@@ -719,6 +763,16 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
         const keys = [s.put(Buffer.from('m')), s.put(Buffer.from('n'))];
         keys.forEach((key) => s.release(key));
         assert.deepStrictEqual(s.gc(), [...keys].sort());`),
+      t('releasing an unknown key leaves nothing for gc', R`${has('createRefStore')}${STORE_PRE}
+        const s = mod.createRefStore();
+        s.release('ghost');
+        assert.deepStrictEqual(s.gc(), []);
+        const a = s.put(Buffer.from('a'));
+        const b = s.put(Buffer.from('b'));
+        s.release(a);
+        assert.equal(s.refs(b), 1);
+        assert.deepStrictEqual(s.gc(), [a]);
+        assert.equal(s.refs(b), 1);`),
     ],
     hints: ['Keep two Maps: blobs and counts.', 'In `gc`, delete from both and collect the keys.'],
     explanation: 'Separating "no longer referenced" (release) from "actually deleted" (gc) is how real systems avoid races: a blob released a moment ago might be re-referenced by an upload in progress. Collecting later, in one sweep, also batches the expensive deletes.',
@@ -752,8 +806,15 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
       t('clean and empty stores', R`${has('scrub')}${STORE_PRE}
         assert.deepStrictEqual(mod.scrub(new Map()), { checked: 0, corrupt: [] });
         assert.deepStrictEqual(mod.scrub(new Map([[sha('ok'), Buffer.from('ok')]])), { checked: 1, corrupt: [] });`),
+      t('swapped content and non-canonical keys are corrupt', R`${has('scrub')}${STORE_PRE}
+        const blobs = new Map();
+        blobs.set(sha('a'), Buffer.from('b'));
+        blobs.set(sha('b'), Buffer.from('b'));
+        const upper = sha('c').toUpperCase();
+        blobs.set(upper, Buffer.from('c'));
+        assert.deepStrictEqual(mod.scrub(blobs), { checked: 3, corrupt: [sha('a'), upper].sort() });`),
     ],
-    hints: ['Compare the recomputed hex digest with the key.'],
+    hints: ['Compare the recomputed hex digest with the key.', "Compare the lowercase hex digest with the key exactly: a blob holding another blob's bytes, or a key in uppercase, is still corrupt. Sort the list before returning it."],
     explanation: 'Because the key is a checksum, any storage system built on CAS can verify itself without extra metadata. Periodic scrubbing finds silent disk corruption before a user downloads a broken file.',
     skills: ['reliability'],
   }),
@@ -930,6 +991,12 @@ On disk, keys are usually **sharded** into folders such as \`9f/86/9f86d0...\`, 
       t('no duplicates and empty input', R`${has('dedupeReport')}
         assert.deepStrictEqual(mod.dedupeReport([{ path: 'a', data: Buffer.from('1') }, { path: 'b', data: Buffer.from('2') }]), { uniqueBlobs: 2, duplicateGroups: [], savedBytes: 0 });
         assert.deepStrictEqual(mod.dedupeReport([]), { uniqueBlobs: 0, duplicateGroups: [], savedBytes: 0 });`),
+      t('groups sort by first path; sizes are bytes', R`${has('dedupeReport')}
+        const files = [
+          { path: 'x', data: Buffer.from('é') }, { path: 'z', data: Buffer.from('é') }, { path: 'y', data: Buffer.from('é') },
+          { path: 'e2', data: Buffer.alloc(0) }, { path: 'e1', data: Buffer.alloc(0) },
+        ];
+        assert.deepStrictEqual(mod.dedupeReport(files), { uniqueBlobs: 2, duplicateGroups: [['e1', 'e2'], ['x', 'y', 'z']], savedBytes: 4 });`),
     ],
     hints: ['Group by hash in a Map of `{ size, paths }`.', 'Saved bytes = total size of all files minus the size of one copy per group.'],
     explanation: 'This is the CAS file system from the challenge viewed as a one-off analysis: the same hash grouping gives you the duplicate list and the savings. Running such a report first is how teams justify (or reject) a dedup migration.',

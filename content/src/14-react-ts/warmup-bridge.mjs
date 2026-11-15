@@ -44,10 +44,10 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
       prompt:
         "Given `type Result = { ok: true; value: number } | { ok: false; error: string }` and `r: Result`, where can you read `r.error` without a compile error?",
       options: [
-        'Anywhere: TypeScript merges the fields of all union members',
-        'Only where a check on `r.ok` has narrowed `r` to the `false` member',
+        'Anywhere: both members are objects',
+        'Only where `r.ok === false` has been checked first',
         'Only after casting with `r as any`',
-        'Nowhere: a field on only one union member can never be read',
+        'Nowhere: unions cannot have different fields',
       ],
       answer: 1,
       skills: ['discriminated-unions'],
@@ -234,9 +234,9 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
         'A `List` component takes `items` and `renderItem(item)`. Why type it as `List<T>` with `items: T[]` and `renderItem: (item: T) => Element`, instead of `items: any[]`?',
       options: [
         'Generics make the component render faster',
-        'TypeScript checks `T` at runtime and throws on a wrong item type',
-        'The type parameter ties `renderItem`’s argument to the item type at each call site',
-        'Generics make `items` readonly, so List cannot mutate the array it receives',
+        'TypeScript requires every list component to be generic so that it can compile',
+        'It ties the props together, so `renderItem` is checked against the item type',
+        'Generics stop the list from being mutated',
       ],
       answer: 2,
       skills: ['generics'],
@@ -290,6 +290,7 @@ Line by line: \`s.kind\` is the discriminant. Inside \`case 'circle'\` TypeScrip
             assert.equal(calls, 0, 'format must not run for a failed result');
           `,
         },
+        { name: 'format receives the value and its result is used', code: "const seen = []; const out = mod.describe({ ok: true, value: 42 }, (v) => { seen.push(v); return '#' + v; }); assert.equal(out, 'OK: #42'); assert.deepStrictEqual(seen, [42]); assert.equal(mod.describe({ ok: false, error: '' }, () => 'x'), 'Error: ');" },
       ],
       hints: ['Branch on `result.ok`.', 'Only the success branch can see `value`; only the failure branch can see `error`.'],
       explanation:

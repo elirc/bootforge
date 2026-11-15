@@ -195,11 +195,11 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
     prompt: 'Interviewer: "Our search vendor bill went from $8k to $24k a month as usage grew. The team wants to build search in-house. What do you say?"',
     steps: [
       { text: 'Do not answer yet; get the TCO for both sides. In-house means a cluster (about $6k a month), roughly two engineers for three months to build, and a quarter of an engineer to maintain it, plus on-call.',
-        question: 'With engineers at about $15k a month, what is the rough in-house cost in year one?', options: ['About $90k build plus $117k running, so roughly $200k', 'About $72k: just the cluster', 'About $20k'], answer: 0 },
+        question: 'With engineers at about $15k a month, what is the rough in-house cost in year one?', options: ['About $90k build plus $117k running, so roughly $200k', 'About $72k: just the cluster hardware, with nothing else added on top', 'About $20k'], answer: 0 },
       { text: 'Build: 6 engineer-months x $15k = $90k upfront. Running: 12 x ($6k cluster + $3.75k maintenance) is about $117k. Year one is roughly $207k against $288k for the vendor at today\'s usage.',
         question: 'What should you check before trusting the in-house number?', options: ['Whether the vendor\'s price grows linearly with usage, and what volume discount or plan change is available', 'Which programming language to use', 'Nothing; the numbers are clear'], answer: 0 },
       { text: 'Vendors often have committed-use tiers. If a 12-month commitment brings the bill to $14k, the vendor costs $168k a year with no build risk. Also count what the two engineers would not build during those three months.',
-        question: 'What makes the recommendation senior rather than just correct?', options: ['A decision with a trigger: negotiate now, and build if usage passes the point where even the committed tier loses', 'Picking the option with the lowest year-one number', 'Recommending a rewrite in a new search engine'], answer: 0 },
+        question: 'What makes the recommendation senior rather than just correct?', options: ['A decision with a trigger: negotiate now, and build if usage passes the point where even the committed tier loses', 'Picking the option with the lowest year-one number, because the first year\'s bill is the most certain figure you have', 'Recommending a rewrite in a new search engine'], answer: 0 },
       { text: 'Recommendation: negotiate a committed tier now, put the vendor behind a search interface so switching later is bounded, and revisit when usage reaches the volume where the committed price exceeds in-house TCO. That turns a reaction to one bill into a decision with a trigger.' },
     ],
     hints: ['Fill in both TCO columns before choosing.'],
@@ -247,7 +247,7 @@ Line by line: cumulative cost is the upfront plus months times the monthly run c
         return null;
       }
     `,
-    hints: ['Loop from month 1, inclusive of the last month.'],
+    hints: ['Loop from month 1, inclusive of the last month.', "Return the first `m` where `build.upfront + m * build.monthly <= buy.upfront + m * buy.monthly`, and `null` after the loop."],
     explanation: 'Building pays back in month 20, which is invisible on a 12-month horizon: the horizon you choose is part of the argument. When the monthly costs are equal, an upfront difference never closes, so the answer is null rather than some far-off month.',
     skills: ['cost-modeling'],
     reviewOf: ref(M, 'build-vs-buy', 'build-or-buy'),
@@ -484,7 +484,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
       { text: '$2,200 / 400 tenants = **$5.50 per tenant** on average, well under $29. But averages hide skew.',
         question: 'What does the biggest tenant cost if cost follows requests?', options: ['About $264 a month', 'About $5.50 a month', 'About $29 a month'], answer: 0 },
       { text: '12% of $2,200 is about **$264** a month. If that tenant is on the starter plan, it loses money at nine times its price.',
-        question: 'What should the answer recommend?', options: ['Allocate cost by usage per tenant and align plan limits or pricing tiers with it', 'Raise every plan price', 'Ignore it, since the average is profitable'], answer: 0 },
+        question: 'What should the answer recommend?', options: ['Allocate cost by usage per tenant and align plan limits or pricing tiers with it', 'Raise every plan price', 'Ignore it, since the average tenant is profitable and the plan as a whole still makes money'], answer: 0 },
       { text: 'Allocate shared cost by usage (largest remainder, so it sums to the bill), flag tenants whose cost exceeds a share of their revenue, and set usage limits per plan. Senior close: "cost per tenant is a metric on our dashboard, so pricing decisions use it."' },
     ],
     hints: ['Average first, then skew.'],
@@ -500,6 +500,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
     cases: [
       [{ instanceHours: { 'm.large': 7300, 'c.xlarge': 1460 }, storageGb: 2500, egressGb: 12000 }, { instanceHourlyCents: { 'm.large': 9.6, 'c.xlarge': 17 }, storageGbMonthCents: 2.3, egressGbCents: 9, freeEgressGb: 100 }],
       [{ instanceHours: { small: 730 }, storageGb: 10, egressGb: 50 }, { instanceHourlyCents: { small: 2.1 }, storageGbMonthCents: 2.3, egressGbCents: 9, freeEgressGb: 100 }],
+      [{"instanceHours":{"a":0.5,"b":1.5},"storageGb":0,"egressGb":40},{"instanceHourlyCents":{"a":1,"b":1},"storageGbMonthCents":3,"egressGbCents":9,"freeEgressGb":100}],
     ].map((args) => ({ args, expect: monthlyRef(...args) })),
     starter: S('monthlyCost(usage, prices)'),
     solution: code`
@@ -513,7 +514,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
         return { compute, storage, egress, total: compute + storage + egress };
       }
     `,
-    hints: ['Work in cents and round each line item.'],
+    hints: ['Work in cents and round each line item.', "Round each instance type's cost before adding it to `compute`, and use `Math.max(0, egressGb - freeEgressGb)` so the free tier never gives a negative charge."],
     explanation: 'In the first bill, egress (about $1,071) is larger than all the general-purpose compute (about $701), which surprises most teams the first time they look. Splitting the bill this way is what tells you whether a CDN, rightsizing or storage tiering is the next lever.',
     skills: ['cost-modeling'],
   }),
@@ -579,7 +580,7 @@ Line by line: every tenant first gets the floor of its exact share, so nobody is
         return best;
       }
     `,
-    hints: ['Strict `<` keeps the smaller reservation on ties.'],
+    hints: ['Strict `<` keeps the smaller reservation on ties.', "For a given `r`, sum over the hours `r * reservedHourlyCents + Math.max(0, load - r) * onDemandCents`, and keep the cheapest `r` from 0 to the peak."],
     explanation: 'Reserving pays for an instance-hour only when that instance is busy more than 60% of hours (6 / 10 cents). On the daily curve that is 5 instances, not the peak of 12. A spiky load with one burst hour is cheaper fully on demand. The general rule: reserve the baseline, rent the peaks.',
     skills: ['cost-modeling'],
     reviewOf: ref(M, 'cost-models', 'cost-review'),

@@ -199,7 +199,7 @@ Summary: *Given a list of strings, returns the unique email-like values, trimmed
     prompt: 'Summarize this function in one sentence.\n\n' + fence(CHUNK_LEGACY),
     steps: [
       { text: 'Find the return: `o`, an array that receives `t` arrays. So the output is an array of arrays.',
-        question: 'When is `t` pushed onto `o`?', options: ['When it has `n` items, or at the last element', 'After every element', 'Only at the very end'], answer: 0 },
+        question: 'When is `t` pushed onto `o`?', options: ['When it has `n` items, or at the last element', 'After every element', 'Only at the very end, after the loop has finished'], answer: 0 },
       { text: '`t` is flushed when it reaches `n` items or when `i` is the last index. After each flush, `t` restarts as an empty array.',
         question: 'What does `f([1, 2, 3, 4, 5], 2)` return?', options: ['`[[1, 2], [3, 4], [5]]`', '`[[1, 2], [3, 4]]`', '`[[1, 3, 5], [2, 4]]`'], answer: 0 },
       { text: 'The final partial group `[5]` is kept by the "last element" check. This is the well-known **chunk** operation.',
@@ -298,7 +298,7 @@ Summary: *Given a list of strings, returns the unique email-like values, trimmed
         return groups;
       }
     `,
-    hints: ['Step the index by `size` and slice.'],
+    hints: ['Step the index by `size` and slice.', "`for (let i = 0; i < items.length; i += size) groups.push(items.slice(i, i + size))` gives full groups and a shorter last one, and `[]` for an empty array, which is what the legacy loop does."],
     explanation: 'Once the idiom is named, the clear version steps through the array `size` at a time. `slice` handles the short final group automatically, which replaces the legacy "or last index" check.',
     skills: ['data-transformation'],
   }),
@@ -596,7 +596,7 @@ Line 2 makes the invariant true trivially: nothing is below \`lo = 0\` and nothi
         return Math.round((total / reviews.length) * 10) / 10;
       }
     `),
-    options: ['`reviews` is non-empty; otherwise it returns NaN', '`reviews` is sorted by stars', 'Every review has a unique id', 'The result is between 1 and 5'],
+    options: ['`reviews` is non-empty; otherwise it returns NaN', '`reviews` is sorted by stars, so the average is taken in order', 'Every review has a unique id', 'The result is between 1 and 5'],
     answer: 0,
     hints: ['What is `0 / 0`?'],
     explanation: 'With an empty array, `total` is 0 and `reviews.length` is 0, so the division gives `NaN`. The function silently assumes at least one review. A caller who does not know this will display "NaN stars". The last option is a postcondition, not a precondition.',
@@ -645,7 +645,7 @@ Line 2 makes the invariant true trivially: nothing is below \`lo = 0\` and nothi
       { text: '`deposit` adds `cents` to both sides, so equality holds. `withdraw` pushes `-cents` and subtracts `cents`; the guard also keeps the balance non-negative.',
         question: 'What does `refund(100)` do to the two sides?', options: ['Entries grow by 100, balance by 200', 'Both grow by 100', 'Both shrink by 100'], answer: 0 },
       { text: 'The balance is increased twice, so after one refund the balance is 100 more than the sum of entries. The invariant is broken, and every later report that recomputes from entries will disagree with the stored balance.',
-        question: 'Which test would catch this immediately?', options: ['After each operation, assert balance equals the sum of entries', 'Assert that deposit returns undefined', 'Assert that withdraw throws on overdraft'], answer: 0 },
+        question: 'Which test would catch this immediately?', options: ['After each operation, assert balance equals the sum of entries', 'Assert that deposit returns undefined', 'Assert that withdraw throws on overdraft, in a separate test per amount'], answer: 0 },
       { text: 'An invariant check after every operation pinpoints the first method that breaks it. Fix: delete the duplicated `this.balance += cents;` in `refund`. Reading against an invariant found the bug without running anything.' },
     ],
     hints: ['For each method, compare what happens to `entries` with what happens to `balance`.'],
@@ -917,7 +917,7 @@ Line 2 makes the invariant true trivially: nothing is below \`lo = 0\` and nothi
         return true;
       }
     `,
-    hints: ['Check each parent against the children that exist.'],
+    hints: ['Check each parent against the children that exist.', "For each index `i`, look at `2 * i + 1` and `2 * i + 2`, skip a child index past the end, and return `false` as soon as a child is smaller than its parent. Empty and one-element arrays are heaps."],
     explanation: 'A heap is defined by its invariant, so checking the invariant is checking the structure. Note that a heap is not a sorted array: `[1, 3, 2]` is a valid heap. Equal values are allowed because the rule is `<=`.',
   }),
   codeEx({

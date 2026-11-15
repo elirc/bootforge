@@ -187,6 +187,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           desc: 'takes the previous step index and the total number of steps, and returns the previous step plus one, clamped to the last valid index (`total - 1`). `nextStep(0, 3)` → `1`, `nextStep(2, 3)` → `2`.',
           cases: [{ args: [0, 3], expect: 1 }, { args: [2, 3], expect: 2 }, { args: [5, 3], expect: 2 }],
           sol: 'export function nextStep(prev, total) {\n  return Math.min(total - 1, prev + 1);\n}',
+          nudge: "The last valid index is total - 1; the next step can never go past it.",
           hint: 'Math.min(total - 1, prev + 1).',
           why: 'The last valid index of `total` steps is `total - 1` (zero-based). Clamping in the updater means a double-clicked "Next" button can never walk past the final step — the transition itself is safe, not just the UI around it.',
           d: 2,
@@ -202,6 +203,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
             { args: ['', 'x', 1], expect: 'x' },
           ],
           sol: 'export function acceptDraft(prev, next, max) {\n  return next.length <= max ? next : prev;\n}',
+          nudge: "Either the proposed text is accepted whole, or the previous text stays; never cut the text.",
           hint: 'Return next when next.length <= max, otherwise prev.',
           why: 'Returning `prev` unchanged is how an updater says "reject this transition". React even skips the re-render when the returned value is identical (`Object.is`) to the current state — rejection is free.',
           d: 2,
@@ -217,7 +219,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           difficulty: p.d,
           starter: `export function ${p.fn}(prev) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -260,7 +262,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
         { name: 'increments below the cap', code: 'assert.equal(mod.incrementUpTo(3)(1), 2);' },
         { name: 'clamps at the cap', code: 'assert.equal(mod.incrementUpTo(3)(3), 3); assert.equal(mod.incrementUpTo(5)(9), 5);' },
       ],
-      hints: ['Return prev => Math.min(max, prev + 1).'],
+      hints: ["The factory takes max and returns a function; that inner function is what setState receives.", 'Return prev => Math.min(max, prev + 1).'],
       explanation:
         'A closure-captured `max` parameterizes the updater. The pattern: configuration goes in the factory arguments, state flows through the returned function. Reducers and middleware use the same shape.',
     }),
@@ -294,7 +296,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
       ],
       starter: 'export function setField(prev, field, value) {\n  // your code here\n}\n',
       solution: 'export function setField(prev, field, value) {\n  return { ...prev, [field]: value };\n}',
-      hints: ['Spread prev into a new object and use a computed key: [field]: value.'],
+      hints: ['Spread prev into a new object and use a computed key: [field]: value.', "return { ...prev, [field]: value };"],
       explanation:
         'The computed-property syntax `[field]: value` lets one generic updater serve every input in a form. This single function replaces a dozen hand-written `setEmail`/`setPassword` handlers — the standard controlled-form pattern.',
     }),
@@ -304,8 +306,8 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
         'What is the difference between `useState(buildBigList())` and `useState(() => buildBigList())`?',
       options: [
         'None — they are equivalent',
-        'The first runs `buildBigList` on EVERY render, the second only once',
-        'The second stores the function itself in state, so you must call it to read the list',
+        'The first calls `buildBigList` on every render; the second only once',
+        'The second stores the function itself in state instead of the list it builds',
         'The first is a syntax error',
       ],
       answer: 1,
@@ -351,6 +353,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
             }
           `,
           hint: "Three-way branch — or find prev's index in an array and take (i + 1) % 3.",
+          hint2: "const order = ['light', 'dark', 'system']; const i = order.indexOf(prev); return i === -1 ? 'light' : order[(i + 1) % 3];",
           why: 'Cycling is a transition that MUST read the previous value, so it has to be a functional update: `setTheme(cycleTheme)`. Writing `setTheme(theme === "light" ? ... )` inline at three call sites is how the cycle order drifts apart.',
           d: 2,
         },
@@ -362,9 +365,11 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           cases: [
             { args: [{ unread: 4, lastSeenId: 7 }, 11], expect: { unread: 0, lastSeenId: 11 } },
             { args: [{ unread: 0, lastSeenId: 2 }, 2], expect: { unread: 0, lastSeenId: 2 } },
+            { args: [{ unread: 0, lastSeenId: 3 }, 3], expect: {"unread":0,"lastSeenId":3}, label: "already seen: same values, new object" },
           ],
           sol: 'export function markAllSeen(prev, latestId) {\n  return { ...prev, unread: 0, lastSeenId: latestId };\n}',
           hint: 'Spread prev, then overwrite the two fields.',
+          hint2: "return { ...prev, unread: 0, lastSeenId: latestId };",
           why: 'Even when you overwrite every current field, keep the spread: the day a third field joins this state object, this updater keeps working instead of silently deleting it — the replace-not-merge lesson, applied defensively.',
           d: 2,
         },
@@ -387,6 +392,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
               };
             }
           `,
+          nudge: "Add the earned points first, then convert whole hundreds into levels.",
           hint: 'total = points + earned; levels gained = Math.floor(total / 100); leftover = total % 100.',
           why: 'Two fields that must change TOGETHER (level and points) are one state object with one updater — splitting them into two useState calls would let a render see "leveled up but points not yet reset".',
           d: 2,
@@ -406,6 +412,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
               return [term, ...prev.filter((t) => t !== term)].slice(0, 3);
             }
           `,
+          nudge: "A repeated term moves to the front instead of appearing twice, and the list never grows past three.",
           hint: 'filter the term out, spread it to the front, slice(0, 3).',
           why: 'Three catalog moves fused: dedupe (filter), prepend (spread), cap (slice) — all non-mutating, so the whole policy is one readable expression. Every "recent items" dropdown you have ever seen runs this updater.',
           d: 2,
@@ -422,6 +429,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           ],
           sol: 'export function toggleSelection(prevId, clickedId) {\n  return prevId === clickedId ? null : clickedId;\n}',
           hint: 'One ternary comparing the two ids.',
+          hint2: "return prev === clickedId ? null : clickedId;",
           why: 'Selection state is just "the selected id or null" — not a parallel array of booleans. A single comparison implements select, switch, and deselect at once, and the state cannot contain two selected rows by construction.',
           d: 2,
         },
@@ -436,7 +444,7 @@ We model this as pure logic: an **updater** is a function \`prev => next\`. You 
           difficulty: p.d,
           starter: `export function ${p.fn}(prev) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

@@ -175,7 +175,7 @@ Cron strings come from config files and admin screens, so treat them as untruste
       'Every 15 minutes from 09:00 through 17:45, Monday to Friday',
       'Every 15 hours on weekdays',
       'At 09:15 and 17:15 every day',
-      'Every 15 minutes from 09:00 to 17:00, excluding Friday',
+      'Every 15 minutes from 09:00 to 17:00, every day except Friday',
     ],
     answer: 0,
     hints: ['The second field is the hour, and ranges include both ends.'],
@@ -227,7 +227,7 @@ Cron strings come from config files and admin screens, so treat them as untruste
       { text: 'Split on whitespace: `["0", "9-17/2", "*", "*", "1-5"]`. Five fields, so the shape is valid. Minute is the single value `0`.',
         question: 'What does the hour field `9-17/2` expand to?', options: ['[9, 11, 13, 15, 17]', '[9, 11, 13, 15]', '[2, 4, 6, ..., 16]'], answer: 0 },
       { text: 'Start at 9, add 2 while the value is at most 17: 9, 11, 13, 15, 17. The range end is inclusive, and 17 is reached exactly.',
-        question: 'What do the two `*` fields expand to?', options: ['1-31 for day of month and 1-12 for month', '0-31 and 0-12', 'Nothing; `*` is skipped'], answer: 0 },
+        question: 'What do the two `*` fields expand to?', options: ['1-31 for day of month and 1-12 for month', '0-31 and 0-12', 'Nothing; `*` is skipped and matches any value'], answer: 0 },
       { text: '`*` means every value in that field\'s own range: days 1 to 31 and months 1 to 12. Day of week `1-5` gives `[1, 2, 3, 4, 5]`.',
         question: 'Day of month is `*`, so how do the two day fields combine?', options: ['AND: the day must be a weekday', 'OR: any day of month or a weekday', 'Day of week is ignored'], answer: 0 },
       { text: 'The OR rule only applies when both day fields are restricted. Here day of month is `*`, so the job runs at minute 0 of hours 9, 11, 13, 15, 17 on weekdays only: 25 runs a week.' },
@@ -257,6 +257,7 @@ Cron strings come from config files and admin screens, so treat them as untruste
         for (const bad of ['60', '5-2', '*/0', 'abc', '', '1-', '*/x', '1,,2', '-1', '1-2-3', '*/5/2'])
           assert.throws(() => mod.parseField(bad, 0, 59), Error, 'should reject ' + JSON.stringify(bad));
         assert.throws(() => mod.parseField('0', 1, 31), Error, 'day of month starts at 1');`),
+      t('bounds are inclusive and steps start at the low end', `${has('parseField')} assert.equal(mod.parseField('0-59', 0, 59).length, 60); assert.deepStrictEqual(mod.parseField('59', 0, 59), [59]); assert.deepStrictEqual(mod.parseField('31', 1, 31), [31]); assert.deepStrictEqual(mod.parseField('12-12', 1, 12), [12]); assert.deepStrictEqual(mod.parseField('*/10', 5, 30), [5, 15, 25]); assert.deepStrictEqual(mod.parseField('3/5', 1, 12), [3, 8]); assert.throws(() => mod.parseField('13', 1, 12), Error);`),
     ],
     hints: ['Split on `,`, then each item on `/`, then the range part on `-`.', 'Check every number with `/^\\d+$/` before `Number()`, because `Number("")` is 0.', 'A `Set` handles duplicates; sort numerically at the end.'],
     explanation: 'Strict parsing turns config typos into immediate errors instead of jobs that silently run at the wrong time (or never). The `*/0` check is not pedantry: a zero step would make the expansion loop forever.',
@@ -573,7 +574,7 @@ A scheduler that calls \`enqueue\` when the clock passes a run time has three cl
     options: [
       'There is no 02:30 that night, so the run may be skipped',
       'It runs twice',
-      'It runs at 02:30 as usual',
+      'It runs at 02:30 as usual, because the OS clock adjusts it',
       'The scheduler crashes',
     ],
     answer: 0,
@@ -605,9 +606,9 @@ A scheduler that calls \`enqueue\` when the clock passes a run time has three cl
     prompt: 'Compute `nextRun("0 */6 * * 1-5", "2026-10-16T19:20:00.000Z")`. 2026-10-16 is a Friday. Predict each step.',
     steps: [
       { text: 'Drop the seconds and start one minute after the given moment: Friday 19:21. Friday is day 5, inside `1-5`, so the day matches.',
-        question: 'Which hours does `*/6` allow, and what happens at 19:21?', options: ['0, 6, 12, 18; hour 19 fails, so jump to 20:00', '6, 12, 18, 24; it matches', 'Every hour; it matches'], answer: 0 },
+        question: 'Which hours does `*/6` allow, and what happens at 19:21?', options: ['0, 6, 12, 18; hour 19 fails, so jump to 20:00', '6, 12, 18, 24; hour 19 is between, so it matches', 'Every hour; it matches'], answer: 0 },
       { text: 'Hours 0, 6, 12, 18 are allowed. 19, 20, 21, 22, 23 all fail, and each failure jumps to the next hour. The next jump crosses midnight into Saturday 00:00.',
-        question: 'Does Saturday 00:00 match?', options: ['No: Saturday (6) is outside 1-5, so jump to the next midnight', 'Yes: hour 0 is allowed', 'Only if day of month is restricted'], answer: 0 },
+        question: 'Does Saturday 00:00 match?', options: ['No: Saturday (6) is outside 1-5, so jump to the next midnight', 'Yes: hour 0 and minute 0 are both allowed, so the run fires then', 'Only if day of month is restricted'], answer: 0 },
       { text: 'Saturday fails the day check and so does Sunday, each jumping a whole day. Monday 2026-10-19 00:00: day 1 is allowed, hour 0 is allowed, minute 0 is allowed.',
         question: 'What is the result?', options: ['2026-10-19T00:00:00.000Z', '2026-10-17T00:00:00.000Z', '2026-10-16T18:00:00.000Z'], answer: 0 },
       { text: 'The answer is `2026-10-19T00:00:00.000Z`. Skipping by day and by hour reached it in about ten checks instead of thousands of minute steps.' },
@@ -744,6 +745,7 @@ A scheduler that calls \`enqueue\` when the clock passes a run time has three cl
         for (const instance of ['A', 'B', 'C', 'B'])
           if (mod.claimRun(db, 'invoice', '2026-11-01T00:00:00.000Z', instance) === instance) enqueued.push(instance);
         assert.deepStrictEqual(enqueued, ['A']);`),
+      t('an existing claim is never overwritten', `${SQLITE} ${has('claimRun')} const db = new DatabaseSync(':memory:'); db.exec('CREATE TABLE schedule_runs (schedule TEXT NOT NULL, run_at TEXT NOT NULL, claimed_by TEXT NOT NULL, PRIMARY KEY (schedule, run_at))'); const at = '2026-10-19T09:30:00.000Z'; db.prepare('INSERT INTO schedule_runs VALUES (?, ?, ?)').run('report', at, 'Z'); assert.equal(mod.claimRun(db, 'report', at, 'A'), 'Z'); assert.equal(mod.claimRun(db, 'report', '2026-10-19T09:31:00.000Z', 'A'), 'A'); assert.equal(mod.claimRun(db, 'report', '2026-10-19T09:31:00.000Z', 'A'), 'A', 'claiming again is harmless'); assert.deepStrictEqual(db.prepare('SELECT claimed_by FROM schedule_runs ORDER BY run_at').all().map((r) => r.claimed_by), ['Z', 'A']);`),
     ],
     hints: ['`INSERT OR IGNORE` does nothing when the primary key already exists.', 'Read back the row to learn who owns it.'],
     explanation: 'The composite primary key turns "who fires this run?" into a race the database settles atomically. Each replica asks the same question and gets the same answer, so exactly one enqueues even when both tick at the same instant.',
@@ -849,6 +851,7 @@ A scheduler that calls \`enqueue\` when the clock passes a run time has three cl
         clock.advance(3 * 24 * 3600 * 1000);
         assert.deepStrictEqual(s.tick().length, 3, 'default maxCatchUp is 5, and only 3 runs were missed');
         assert.equal(jobs.length, 4);`),
+      t('latest fires only the newest missed run; claims by others are respected', `${CLOCK} ${has('createScheduler')} const clock = makeClock(Date.parse('2026-10-17T00:00:30.000Z')); const claims = new Map(); const jobs = []; const s = mod.createScheduler({ clock, claims, instanceId: 'A', schedules: [{ name: 'nightly', cron: '0 0 * * *', missed: 'latest' }], enqueue: (name, p) => jobs.push([name, p]) }); clock.set(Date.parse('2026-10-20T00:00:30.000Z')); assert.deepStrictEqual(s.tick(), ['nightly@2026-10-20T00:00:00.000Z']); assert.deepStrictEqual(jobs, [['nightly', { scheduledFor: '2026-10-20T00:00:00.000Z' }]]); claims.set('nightly@2026-10-21T00:00:00.000Z', 'X'); clock.set(Date.parse('2026-10-21T00:00:30.000Z')); assert.deepStrictEqual(s.tick(), []); assert.equal(jobs.length, 1); assert.equal(claims.get('nightly@2026-10-21T00:00:00.000Z'), 'X');`),
     ],
     hints: ['Copy the schedules into per-instance state with a `lastChecked` field set at creation.', 'Choose the runs to keep by policy, then claim each one through the shared `Map` before enqueuing.', 'Update `lastChecked` after processing a schedule, even when nothing fired.'],
     explanation: 'Three ideas make this scheduler safe to run on several machines: deterministic run keys, a shared claim checked before every enqueue, and per-schedule policies for runs that came due while nobody was ticking. In production the `Map` becomes the SQLite (or Postgres) claim table from the earlier exercise.',
@@ -875,6 +878,7 @@ A scheduler that calls \`enqueue\` when the clock passes a run time has three cl
         { name: 'cache-refresh', runAt: '2026-10-17T08:00:00.000Z' },
       ] },
       { args: [[{ name: 'x', cron: '0 0 1 1 *', missed: 'catch-up' }], '2026-10-17T00:00:00.000Z', '2026-10-18T00:00:00.000Z'], expect: [] },
+      { args: [[{"name":"zeta","cron":"0 * * * *","missed":"catch-up"},{"name":"alpha","cron":"0 * * * *","missed":"latest"},{"name":"mid","cron":"*/30 * * * *","missed":"skip"}],"2026-10-17T00:00:00.000Z","2026-10-17T05:00:00.000Z"], expect: [{"name":"zeta","runAt":"2026-10-17T03:00:00.000Z"},{"name":"zeta","runAt":"2026-10-17T04:00:00.000Z"},{"name":"alpha","runAt":"2026-10-17T05:00:00.000Z"},{"name":"zeta","runAt":"2026-10-17T05:00:00.000Z"}], label: "edge: default maxCatchUp is 3, ties sorted by name, skip adds nothing" },
     ],
     starter: S('planRestart(schedules, downAtIso, upAtIso)', RUNS_PRELUDE),
     solution: code`

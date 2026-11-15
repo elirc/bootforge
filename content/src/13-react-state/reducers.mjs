@@ -1,5 +1,6 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { pureFnEx } from './_shared.mjs';
+import { reducerExtras } from './w16-key-ideas.mjs';
 
 export default lesson(
   'reducers',
@@ -49,7 +50,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       prompt: 'What is the correct signature and contract of a reducer?',
       options: [
         '`(action, state) => void` — it applies the action by mutating state',
-        '`(state, action) => nextState`, pure and with no mutation',
+        '`(state, action) => nextState` — pure, no mutation, returns the next state',
         '`(state) => action` — it derives actions from state',
         '`(dispatch, state) => nextState` — it calls dispatch recursively',
       ],
@@ -146,7 +147,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
           difficulty: 1,
           starter: `export function ${p.fn}(/* ... */) {\n  // return the action object\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -343,7 +344,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       difficulty: 2,
       starter: 'export function init(savedIds) {\n  // your code here\n}\n',
       solution: 'export function init(savedIds) {\n  return savedIds.map((id) => ({ id, qty: 1 }));\n}',
-      hints: ['map each id to an object. Wrap the object literal in parentheses: (id) => ({ id, qty: 1 }).'],
+      hints: ["init receives the saved ids and must return the whole initial state: one cart line per id.", 'map each id to an object. Wrap the object literal in parentheses: (id) => ({ id, qty: 1 }).'],
       explanation:
         'The init function converts raw persisted data (ids from localStorage, a server snapshot) into real state shape, and React calls it exactly once. The parentheses around the object literal matter: without them the arrow body `{ id, qty: 1 }` parses as a block, not an object.',
     }),
@@ -353,13 +354,13 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
         "A reducer case does:\n```js\ncase 'TOGGLE':\n  state.open = !state.open;\n  return state;\n```\nThe state really does change in memory. What does the user see?",
       options: [
         'The UI updates normally',
-        'The UI does not update — React sees the same reference and bails out',
-        'React throws "mutation detected", because it freezes reducer state in development',
+        'The UI does not update: React sees the same reference',
+        'React throws "mutation detected" and the component unmounts with an error',
         'The UI updates but one render late',
       ],
       answer: 1,
       explanation:
-        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (So "one render late" is a symptom you may see later, but the direct answer is: no update happens. React does not freeze state or detect the mutation.)',
+        'React compares the returned reference with the previous one; they are identical, so it skips the re-render. The in-memory object silently changed, so the NEXT unrelated update suddenly shows the flipped value — the "UI is one step behind" bug. (Option 4 describes a symptom you may see later, but the direct answer is: no update happens.)',
     }),
     codeEx({
       slug: 'fix-broken-reducer',
@@ -482,6 +483,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
             }
           `,
           hint: 'State can be a bare number — the reducer pattern does not require objects.',
+          hint2: "switch (action.type) { case 'INCREMENT': return state + 1; case 'DECREMENT': return Math.max(0, state - 1); ... default: return state; }",
           why: 'Reducer state does not have to be an object: a number works, and returning a number IS the new state. The floor rule in DECREMENT shows business invariants living in transitions — no caller can produce a negative count.',
         },
         {
@@ -510,6 +512,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
             }
           `,
           hint: 'State is "the open modal’s name or null". TOGGLE compares before deciding.',
+          hint2: "TOGGLE: return state === action.name ? null : action.name; CLOSE: return null; unknown: return state.",
           why: '"Name-or-null" guarantees at most one modal is ever open — a boolean per modal could open three at once. Choosing a state SHAPE that makes bad states impossible does more than any amount of careful handler code.',
         },
         {
@@ -567,6 +570,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
               }
             }
           `,
+          nudge: "Return a new { open, active } object for every handled action; unknown actions return the same state.",
           hint: 'CLOSE_TAB has two concerns: the list (filter) and possibly the active pointer (last survivor or empty string).',
           why: 'Tabs show why reducers beat scattered setters: OPEN, SELECT, and CLOSE all maintain the invariant "active is always an open tab (or empty)". With separate setOpen/setActive calls in handlers, one missed branch leaves active pointing at a closed tab — the ghost-tab bug every editor has shipped at least once.',
         },
@@ -581,7 +585,7 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
           difficulty: 2,
           starter: `export function ${p.fn}(state, action) {\n  switch (action.type) {\n    // your cases\n    default:\n      return state;\n  }\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -625,14 +629,15 @@ Line by line: the \`switch\` dispatches on \`action.type\`. Each case returns a 
       prompt: 'Which situation is the STRONGEST signal to move from useState to useReducer?',
       options: [
         'The state is a boolean toggled in one place',
-        'Several handlers apply different, related transformations to the same object/array state',
+        'Several handlers apply related changes to the same object state',
         'The state is expensive to compute initially',
-        'The component has more than one useState call, so those separate values should merge into one reducer',
+        'The component has more than one useState call, whatever the state holds',
       ],
       answer: 1,
       explanation:
         'useReducer shines when MANY transitions share one piece of state: the logic concentrates in a testable pure function and components just dispatch events. A lone boolean is fine as useState; expensive init is solved by lazy initializers; multiple independent states are often better left separate.',
     }),
+    ...reducerExtras,
     codeEx({
       slug: 'undo-challenge',
       title: 'Challenge: reducer with undo',

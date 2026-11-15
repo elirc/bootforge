@@ -46,10 +46,10 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
       slug: 'quiz-created',
       prompt: 'A POST successfully creates a resource. The most informative success response is:',
       options: [
-        '`200 OK` with the resource in the body and no extra headers',
-        "`201 Created`, with a `Location` header",
-        '`204 No Content`, because the client already has the data it sent',
-        '`302 Found`, redirecting the client to the new resource',
+        '`200 OK` with the resource',
+        "`201 Created` (classically with a `Location` header naming the new resource's URL)",
+        '`204 No Content`',
+        '`302 Found`, redirecting the client straight to the URL of the newly created resource',
       ],
       answer: 1,
       skills: ['error-contracts', 'http-semantics'],
@@ -61,8 +61,8 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
       prompt: 'DELETE `/sessions/42` succeeds and there is nothing useful to return. The response is:',
       options: [
         '`200` with `{ "deleted": true }`',
-        '`204 No Content`',
-        '`404` — the resource no longer exists',
+        '`204 No Content` — success signaled by status alone, body absent',
+        '`404 Not Found` — after the delete, the resource no longer exists at that URL',
         '`202 Accepted`',
       ],
       answer: 1,
@@ -74,9 +74,9 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
       slug: 'quiz-400-vs-422',
       prompt: "Under this course's convention, a request with syntactically valid JSON whose `email` field fails validation gets:",
       options: [
-        '`400`: every client error is a 400, and the body explains what went wrong',
-        '`422`: the request is well-formed but fails validation',
-        '`500`: validation happens on the server, so its failures are server errors',
+        '`400` — all client errors are 400',
+        '`422` — the request was well-formed but fails business validation; `400` is reserved for malformed requests (unparseable JSON, bad cursor)',
+        '`500` — validation happens on the server',
         '`406 Not Acceptable`',
       ],
       answer: 1,
@@ -88,24 +88,24 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
       slug: 'quiz-401-403',
       prompt: 'A correctly authenticated user requests a resource their role cannot access. The status is:',
       options: [
-        '`401 Unauthorized`: the name says it, authorization failed for this user',
-        "`403 Forbidden`: identity is established, permission is denied",
+        '`401` — authorization failed',
+        "`403 Forbidden` — identity is known, permission is denied; `401` means missing or invalid credentials",
         '`404` is never acceptable here',
-        '`400` — the request was wrong',
+        '`400 Bad Request` — the request itself was wrong, since this user should never have sent it at all',
       ],
       answer: 1,
       skills: ['error-contracts', 'http-semantics'],
       explanation:
-        "The names mislead: 401 is labeled 'Unauthorized' but means UNAUTHENTICATED (who are you? Retry with credentials); 403 means authenticated-but-forbidden (we know who you are; no). The distinction drives client behavior: 401 → show the login screen; 403 → show 'access denied'. Some APIs deliberately answer 404 instead of 403 to avoid confirming that a resource exists. That is an information-hiding choice, which is why the claim that 404 is never acceptable here is wrong.",
+        "The names mislead: 401 is labeled 'Unauthorized' but means UNAUTHENTICATED (who are you? — retry with credentials); 403 means authenticated-but-forbidden (we know who you are; no). The distinction drives client behavior: 401 → show the login screen; 403 → show 'access denied'. (And some APIs deliberately answer 404 instead of 403 to avoid confirming a resource exists — an information-hiding choice, which is why option 3 is wrong.)",
     }),
     quiz({
       slug: 'quiz-conflict',
       prompt: 'A client registers a username that already exists (a unique constraint). The conventional status is:',
       options: [
-        '`409` — it collides with current state',
-        '`422` — validation of the username failed',
-        '`500` — the database threw a constraint error',
-        '`403` — the client is not allowed to take that name',
+        '`409 Conflict` — the request is valid but collides with current server state',
+        '`422` — validation failed, because the submitted value is already taken by another record',
+        '`500` — the database threw',
+        '`403` — not allowed',
       ],
       answer: 0,
       skills: ['error-contracts', 'http-semantics'],
@@ -153,7 +153,7 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
           return classes[Math.floor(code / 100)];
         }
       `,
-      hints: ['Math.floor(code / 100) gives the class digit; a lookup object maps it to the name.'],
+      hints: ["The first digit of the code decides the class.", 'Math.floor(code / 100) gives the class digit; a lookup object maps it to the name.'],
       explanation:
         'A lookup table beats an if-chain here: the mapping IS data, and reading it as data makes the function self-documenting. This classification is what fetch wrappers, monitoring dashboards, and retry policies all branch on before (or instead of) looking at specific codes.',
     }),
@@ -175,7 +175,7 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
       skills: ['error-contracts', 'http-semantics'],
       starter: 'export function isRetryable(code) {\n  // your code here\n}\n',
       solution: 'const RETRYABLE = [408, 429, 502, 503, 504];\n\nexport function isRetryable(code) {\n  return RETRYABLE.includes(code);\n}',
-      hints: ['An explicit allowlist array and includes — not a range check.'],
+      hints: ["The retryable codes are not a contiguous range, so a range check gets 500 and 501 wrong.", 'An explicit allowlist array and includes — not a range check.'],
       explanation:
         "The list is an allowlist on purpose: retrying is only safe when the failure is plausibly transient AND retrying cannot make things worse. A 4xx means the request itself is wrong — resending it verbatim resends the bug. Plain 500 is excluded because the request may have PARTIALLY succeeded (did the charge go through?); safe 500-retries require idempotency keys, which module 5 builds.",
     }),
@@ -218,7 +218,7 @@ Line by line: 408/429 mean "timing problem" (timeout, rate limit), 502/503/504 m
           return STATUS[outcome] ?? 500;
         }
       `,
-      hints: ['One lookup object, with ?? 500 as the fallback.'],
+      hints: ["A fixed mapping from string to number, with a default for anything not listed.", 'One lookup object, with ?? 500 as the fallback.'],
       explanation:
         'This table is the single source of truth a well-designed API keeps for the domain→HTTP translation: business code speaks in outcomes (`conflict`, `not-found`), ONE place converts them to wire codes, and every endpoint is automatically consistent. The 500 fallback is the honest default for "an outcome nobody anticipated" — an unknown failure is a server bug by definition.',
     }),
@@ -348,7 +348,7 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
       prompt: 'Why does the envelope carry `code: "RATE_LIMITED"` when the HTTP status 429 already says that?',
       options: [
         'It does not — the code field is redundant',
-        'Codes can be finer-grained than statuses and stay stable while messages change',
+        'Machine-readable codes can be FINER-grained than status codes (one 422 can be VALIDATION_FAILED or BUSINESS_RULE), stay stable while messages change, and survive proxies that rewrite statuses',
         'HTTP statuses are not visible to JavaScript clients',
         'Codes make responses smaller',
       ],
@@ -362,9 +362,9 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
       prompt: 'An unhandled exception reaches your error handler: `Error: connect ECONNREFUSED db.internal:5432`. What goes in the 500 response body?',
       options: [
         'The message — clients deserve details',
-        "A generic envelope such as `{ error: { code: 'INTERNAL' } }`; the real message goes to the logs",
-        'The full stack trace and message, so that bug reports from clients point at the exact line that failed',
-        'Nothing: close the connection without a response, so that no detail of the failure can leak to the client',
+        "A generic envelope like `{ error: { code: 'INTERNAL', message: 'internal error' } }`; the real message is only logged",
+        'The full stack trace, for easier bug reports',
+        'Nothing at all — close the connection without sending any response, so no internal detail can possibly leak to the client',
       ],
       answer: 1,
       skills: ['error-contracts'],
@@ -416,7 +416,7 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
           return { error };
         }
       `,
-      hints: ['Build { code, message } first; conditionally attach details; wrap in { error }.'],
+      hints: ["details is optional: when it is not passed, the key must not appear at all, not even with an undefined value.", 'Build { code, message } first; conditionally attach details; wrap in { error }.'],
       explanation:
         'Conditionally ATTACHING the key (rather than always setting `details: undefined`) keeps the serialized JSON clean — `JSON.stringify` drops undefined values inconsistently between objects and arrays, so explicit omission is the predictable choice. Funneling every error through one builder function is how an API guarantees the envelope never drifts between endpoints.',
     }),
@@ -435,6 +435,7 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
           args: [[{ field: 'age', code: 'min' }, { field: 'role', code: 'enum' }]],
           expect: { error: { code: 'VALIDATION_FAILED', message: 'validation failed', details: { fields: [{ field: 'age', code: 'min' }, { field: 'role', code: 'enum' }] } } },
         },
+        { args: [[{ field: 'name', code: 'too_long' }, { field: 'age', code: 'type' }]], expect: { error: { code: 'VALIDATION_FAILED', message: 'validation failed', details: { fields: [{ field: 'name', code: 'too_long' }, { field: 'age', code: 'type' }] } } }, label: 'several field errors keep their order' },
       ],
       difficulty: 2,
       skills: ['error-contracts', 'crud-validation'],
@@ -450,7 +451,7 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
           };
         }
       `,
-      hints: ['Fixed code and message; the field array slots into details.fields.'],
+      hints: ["Only the field list varies; the code and message are fixed strings.", 'Fixed code and message; the field array slots into details.fields.'],
       explanation:
         'This is where module 3 meets module 4: the validator produces `[{ field, code }]`, and this wrapper gives that array its standard place in the envelope — under `details.fields`, with the outer code fixed at `VALIDATION_FAILED`. Clients learn ONE drill: see `VALIDATION_FAILED`, walk `details.fields`, mark each named form field.',
     }),
@@ -475,8 +476,12 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
           name: 'works for any status/code pair',
           code: `${RES} mod.sendError(res, 429, 'RATE_LIMITED', 'too many requests'); assert.equal(res.statusCode, 429); assert.deepStrictEqual(res.body, { error: { code: 'RATE_LIMITED', message: 'too many requests' } });`,
         },
+        {
+          name: 'another status and envelope',
+          code: `${RES} mod.sendError(res, 503, 'UNAVAILABLE', 'try again later'); assert.equal(res.statusCode, 503); assert.deepStrictEqual(res.body, { error: { code: 'UNAVAILABLE', message: 'try again later' } });`,
+        },
       ],
-      hints: ['One chained statement: status(...).json(envelope).'],
+      hints: ["The recorder's status() returns res, so you can chain json() on it.", 'One chained statement: status(...).json(envelope).'],
       explanation:
         'Every error an API sends should pass through one function like this — it is the chokepoint that makes the envelope impossible to get wrong per-endpoint. The chain works because `status()` returns `res` (in the recorder and in real Express alike); the recorder then holds both values for the test to inspect.',
     }),
@@ -505,6 +510,10 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
         {
           name: 'missing user → 404 envelope',
           code: `${RES} const USERS = [{ id: 1, name: 'Ada' }]; mod.getUserHandler({ params: { id: '99' } }, res, USERS); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'NOT_FOUND', message: 'user not found' } });`,
+        },
+        {
+          name: 'users are not stored in id order',
+          code: `${RES} const USERS = [{ id: 5, name: 'Eve' }, { id: 1, name: 'Ada' }]; mod.getUserHandler({ params: { id: '1' } }, res, USERS); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { data: { id: 1, name: 'Ada' } });`,
         },
       ],
       hints: [
@@ -583,6 +592,10 @@ The second half of this lesson is the **mapping layer**: business logic throws/r
         {
           name: 'missing user → 404 envelope',
           code: `${RES} mod.deleteUserHandler({ params: { id: '9' } }, res, [{ id: 1 }]); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'NOT_FOUND', message: 'user not found' } });`,
+        },
+        {
+          name: 'finds a user that is not first in the array',
+          code: `${RES} mod.deleteUserHandler({ params: { id: '7' } }, res, [{ id: 3 }, { id: 7 }]); assert.equal(res.statusCode, 204); assert.equal(res.body, undefined, '204 must not carry a body');`,
         },
       ],
       hints: ['204 means status(204) and nothing else — no json call.', 'some() is enough; you do not need the user object itself.'],

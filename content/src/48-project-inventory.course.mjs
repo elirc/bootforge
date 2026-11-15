@@ -8,6 +8,7 @@ import practiceLab from './48-project-inventory/practice-lab.mjs';
 export default {
   id: 'project-inventory',
   order: 48,
+  strict: true,
   track: 'projects',
   title: 'Project: Inventory Manager',
   description:

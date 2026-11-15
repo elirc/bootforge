@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { drill, tested } from './_kit.mjs';
+import { methodExtras, hashMapsExtras, twoPointersExtras } from './w16-key-ideas.mjs';
 
 const C = 'interview-coding/hashing-pointers';
 
@@ -49,7 +50,7 @@ function maxProfit(prices) {
   quiz({
     slug: 'quiz-first-step',
     prompt: 'The interviewer says: "Find the two numbers in this list that add up to a target." What should you do **first**?',
-    options: ['Ask clarifying questions: sorted or not, duplicates, what to return if no pair exists', 'Start writing a hash map solution immediately', 'Explain the time complexity of sorting', 'Write test cases for the interviewer to run'],
+    options: ['Ask clarifying questions: sorted or not, duplicates, what to return if no pair exists', 'Start writing a hash map solution immediately, since that is the optimal approach for pair sums', 'Explain the time complexity of sorting', 'Write test cases for the interviewer to run'],
     answer: 0,
     hints: ['You cannot optimize a problem you have not pinned down.'],
     explanation: 'Clarifying first prevents solving the wrong problem. Whether the list is sorted decides between two pointers and a hash map, and the "no pair" case decides the return value. Code comes after the approach is agreed.',
@@ -82,9 +83,9 @@ function maxProfit(prices) {
     prompt: 'Problem: an array holds `n` distinct numbers taken from `0..n`, so exactly one is missing. Return it. Follow the narration.',
     steps: [
       { text: '**Clarify.** "The array has length n and the range is 0 to n inclusive, so there are n + 1 candidates and one is missing. Could the array be empty? Then n is 0 and the answer is 0."',
-        question: 'What is the most natural brute force?', options: ['For each candidate 0..n, scan the array for it', 'Sort, then binary search', 'Recursion over subsets'], answer: 0 },
+        question: 'What is the most natural brute force?', options: ['For each candidate 0..n, scan the array for it', 'Sort, then binary search for each candidate value', 'Recursion over subsets'], answer: 0 },
       { text: '**Brute force.** "For each of the n + 1 candidates, scan the array. That is O(n²) time." A Set would make each lookup O(1) for O(n) time but O(n) space.',
-        question: 'Which fact lets you avoid any extra space?', options: ['The numbers are distinct, so the expected total is known', 'The array is sorted', 'n is always even'], answer: 0 },
+        question: 'Which fact lets you avoid any extra space?', options: ['The numbers are distinct, so the expected total is known', 'The array is sorted, so the missing value is where the gap appears', 'n is always even'], answer: 0 },
       { text: '**Optimize.** "If nothing were missing, the sum would be 0 + 1 + ... + n = n(n + 1) / 2. The missing number is that expected sum minus the actual sum."',
         question: 'For `[3, 0, 1]`, what does the formula give?', options: ['2', '4', '6'], answer: 0 },
       { text: '**Test.** n = 3, expected 3 × 4 / 2 = 6, actual 4, missing 2. Edge cases: `[0]` gives 1, `[1]` gives 0, `[]` gives 0.\n\n```js\nfunction missingNumber(nums) {\n  const n = nums.length;\n  let sum = 0;\n  for (const x of nums) sum += x;\n  return (n * (n + 1)) / 2 - sum;\n}\n```\n\n**Complexity:** O(n) time, O(1) space.' },
@@ -293,6 +294,7 @@ function maxProfit(prices) {
     explanation: 'A strong answer is structured: it pins down constraints, offers a baseline, improves it by naming the repeated work, proves it on examples, and ends with complexity. Mentioning a constant-space option shows range, but the Set solution is a complete answer.',
     skills: ['problem-solving'],
   }),
+  ...methodExtras,
   drill({
     slug: 'first-missing-positive', title: 'Challenge: first missing positive', difficulty: 3,
     prompt: [
@@ -373,7 +375,7 @@ Trace \`[1, 2, 3]\`, k = 3. Prefixes are 1, 3, 6. At prefix 3, \`3 - 3 = 0\` was
   quiz({
     slug: 'quiz-why-map',
     prompt: 'A brute force checks, for each element, whether any **earlier** element satisfies some condition. What does adding a hash map usually change?',
-    options: ['Time drops from O(n²) to O(n), and space grows to O(n)', 'Time and space both drop to O(1)', 'Time stays O(n²) but the code is shorter', 'It only helps if the array is sorted'],
+    options: ['Time drops from O(n²) to O(n), and space grows to O(n)', 'Time and space both drop to O(1)', 'Time stays O(n²), but the code is shorter and easier to read', 'It only helps if the array is sorted'],
     answer: 0,
     hints: ['What does the map remember, and how fast is a lookup?'],
     explanation: 'The map remembers the earlier elements so each check is an O(1) lookup instead of an O(n) rescan. You pay with O(n) memory. It works on unsorted data, which is exactly when two pointers do not apply.',
@@ -403,11 +405,11 @@ Trace \`[1, 2, 3]\`, k = 3. Prefixes are 1, 3, 6. At prefix 3, \`3 - 3 = 0\` was
     prompt: 'Problem: given unsorted integers, return the length of the longest run of consecutive values (like 1, 2, 3, 4), in O(n) time.',
     steps: [
       { text: '**Clarify.** "Duplicates may appear and count once. Empty input returns 0. The run does not need to be contiguous in the array; `[100, 4, 200, 1, 3, 2]` has the run 1–4, length 4."',
-        question: 'What is the obvious brute force?', options: ['Sort, then count runs of +1 steps', 'Two pointers from both ends', 'A sliding window of size k'], answer: 0 },
+        question: 'What is the obvious brute force?', options: ['Sort, then count runs of +1 steps', 'Two pointers from both ends of the array', 'A sliding window of size k'], answer: 0 },
       { text: '**Brute force.** "Sort and scan for runs, skipping duplicates. O(n log n)." The interviewer asks for O(n), so sorting is out.',
         question: 'Which structure lets you ask "is x + 1 present?" in O(1)?', options: ['A Set of the values', 'A stack', 'A sorted array'], answer: 0 },
       { text: '**Optimize.** Put every value in a Set. From each value, count upward while `x + 1` is in the Set. But starting from *every* value repeats work: from 2 you recount 3 and 4.',
-        question: 'Which values should you start counting from?', options: ['Only values whose `x - 1` is not in the Set', 'Only the largest value', 'Every value, but stop early'], answer: 0 },
+        question: 'Which values should you start counting from?', options: ['Only values whose `x - 1` is not in the Set', 'Only the largest value', 'Every value, but stop early once a run is long enough'], answer: 0 },
       { text: 'Start only at run starts (no predecessor). Each value is then visited at most twice overall, so the total work is O(n).\n\n```js\nfunction longestConsecutive(nums) {\n  const set = new Set(nums);\n  let best = 0;\n  for (const x of set) {\n    if (set.has(x - 1)) continue;\n    let len = 1;\n    while (set.has(x + len)) len++;\n    best = Math.max(best, len);\n  }\n  return best;\n}\n```\n\n**Test:** `[100, 4, 200, 1, 3, 2]` → starts at 100, 200, 1 → lengths 1, 1, 4 → 4. `[]` → 0. **Complexity:** O(n) time, O(n) space.' },
     ],
     hints: ['A Set answers membership questions instantly.'],
@@ -655,6 +657,7 @@ Trace \`[1, 2, 3]\`, k = 3. Prefixes are 1, 3, 6. At prefix 3, \`3 - 3 = 0\` was
     hints: ['`ts` maps characters of `t` back to `s`.'],
     explanation: 'The forward map rejects one `s` character mapping to two `t` characters. The reverse map, keyed by `b` and storing `a`, rejects two `s` characters mapping to the same `t` character.',
   }),
+  ...hashMapsExtras,
   drill({
     slug: 'longest-subarray-k', title: 'Challenge: longest subarray with sum k', difficulty: 3,
     prompt: 'Export `longestSubarraySum(nums, k)`. Return the length of the **longest** contiguous subarray whose sum is exactly `k`, or 0 if there is none. Numbers may be negative. Aim for O(n).',
@@ -728,7 +731,7 @@ Why move the **shorter** line? Every pair that keeps the shorter line is narrowe
   quiz({
     slug: 'quiz-pointer-layout',
     prompt: 'You must remove every `0` from an array **in place**, keeping the other elements in order. Which layout fits?',
-    options: ['Same direction: a read pointer scans and a write pointer marks the next kept slot', 'Opposite ends moving toward each other', 'Binary search for each zero', 'A hash map from value to index'],
+    options: ['Same direction: a read pointer scans and a write pointer marks the next kept slot', 'Opposite ends moving toward each other, swapping each zero with the last non-zero value', 'Binary search for each zero', 'A hash map from value to index'],
     answer: 0,
     hints: ['Order must be preserved.'],
     explanation: 'A read/write pair copies each kept element forward to the write position, preserving order in one pass. Opposite-end swaps would scramble the order.',
@@ -745,9 +748,9 @@ Why move the **shorter** line? Every pair that keeps the shorter line is narrowe
     prompt: 'Problem: in strings `s` and `t`, `#` means backspace. Return whether they are equal after typing. Example: `"ab#c"` and `"ad#c"` both become `"ac"`.',
     steps: [
       { text: '**Clarify.** "A backspace on empty text does nothing. Only lowercase letters and `#`. Empty strings are allowed."',
-        question: 'What is the simplest correct approach?', options: ['Build each final string with a stack, then compare', 'Sort both strings', 'Count the letters in each'], answer: 0 },
+        question: 'What is the simplest correct approach?', options: ['Build each final string with a stack, then compare', 'Sort both strings', 'Count the letters in each string and compare the counts'], answer: 0 },
       { text: '**Brute force.** "Push letters onto an array, pop on `#`, join, compare. O(n + m) time and O(n + m) space." That is already linear, so the follow-up is usually O(1) space.',
-        question: 'From which end can you tell whether a character survives without building anything?', options: ['From the end, because a `#` only deletes characters before it', 'From the start', 'From the middle'], answer: 0 },
+        question: 'From which end can you tell whether a character survives without building anything?', options: ['From the end, because a `#` only deletes characters before it', 'From the start, deleting the character before each `#` as it is read', 'From the middle'], answer: 0 },
       { text: '**Optimize.** Walk both strings backward. Keep a `skip` counter: on `#` add one, on a letter with `skip > 0` subtract one and skip it. The next surviving letter of each string must match.',
         question: 'When one string runs out of surviving letters and the other does not, what is the answer?', options: ['Not equal', 'Equal', 'Keep going'], answer: 0 },
       { text: '**Test.** `"a##c"` vs `"#a#c"`: both reduce to `"c"`, equal. `"a#c"` vs `"b"`: `"c"` vs `"b"`, not equal. `""` vs `"#"`: both empty, equal.\n\n```js\nfunction backspaceCompare(s, t) {\n  let i = s.length - 1, j = t.length - 1;\n  const next = (str, k) => {\n    let skip = 0;\n    while (k >= 0) {\n      if (str[k] === "#") { skip++; k--; }\n      else if (skip > 0) { skip--; k--; }\n      else break;\n    }\n    return k;\n  };\n  while (true) {\n    i = next(s, i); j = next(t, j);\n    if (i < 0 || j < 0) return i < 0 && j < 0;\n    if (s[i] !== t[j]) return false;\n    i--; j--;\n  }\n}\n```\n\n**Complexity:** O(n + m) time, O(1) space.' },
@@ -822,7 +825,7 @@ Why move the **shorter** line? Every pair that keeps the shorter line is narrowe
     skills: ['problem-solving'],
   }),
   drill({
-    slug: 'sort-colors', title: 'Dutch national flag',
+    slug: 'sort-colors', mutates: true, title: 'Dutch national flag',
     prompt: 'Export `sortColors(nums)`. `nums` contains only 0, 1, and 2. Sort it **in place** in one pass (no counting pass, no `sort`) and return the same array.',
     fn: 'sortColors', params: 'nums',
     sol: code`
@@ -851,7 +854,7 @@ Why move the **shorter** line? Every pair that keeps the shorter line is narrowe
     skills: ['problem-solving'],
   }),
   drill({
-    slug: 'remove-value', title: 'Remove a value in place', difficulty: 1,
+    slug: 'remove-value', mutates: true, title: 'Remove a value in place', difficulty: 1,
     prompt: 'Export `removeValue(nums, val)`. Move every element not equal to `val` to the front of `nums`, in their original order, using a read pointer and a write pointer. Return `nums.slice(0, k)` where `k` is the number of kept elements.',
     fn: 'removeValue', params: 'nums, val',
     sol: code`
@@ -975,6 +978,7 @@ Why move the **shorter** line? Every pair that keeps the shorter line is narrowe
     hints: ['Think about the total number of pointer moves.'],
     explanation: 'Each pointer moves at most n times in one direction, so the total work is linear. Sorted order is what lets you decide which pointer to move on a sum. The write pointer copies kept elements forward in the same order they were read.',
   }),
+  ...twoPointersExtras,
   drill({
     slug: 'trap-water', title: 'Challenge: trapping rain water', difficulty: 3,
     prompt: 'Export `trap(height)`. Bars of width 1 have the given heights. Return how many units of rain water are trapped between them. Aim for O(n) time and O(1) extra space.',

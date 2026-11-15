@@ -65,7 +65,7 @@ Because events carry ids, a reconnecting client sends \`Last-Event-ID: 41\` and 
       prompt: 'A server writes `data: hello\\n` to an SSE response and then nothing else for a minute. When does the browser fire the message event?',
       options: [
         'Not until a blank line arrives to end the event',
-        'Immediately, when the data line arrives',
+        'Immediately, when the data line arrives from the server',
         'After the retry interval',
         'Only when the connection closes',
       ],
@@ -463,6 +463,7 @@ Because events carry ids, a reconnecting client sends \`Last-Event-ID: 41\` and 
       tests: [
         t('parses and tracks resume state', "assert.equal(typeof mod.createEventSourceClient, 'function', 'export createEventSourceClient'); const c = mod.createEventSourceClient({ url: '/stream' }); assert.deepStrictEqual(c.reconnectRequest(), { url: '/stream', headers: {}, delayMs: 3000 }); const evs = c.receive('retry: 1000\\n\\nid: 4\\nevent: price\\ndata: 12\\n\\ndata: tick\\n\\n'); assert.deepStrictEqual(evs, [{ event: 'price', data: '12', id: '4' }, { event: 'message', data: 'tick', id: '4' }]); assert.deepStrictEqual(c.reconnectRequest(), { url: '/stream', headers: { 'last-event-id': '4' }, delayMs: 1000 });"),
         t('partial block discarded on reconnect', "const c = mod.createEventSourceClient({ url: '/s' }); c.receive('id: 1\\ndata: a\\n\\nid: 2\\ndata: half'); const req = c.reconnectRequest(); assert.deepStrictEqual(req.headers, { 'last-event-id': '1' }, 'id 2 was never dispatched, so do not resume from it'); assert.deepStrictEqual(c.receive('\\n\\n'), []); assert.deepStrictEqual(c.receive('id: 2\\ndata: again\\n\\n'), [{ event: 'message', data: 'again', id: '2' }]);"),
+        t("comments skipped, a non-numeric retry ignored, the id carries over", "const c = mod.createEventSourceClient({ url: '/s' }); assert.deepStrictEqual(c.receive(': hi\\nretry: 2x\\nid: 7\\ndata: a\\n\\ndata: b\\n\\n'), [{ event: 'message', data: 'a', id: '7' }, { event: 'message', data: 'b', id: '7' }]); assert.deepStrictEqual(c.reconnectRequest(), { url: '/s', headers: { 'last-event-id': '7' }, delayMs: 3000 }); assert.deepStrictEqual(mod.createEventSourceClient({ url: '/x' }).reconnectRequest(), { url: '/x', headers: {}, delayMs: 3000 });"),
       ],
       hints: ['Reuse the block parser with closure state for lastEventId and retryMs.', 'Only complete blocks update lastEventId, because partial ones stay in the buffer.'],
       skills: ['sse-protocol', 'backoff-retry'],
@@ -542,7 +543,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
       prompt: 'A user starts a report export that takes 2 to 10 minutes. The page should show "ready" when it finishes. What is the simplest reasonable approach?',
       options: [
         'Poll a status endpoint every few seconds (with backoff), and stop when it reports done',
-        'Open a WebSocket per user for the duration of the session',
+        'Open a WebSocket per user for the duration of the session, so the report can be pushed',
         'Keep an SSE stream open for every visitor of every page',
         'Ask the user to refresh the page manually',
       ],
@@ -588,8 +589,9 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
       tests: [
         t('scenarios', "assert.equal(typeof mod.chooseTransport, 'function', 'export chooseTransport'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 120, serverUpdatesPerMinute: 120, needsResume: false }), 'websocket'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 300, needsResume: false }), 'sse'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 1, serverUpdatesPerMinute: 0.1, needsResume: true }), 'sse'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 0.05, needsResume: false }), 'polling');"),
         t('boundaries', "assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 10, serverUpdatesPerMinute: 0, needsResume: false }), 'polling'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 11, serverUpdatesPerMinute: 0, needsResume: false }), 'websocket'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 1, needsResume: false }), 'sse');"),
+        t("rule order and needsResume on its own", "assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 11, serverUpdatesPerMinute: 100, needsResume: true }), 'websocket'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 0, needsResume: true }), 'sse'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 10, serverUpdatesPerMinute: 0.5, needsResume: false }), 'polling');"),
       ],
-      hints: ['Check the rules in the order given. The first match wins.'],
+      hints: ['Check the rules in the order given. The first match wins.', "`if (clientMessagesPerMinute > 10) return 'websocket'; if (serverUpdatesPerMinute >= 1 || needsResume) return 'sse'; return 'polling';` Exactly 10 client messages is not enough for a WebSocket."],
       skills: ['realtime-transports'],
       explanation:
         'Encoding the decision as an ordered rule list makes the trade-off explicit and reviewable. Real choices also weigh infrastructure (some proxies buffer SSE, and some corporate networks block WebSockets) and browser connection limits. The core question is still who talks, and how often.',
@@ -647,7 +649,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
         t('never below min', "assert.equal(mod.nextPollDelay(0, 'unchanged', { min: 500, max: 5000 }), 1000);"),
         t('unknown outcome', "assert.throws(() => mod.nextPollDelay(1, 'meh', { min: 1, max: 2 }), { message: 'unknown outcome' });"),
       ],
-      hints: ['Clamp prevDelay up to min before multiplying.'],
+      hints: ['Clamp prevDelay up to min before multiplying.', "`const p = Math.max(min, prevDelay)`; changed returns `min`, unchanged `Math.min(max, p * 2)`, error `Math.min(max, p * 4)`."],
       skills: ['realtime-transports', 'backoff-retry'],
       explanation:
         'Adaptive polling is backoff applied to "nothing new" as well as to errors. Reacting to errors more strongly means a struggling server sheds load quickly, while a change snaps clients back to responsive polling. Clamping to min guards against a zero or missing previous delay turning into a tight loop.',
@@ -670,6 +672,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
       tests: [
         t('pages through the log', "assert.equal(typeof mod.longPollRead, 'function', 'export longPollRead'); const log = [1, 2, 3, 4, 5].map((seq) => ({ seq, data: 'd' + seq })); const r1 = mod.longPollRead(log, 0, 2); assert.deepStrictEqual(r1, { status: 200, events: [{ seq: 1, data: 'd1' }, { seq: 2, data: 'd2' }], cursor: 2 }); const r2 = mod.longPollRead(log, r1.cursor, 10); assert.deepStrictEqual(r2.events.map((e) => e.seq), [3, 4, 5]); assert.equal(r2.cursor, 5);"),
         t('nothing new', "assert.deepStrictEqual(mod.longPollRead([{ seq: 1, data: 'x' }], 1, 5), { status: 204, events: [], cursor: 1 });"),
+        t("gaps in seq, and a cursor past the end", "const log = [{ seq: 2, data: 'a' }, { seq: 5, data: 'b' }, { seq: 9, data: 'c' }]; assert.deepStrictEqual(mod.longPollRead(log, 3, 10), { status: 200, events: [{ seq: 5, data: 'b' }, { seq: 9, data: 'c' }], cursor: 9 }); assert.deepStrictEqual(mod.longPollRead(log, 50, 10), { status: 204, events: [], cursor: 50 });"),
       ],
       hints: ['filter by seq > cursor, then slice to limit.', 'The new cursor is the seq of the last returned event.'],
       skills: ['pagination', 'realtime-transports'],
@@ -723,6 +726,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
       tests: [
         t('slow subscriber loses oldest only', "assert.equal(typeof mod.createFanout, 'function', 'export createFanout'); const f = mod.createFanout({ maxBuffer: 2 }); f.subscribe('fast'); f.subscribe('slow'); assert.equal(f.publish('p1'), 0); assert.deepStrictEqual(f.drain('fast'), ['p1']); assert.equal(f.publish('p2'), 0); assert.equal(f.publish('p3'), 1); assert.deepStrictEqual(f.drain('fast'), ['p2', 'p3']); assert.deepStrictEqual(f.drain('slow'), ['p2', 'p3']); assert.equal(f.dropped('slow'), 1); assert.equal(f.dropped('fast'), 0);"),
         t('drain empties and unknown ids', "const f = mod.createFanout({ maxBuffer: 5 }); f.subscribe('a'); f.publish(1); f.drain('a'); assert.deepStrictEqual(f.drain('a'), []); assert.deepStrictEqual(f.drain('ghost'), []); assert.equal(f.dropped('ghost'), 0);"),
+        t("drops are counted per subscriber", "const f = mod.createFanout({ maxBuffer: 1 }); f.subscribe('a'); f.subscribe('b'); assert.equal(f.publish(1), 0); assert.equal(f.publish(2), 2); f.drain('a'); assert.equal(f.publish(3), 1); assert.deepStrictEqual(f.drain('a'), [3]); assert.deepStrictEqual(f.drain('b'), [3]); assert.equal(f.dropped('a'), 1); assert.equal(f.dropped('b'), 2);"),
       ],
       hints: ['One Map of id to { buffer, dropped }.', 'After pushing, splice off buffer.length - maxBuffer items from the front.'],
       skills: ['realtime-transports', 'event-driven'],
@@ -768,6 +772,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
       tests: [
         t('slow subscriber disconnected', "assert.equal(typeof mod.createStrictFanout, 'function', 'export createStrictFanout'); const f = mod.createStrictFanout({ maxBuffer: 2 }); f.subscribe('a'); f.subscribe('b'); f.subscribe('c'); f.publish(1); f.drain('a'); f.publish(2); f.drain('a'); assert.deepStrictEqual(f.publish(3), ['b', 'c']); assert.equal(f.isConnected('b'), false); assert.deepStrictEqual(f.drain('b'), []); assert.deepStrictEqual(f.drain('a'), [3]);"),
         t('no loss for connected subscribers', "const f = mod.createStrictFanout({ maxBuffer: 3 }); f.subscribe('x'); assert.deepStrictEqual(f.publish('m1'), []); f.publish('m2'); f.publish('m3'); assert.deepStrictEqual(f.drain('x'), ['m1', 'm2', 'm3']); assert.equal(f.isConnected('x'), true);"),
+        t("draining keeps a subscriber connected; a disconnected one gets nothing more", "const f = mod.createStrictFanout({ maxBuffer: 2 }); f.subscribe('fast'); f.subscribe('slow'); f.publish(1); f.publish(2); f.drain('fast'); assert.deepStrictEqual(f.publish(3), ['slow']); assert.equal(f.isConnected('slow'), false); assert.deepStrictEqual(f.drain('slow'), []); assert.deepStrictEqual(f.publish(4), []); assert.deepStrictEqual(f.drain('fast'), [3, 4]);"),
       ],
       hints: ['Collect ids to disconnect while looping, then delete them after the loop.', 'Check buffer.length + 1 > maxBuffer before pushing.'],
       skills: ['realtime-transports', 'event-driven'],
@@ -794,7 +799,7 @@ Line by line: the new message is appended to a copy of the buffer. Anything beyo
         t('appends new keys', "assert.deepStrictEqual(mod.coalesce([{ key: 'a', value: 1 }], { key: 'b', value: 2 }), [{ key: 'a', value: 1 }, { key: 'b', value: 2 }]);"),
         t('a stream collapses to one entry per key', "let b = []; for (const [key, value] of [['a', 1], ['b', 1], ['a', 2], ['a', 3], ['c', 1], ['b', 2]]) b = mod.coalesce(b, { key, value }); assert.deepStrictEqual(b, [{ key: 'a', value: 3 }, { key: 'b', value: 2 }, { key: 'c', value: 1 }]);"),
       ],
-      hints: ['findIndex for the key, then map to replace or spread to append.'],
+      hints: ['findIndex for the key, then map to replace or spread to append.', "`const i = buffer.findIndex((u) => u.key === msg.key); return i === -1 ? [...buffer, msg] : buffer.map((u, j) => (j === i ? msg : u));`"],
       skills: ['immutability', 'realtime-transports'],
       explanation:
         "Coalescing is lossless for state-like data: a slow client doesn't need every intermediate price, only the latest one per symbol. The buffer size is then bounded by the number of distinct keys instead of the message rate, which is why market-data and presence systems use it.",

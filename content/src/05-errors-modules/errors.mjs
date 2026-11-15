@@ -79,7 +79,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         'It finishes the current block, then exits',
         'It stops immediately; control unwinds up the call stack until a `catch` (or the program crashes)',
         'It returns `undefined` and logs a warning',
-        'It pauses until someone calls `.catch()` on it',
+        'It pauses the function until some caller attaches a `.catch()` handler, then resumes from the same line',
       ],
       answer: 1,
       explanation:
@@ -92,7 +92,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
         'Only when the `try` block throws',
         'Only when the `try` block succeeds',
         'Always — after success, after a caught or uncaught throw, even after a `return` inside `try`',
-        'Only if there is no `catch` block',
+        'Only if there is no `catch` block, because a catch block replaces finally whenever an error occurs',
       ],
       answer: 2,
       explanation:
@@ -102,7 +102,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       slug: 'quiz-throw-error-object',
       prompt: 'Why is `throw new Error("bad input")` preferred over `throw "bad input"`?',
       options: [
-        'Strings cannot be thrown in strict mode',
+        'Strings cannot be thrown in strict mode, so ES modules reject `throw \'bad\'` with a SyntaxError',
         '`Error` objects carry a stack trace and a `.message`, and `instanceof Error` checks work',
         'Throwing strings is slower',
         'There is no difference',
@@ -116,7 +116,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
       prompt: 'An error is thrown and nothing in the entire call stack catches it. What happens in a Node.js program?',
       options: [
         'The error is silently discarded',
-        'The current function returns `undefined` and execution continues',
+        'The current function returns `undefined` and execution continues on the next line',
         'The process reports an uncaught exception and exits with a non-zero code',
         'Node automatically retries the failing function',
       ],
@@ -211,7 +211,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           good: [{ args: [10, 2], expect: 5 }, { args: [-9, 3], expect: -3 }],
           bad: [{ args: [1, 0], msg: 'division by zero' }],
           sol: "export function divide(a, b) {\n  if (b === 0) throw new Error('division by zero');\n  return a / b;\n}",
-          hints: ['Guard clause first: check `b === 0` and throw before dividing.'],
+          hints: ["Detect the bad input before doing any work, and throw an Error with exactly the given message.", 'Guard clause first: check `b === 0` and throw before dividing.'],
           why: 'Without the guard, `10 / 0` silently returns `Infinity` and the bug travels downstream. Throwing at the point of failure — with a message naming the problem — is failing loudly and early.',
         },
         {
@@ -234,7 +234,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           good: [{ args: [5], expect: 5 }, { args: [0.5], expect: 0.5 }],
           bad: [{ args: [0], msg: 'must be positive' }, { args: [-3], msg: 'must be positive' }],
           sol: "export function requirePositive(n) {\n  if (n <= 0) throw new Error('must be positive');\n  return n;\n}",
-          hints: ['`n <= 0` covers both zero and negatives.'],
+          hints: ["Zero is not positive, so make sure the check rejects it too.", '`n <= 0` covers both zero and negatives.'],
           why: "A `require*` function is the validate-and-return pattern: callers write `const qty = requirePositive(input)` and can trust `qty` afterwards. The function either hands back a known-good value or refuses loudly — there's no third outcome.",
         },
         {
@@ -281,7 +281,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           good: [{ args: [[10, 20, 30], 1], expect: 20 }, { args: [['a'], 0], expect: 'a' }],
           bad: [{ args: [[1, 2], 2], msg: 'index out of range' }, { args: [[1, 2], -1], msg: 'index out of range' }],
           sol: "export function getAt(arr, i) {\n  if (i < 0 || i >= arr.length) throw new Error('index out of range');\n  return arr[i];\n}",
-          hints: ['Two bad cases: below zero, or at/after `arr.length`.'],
+          hints: ["Valid indexes run from 0 to length - 1; anything outside that range throws.", 'Two bad cases: below zero, or at/after `arr.length`.'],
           why: 'Plain `arr[5]` on a 2-element array quietly gives `undefined`; in a language like Java it would throw. This wrapper restores the loud behavior: an out-of-range read is a bug at the call site, and the throw points straight at it.',
         },
         {
@@ -299,7 +299,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
               return balance - amount;
             }
           `,
-          hints: ['Two guards, two distinct messages — check the amount itself before comparing to the balance.'],
+          hints: ["There are two different failures with two messages, and the order you check them in matters.", 'Two guards, two distinct messages — check the amount itself before comparing to the balance.'],
           why: 'Distinct messages for distinct failures is the point: "insufficient funds" and "amount must be positive" need different fixes by the caller. Ordering the guards from cheapest/most-basic to most-specific keeps validation readable.',
         },
         {
@@ -310,7 +310,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           good: [{ args: [9], expect: 3 }, { args: [0], expect: 0 }],
           bad: [{ args: [-4], msg: 'negative number' }],
           sol: "export function sqrtOrThrow(n) {\n  if (n < 0) throw new Error('negative number');\n  return Math.sqrt(n);\n}",
-          hints: ['Guard the negative case before calling Math.sqrt.'],
+          hints: ["Math.sqrt of a negative number returns NaN instead of failing, so check before calling it.", 'Guard the negative case before calling Math.sqrt.'],
           why: '`Math.sqrt(-1)` returns `NaN`, and NaN infects every calculation it touches while pointing at none of them. Converting the silent NaN into an immediate throw turns an untraceable data bug into a stack trace at the exact call site.',
         },
         {
@@ -321,7 +321,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           good: [{ args: [50, 200], expect: 25 }, { args: [1, 3], expect: 33 }],
           bad: [{ args: [5, 0], msg: 'whole must not be zero' }],
           sol: "export function percentOf(part, whole) {\n  if (whole === 0) throw new Error('whole must not be zero');\n  return Math.round((part / whole) * 100);\n}",
-          hints: ['Guard first, then divide, multiply by 100, and Math.round.'],
+          hints: ["Check for the zero divisor first, then compute and round.", 'Guard first, then divide, multiply by 100, and Math.round.'],
           why: 'Dividing by zero yields `Infinity` (or `NaN` for 0/0), which then renders as "Infinity%" somewhere in a UI weeks later. The guard converts an impossible question — "what percent of nothing?" — into an immediate, descriptive failure.',
         },
       ],
@@ -377,7 +377,7 @@ Always throw \`Error\` objects (or subclasses), never bare strings: an \`Error\`
           }
         }
       `,
-      hints: ['Same shape as safeJsonParse, but return the second parameter from catch.'],
+      hints: ["JSON.parse throws on bad input; catch the error and return the caller's fallback instead.", 'Same shape as safeJsonParse, but return the second parameter from catch.'],
       explanation:
         "Parameterizing the fallback makes the wrapper reusable: parsing stored settings falls back to defaults, parsing a list falls back to `[]`. The last test case matters: `'0'` parses to `0`, a falsy-but-valid value — which is why the catch-based version beats `JSON.parse(s) || fallback`.",
     }),
@@ -561,7 +561,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         'Subclassed errors run faster',
         'Handlers can dispatch reliably with `instanceof NotFoundError` instead of parsing message text',
         'Subclasses skip the stack-trace capture',
-        'Plain `Error` cannot be thrown from a class method',
+        'Plain `Error` cannot be thrown from inside a class method, so every class needs its own error type',
       ],
       answer: 1,
       explanation:
@@ -574,7 +574,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         'It sets `.name`; skipping it is fine',
         'It sets `.message` via the parent constructor; touching `this` before calling it throws a ReferenceError',
         'It rethrows the error immediately',
-        'It is optional syntax sugar with no effect',
+        'It is optional syntax sugar with no effect; the parent constructor runs automatically at the end either way',
       ],
       answer: 1,
       explanation:
@@ -585,7 +585,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       skills: ['error-handling'],
       prompt: 'Given `class ValidationError extends Error {}` and `const e = new ValidationError("bad")`, which is true?',
       options: [
-        '`e instanceof ValidationError` only',
+        '`e instanceof ValidationError` only, not the parent class',
         '`e instanceof Error` only',
         'Both — `instanceof` walks the whole prototype chain',
         'Neither until you set `e.name`',
@@ -600,7 +600,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       options: [
         'Codes make the error throw faster',
         'Messages are for humans and may be reworded or translated; codes are a stable contract clients can branch on',
-        'JavaScript requires a `code` property on all errors',
+        'JavaScript requires a `code` property on every error object, and throwing one without it fails in strict mode',
         'Codes replace the need for HTTP status codes',
       ],
       answer: 1,
@@ -746,6 +746,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         },
         {
           slug: 'define-rate-limit-error',
+          nudge: "A custom error class extends Error and passes its message up through the constructor.",
           cls: 'RateLimitError',
           codeStr: 'RATE_LIMIT',
           ctorDesc: '`(retryAfterSeconds)` — message `"rate limited, retry in <n>s"`, plus a `.retryAfter` property holding the number',
@@ -774,6 +775,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         },
         {
           slug: 'define-timeout-error',
+          nudge: "Build the message from ms, hand it to the parent constructor, then set the extra properties.",
           cls: 'TimeoutError',
           codeStr: 'TIMEOUT',
           ctorDesc: '`(ms)` — message `"timed out after <ms>ms"`, plus a `.ms` property holding the number',
@@ -788,6 +790,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         },
         {
           slug: 'define-payment-error',
+          nudge: "Same pattern as the other custom errors: call the parent constructor with the message, then add the property.",
           cls: 'PaymentError',
           codeStr: 'PAYMENT',
           ctorDesc: "`(amountCents)` — message `\"payment of <amountCents> cents failed\"`, plus an `.amountCents` property holding the number",
@@ -814,7 +817,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
             { name: 'exports the class', code: `assert.equal(typeof mod.${p.cls}, 'function', 'export a class named ${p.cls}');` },
             ...p.tests,
           ],
-          hints: ['super(message) first, then assign name/code (and any extra properties).'],
+          hints: [p.nudge, 'super(message) first, then assign name/code (and any extra properties).'].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -929,7 +932,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         { name: 'uses the error code when present', code: "const e = new Error('user 7 not found'); e.code = 'NOT_FOUND'; assert.deepStrictEqual(mod.toErrorResponse(e), { error: 'user 7 not found', code: 'NOT_FOUND' });" },
         { name: 'falls back to INTERNAL', code: "assert.deepStrictEqual(mod.toErrorResponse(new Error('oops')), { error: 'oops', code: 'INTERNAL' });" },
       ],
-      hints: ["`err.code ?? 'INTERNAL'` — nullish coalescing gives the fallback."],
+      hints: ["Build the response from two fields of the error; code needs a fallback when it is missing.", "`err.code ?? 'INTERNAL'` — nullish coalescing gives the fallback."],
       explanation:
         "This is the serialization step: `instanceof` can't travel over HTTP, so the boundary converts typed errors into a plain `{ error, code }` JSON shape clients branch on. `??` supplies the fallback only when `code` is missing — never overwriting a real code.",
     }),
@@ -952,7 +955,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         { name: 'wraps a thrown string', code: "const r = mod.ensureError('oops'); assert.ok(r instanceof Error); assert.equal(r.message, 'oops');" },
         { name: 'wraps a thrown number', code: "const r = mod.ensureError(42); assert.ok(r instanceof Error); assert.equal(r.message, '42');" },
       ],
-      hints: ['One instanceof check; identity return for real errors (do not re-wrap — you would lose the stack).'],
+      hints: ["Real Error objects pass through untouched; anything else gets wrapped in a new Error.", 'One instanceof check; identity return for real errors (do not re-wrap — you would lose the stack).'],
       explanation:
         'Catch blocks receive whatever was thrown, and third-party code sometimes throws strings. Normalizing once at the catch site means everything downstream can read `.message` safely. Returning the original Error (not wrapping it) preserves its stack trace and any custom properties.',
     }),
@@ -965,6 +968,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
       cases: [
         { args: [{ name: 'AuthError', message: 'denied', code: 'AUTH' }], expect: '[AUTH] AuthError: denied' },
         { args: [{ name: 'Error', message: 'oops' }], expect: '[UNKNOWN] Error: oops' },
+        { args: [{ name: 'DbError', message: 'locked', code: 'SQLITE_BUSY' }], expect: '[SQLITE_BUSY] DbError: locked', label: 'another code' },
       ],
       starter: 'export function formatLog(err) {\n  // your code here\n}\n',
       solution: code`
@@ -972,7 +976,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
           return \`[\${err.code ?? 'UNKNOWN'}] \${err.name}: \${err.message}\`;
         }
       `,
-      hints: ['One template literal; `err.code ?? "UNKNOWN"` supplies the fallback.'],
+      hints: ["One formatted string from three fields, with a fallback when code is missing.", 'One template literal; `err.code ?? "UNKNOWN"` supplies the fallback.'],
       explanation:
         'Structured error properties pay off again at logging time: a consistent `[CODE] Name: message` format makes logs grep-able (`grep "\\[RATE_LIMIT\\]"`). The `??` fallback keeps third-party plain Errors from printing `[undefined]`.',
     }),
@@ -997,7 +1001,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
         { name: 'VALIDATION is not', code: "const e = new Error('x'); e.code = 'VALIDATION'; assert.equal(mod.isRetryable(e), false);" },
         { name: 'missing code is not', code: "assert.equal(mod.isRetryable(new Error('x')), false);" },
       ],
-      hints: ['Keep the retryable codes in an array and use `.includes` — `undefined` is simply not in the list.'],
+      hints: ["Only two codes count as retryable; everything else, including a missing code, is false.", 'Keep the retryable codes in an array and use `.includes` — `undefined` is simply not in the list.'],
       explanation:
         'Policy decisions like "retry or give up" should branch on stable codes, kept in one named list — adding a new retryable failure is a one-line change. `includes(undefined)` is false, so plain errors are conservatively treated as non-retryable without a separate check.',
     }),
@@ -1023,7 +1027,7 @@ Line by line: \`extends Error\` makes instances real errors (stack trace, \`inst
           return counts;
         }
       `,
-      hints: ['The counting-into-an-object pattern: `counts[key] = (counts[key] ?? 0) + 1`.'],
+      hints: ["Tally into an object keyed by code, starting each new key at zero.", 'The counting-into-an-object pattern: `counts[key] = (counts[key] ?? 0) + 1`.'],
       explanation:
         "This is why codes beat messages for operations: you can aggregate. A dashboard that groups the last hour's failures by `code` instantly shows \"mostly RATE_LIMIT\" — impossible to do reliably over free-text messages.",
     }),
@@ -1200,7 +1204,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
       options: [
         'Both report all three errors',
         'Throwing reports only the first error hit; a collecting validator pushes all three into an array and reports them together',
-        'Throwing reports all three; collecting reports one',
+        'Throwing reports all three errors at once; a collecting validator stops at the first one and reports only that single error',
         'Neither can report more than one error',
       ],
       answer: 1,
@@ -1257,6 +1261,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: n };
             }
           `,
+          nudge: "Parse first, then decide between the two result shapes based on whether the parse produced NaN.",
           hint: 'Parse, check Number.isNaN, return one of the two shapes.',
           why: 'The NaN sentinel is converted into an explicit failure object at the earliest moment. Downstream code never sees NaN — it sees either a trustworthy `value` or a human-readable `error`.',
         },
@@ -1276,6 +1281,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: trimmed };
             }
           `,
+          nudge: "Validate the trimmed string, and return that trimmed string on success.",
           hint: 'Trim once into a variable; validate and return that same trimmed value.',
           why: 'Validators that also *normalize* (returning the trimmed value) are doubly useful: the caller gets data that is both checked and cleaned in one step, and nobody downstream re-trims.',
         },
@@ -1295,6 +1301,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: n };
             }
           `,
+          nudge: "Both bounds are included; fail only when n is outside them.",
           hint: 'Fail when n is below min OR above max; the bounds themselves are allowed.',
           why: 'Inclusive bounds (`<` / `>` in the guard, not `<=` / `>=`) match how people read "between 1 and 10". Edge values are the classic off-by-one bug, which is why the tests pin both endpoints.',
         },
@@ -1319,6 +1326,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: name };
             }
           `,
+          nudge: "Normalise the input first, then check each rule in order, returning the first failure.",
           hint: 'Trim first, then three guards in order, each with its specific message.',
           why: 'Specific error messages ("too short", not "invalid username") tell users exactly what to fix. Checking length before content keeps the guards in increasing cost/specificity order — the usual way to stack validation rules.',
         },
@@ -1344,6 +1352,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: s };
             }
           `,
+          nudge: "Find the first and last @; for a valid address they are the same position, and not at either end.",
           hint: 'indexOf and lastIndexOf must agree (exactly one @), and it can be neither index 0 nor the final index.',
           why: 'Comparing `indexOf` with `lastIndexOf` is the classic exactly-one-occurrence test. Real email validation is famously impossible with simple rules — production code checks loosely like this and confirms by actually sending a message.',
         },
@@ -1365,6 +1374,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
               return { ok: true, value: n };
             }
           `,
+          nudge: "Prices are whole cents: check that the number is an integer before checking its sign.",
           hint: 'Check integer-ness before sign — 19.99 should report the integer problem, not pass.',
           why: 'The guard order determines which message wins when a value breaks multiple rules; type-shaped checks (is it even an integer?) conventionally precede range checks. A price of 0 cents is valid — free items exist — so the boundary is < 0, not <= 0.',
         },
@@ -1380,7 +1390,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           cases: p.cases,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1398,7 +1408,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
       ],
       starter: 'export function unwrapOr(result, fallback) {\n  // your code here\n}\n',
       solution: 'export function unwrapOr(result, fallback) {\n  return result.ok ? result.value : fallback;\n}',
-      hints: ['One ternary on `result.ok`.'],
+      hints: ["The ok flag tells you whether there is a value to return.", 'One ternary on `result.ok`.'],
       explanation:
         "Helpers like `unwrapOr` are why result objects scale: common handling patterns become one-liners. Note the third test: when `ok` is true, `value` is returned even if it's `null` — branching on `result.value ?? fallback` instead of `result.ok` would get this wrong.",
     }),
@@ -1411,6 +1421,8 @@ return errors.length ? { ok: false, errors } : { ok: true };
       cases: [
         { args: [{ ok: true, value: 21 }], expect: { ok: true, value: 42 } },
         { args: [{ ok: false, error: 'bad input' }], expect: { ok: false, error: 'bad input' } },
+        { args: [{ ok: true, value: -1.5 }], expect: { ok: true, value: -3 }, label: 'negative decimal value' },
+        { args: [{ ok: false, error: 'bad', field: 'x' }], expect: { ok: false, error: 'bad', field: 'x' }, label: 'a failure passes through with every field' },
       ],
       starter: 'export function doubleIfOk(result) {\n  // your code here\n}\n',
       solution: code`
@@ -1419,7 +1431,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           return { ok: true, value: result.value * 2 };
         }
       `,
-      hints: ['Early-return the failure untouched; build a new success object otherwise.'],
+      hints: ["Only a success changes; a failure goes back exactly as it came in.", 'Early-return the failure untouched; build a new success object otherwise.'],
       explanation:
         'Failures short-circuit through transformations untouched while successes are remapped — the essence of "errors as values". Chains of such steps let a pipeline process happy-path data while any failure object simply rides along to the end, reason intact.',
     }),
@@ -1462,7 +1474,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           return { ok: true, value: [a.value, b.value] };
         }
       `,
-      hints: ['Collect failures from both inputs before deciding — do not early-return on the first.'],
+      hints: ["Check both inputs before you decide, so a double failure reports both errors.", 'Collect failures from both inputs before deciding — do not early-return on the first.'],
       explanation:
         'Combining results is where the pattern beats exceptions decisively: both failures survive and are reported together. The success shape pairs the two values, so a caller validating, say, a start and end date gets both back in one object.',
     }),
@@ -1535,7 +1547,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           return { values, errors };
         }
       `,
-      hints: ['One loop, two accumulator arrays, branch on `r.ok`.'],
+      hints: ["Walk the results once and sort each one into values or errors.", 'One loop, two accumulator arrays, branch on `r.ok`.'],
       explanation:
         'Because failures are plain values, a batch of them can be split, counted, and reported like any other data — try doing that with exceptions. This is the shape of every bulk import: process what succeeded, report what failed, lose nothing.',
     }),
@@ -1561,7 +1573,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           return null;
         }
       `,
-      hints: ['Loop and early-return on the first failure; fall through to null.'],
+      hints: ["Stop at the first failure you find; if there is none, return null.", 'Loop and early-return on the first failure; fall through to null.'],
       explanation:
         'Sometimes you do want first-failure semantics (abort a pipeline, gate a save button) — with results you *choose* that behavior with an early return, rather than having it forced on you the way `throw` forces it. `find` works too: `results.find((r) => !r.ok)?.error ?? null`.',
     }),
@@ -1585,7 +1597,7 @@ return errors.length ? { ok: false, errors } : { ok: true };
           return \`\${errors.length} of \${results.length} failed: \${errors.join('; ')}\`;
         }
       `,
-      hints: ['filter the failures, map to messages, then build one of two template strings.'],
+      hints: ["Count the failures first; the message depends on whether there are any.", 'filter the failures, map to messages, then build one of two template strings.'],
       explanation:
         'filter → map → join turns a pile of structured failures into one human-readable line — the kind of summary a CLI tool or CI job prints. The empty-array case falls out naturally: zero errors means the success branch, even with zero results.',
     }),
@@ -1697,7 +1709,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         'Optimize error paths for speed',
         'Detect bad state at the earliest possible moment and throw there, instead of letting corrupt data travel onward',
         'Always return early with a default value',
-        'Catch all exceptions as soon as they are thrown',
+        'Catch all exceptions as soon as they are thrown, so a bad value never stops the program from continuing with its work',
       ],
       answer: 1,
       explanation:
@@ -1711,7 +1723,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
         'volume is 0 as intended; no fix needed',
         'volume becomes 50 because `0` is falsy; use `input ?? 50`, which only replaces null/undefined',
         'It throws because 0 is invalid',
-        'volume becomes NaN; use `Number(input)`',
+        'volume becomes NaN because `||` converts 0 to a number; use `Number(input)` instead of `||`',
       ],
       answer: 1,
       explanation:
@@ -1721,7 +1733,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       slug: 'quiz-throw-or-default',
       prompt: 'Which situation calls for a thrown assertion rather than a fallback default?',
       options: [
-        "A URL query string's `page` parameter is absent",
+        "A URL query string's `page` parameter is absent from a list request made by a user's browser",
         'A user left an optional "nickname" field blank',
         "An internal function documented as 'takes a user object' receives `undefined` from your own code",
         'A config file omits an optional `theme` key',
@@ -1734,7 +1746,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       slug: 'quiz-boundary',
       prompt: 'Where should input validation live in a well-factored program?',
       options: [
-        'Sprinkled through every function that touches the data, to be safe',
+        'Sprinkled through every function that touches the data, to be safe, so each one double-checks all of its inputs before using them',
         'Once, at the boundary where untrusted data enters (request handler, form submit, file load) — the core then works with trusted values',
         'Only in the database layer',
         'Nowhere — TypeScript makes runtime validation unnecessary',
@@ -1819,7 +1831,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
               return value;
             }
           `,
-          hints: ['`Number.isInteger` rejects fractions, NaN, and non-numbers in one call.'],
+          hints: ["Two conditions: the value is an integer, and it is at least 1. Fractions and non-numbers must fail.", '`Number.isInteger` rejects fractions, NaN, and non-numbers in one call.'],
           why: "`Number.isInteger` is the workhorse: it is false for 1.5, NaN, Infinity, and the string '3' alike, so one check covers every bad case. Note the string '3' is rejected — assertions verify, they don't coerce; parsing belongs in a separate step.",
         },
         {
@@ -1840,7 +1852,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
               return value;
             }
           `,
-          hints: ['`allowed.includes(value)` is the membership test; `allowed.join(", ")` builds the message.'],
+          hints: ["Check membership in the allowed list; the error message lists every allowed value.", '`allowed.includes(value)` is the membership test; `allowed.join(", ")` builds the message.'],
           why: 'Enum-style inputs (sort orders, statuses, roles) deserve an error message that lists the legal values — the user of your API should never have to read source code to learn what "sort" accepts. The message is generated from the same array used for the check, so they can never drift apart.',
         },
         {
@@ -1861,7 +1873,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
               return value;
             }
           `,
-          hints: ['`Array.isArray` — remember `typeof []` is just "object".'],
+          hints: ["typeof says 'object' for arrays, so you need a dedicated array check.", '`Array.isArray` — remember `typeof []` is just "object".'],
           why: 'The array-like object `{ length: 2 }` in the tests is the reason `Array.isArray` exists: duck-typed checks like `value.length !== undefined` accept impostors that later break on `.map`. An empty array is still an array — emptiness is a separate rule if you need one.',
         },
         {
@@ -1881,7 +1893,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
               return s;
             }
           `,
-          hints: ['The boundary is inclusive: exactly `max` characters passes.'],
+          hints: ["Exactly max characters is allowed; only longer strings throw.", 'The boundary is inclusive: exactly `max` characters passes.'],
           why: 'Length caps protect storage and UI alike, and the exact boundary (<= max passes) must be pinned by a test, because off-by-one disagreements between front-end and back-end validators are a perennial source of "but it worked in the form!" bugs. Interpolating both name and max keeps the message self-explanatory.',
         },
       ],
@@ -1951,7 +1963,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       ],
       starter: 'export function withDefaults(config, defaults) {\n  // your code here\n}\n',
       solution: 'export function withDefaults(config, defaults) {\n  return { ...defaults, ...config };\n}',
-      hints: ['Spread the defaults first, then the config — later spreads overwrite earlier keys.'],
+      hints: ["Build a new object where config values override defaults; neither input changes.", 'Spread the defaults first, then the config — later spreads overwrite earlier keys.'],
       explanation:
         'Spread order encodes precedence: defaults lay the base, config overwrites. The `volume: 0` test confirms this merge is presence-based, not truthiness-based — a user-chosen falsy value survives, which hand-rolled `config.volume || defaults.volume` logic would break.',
     }),
@@ -1969,7 +1981,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       ],
       starter: 'export function sanitizeSort(field, allowed, fallback) {\n  // your code here\n}\n',
       solution: 'export function sanitizeSort(field, allowed, fallback) {\n  return allowed.includes(field) ? field : fallback;\n}',
-      hints: ['Membership check with `.includes`, ternary to the fallback.'],
+      hints: ["Only values on the allow-list pass; anything else becomes the fallback.", 'Membership check with `.includes`, ternary to the fallback.'],
       explanation:
         'An allowlist is the only safe shape for values that end up inside a query: you enumerate what IS legal rather than trying to blacklist what isn’t. Anything unexpected — typos and injection attempts alike — silently degrades to the safe default.',
     }),
@@ -1987,7 +1999,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
       ],
       starter: 'export function safeRatio(part, whole) {\n  // your code here\n}\n',
       solution: 'export function safeRatio(part, whole) {\n  return whole === 0 ? 0 : part / whole;\n}',
-      hints: ['One guard on the denominator.'],
+      hints: ["Dividing by zero gives Infinity or NaN, so handle that denominator before dividing.", 'One guard on the denominator.'],
       explanation:
         'Compare with `percentOf` from the first lesson, which *threw* on a zero denominator: here the context (a metrics display) makes 0 a sensible answer, so we fail soft. The same mathematical edge case gets opposite treatments depending on who consumes the result — that judgment call is the heart of defensive coding.',
     }),
@@ -2044,7 +2056,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
           return Math.min(100, Math.max(1, limit));
         }
       `,
-      hints: ['Type check first (default), then the Math.min/Math.max clamp sandwich.'],
+      hints: ["First decide whether the input is usable at all, then keep it inside the allowed range.", 'Type check first (default), then the Math.min/Math.max clamp sandwich.'],
       explanation:
         'A pagination limit is the canonical fail-soft input: garbage gets the default, extremes get clamped, and no request ever crashes or dumps a million rows. `Math.min(100, Math.max(1, n))` is the standard clamp idiom — floor applied first, then ceiling.',
     }),
@@ -2071,7 +2083,7 @@ A missing or garbage \`limit\` becomes 20; a greedy \`limit=5000\` is capped at 
           return fallback;
         }
       `,
-      hints: ["Exact string comparisons — do NOT use Boolean(v), which is true for every non-empty string (including 'false')."],
+      hints: ["Only four exact strings have a meaning; everything else gets the fallback.", "Exact string comparisons — do NOT use Boolean(v), which is true for every non-empty string (including 'false')."],
       explanation:
         "The trap this guards against: `Boolean('false')` is `true`, because any non-empty string is truthy. Boundary code must translate the *textual* protocol explicitly — recognized spellings map to real booleans, everything else falls back rather than being misread.",
     }),

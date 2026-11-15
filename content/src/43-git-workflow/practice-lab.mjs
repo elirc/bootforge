@@ -201,7 +201,7 @@ git log main___feature
     slug: 'fill-apply-patch', title: 'Apply one path of a patch',
     prompt: 'Complete the check that decides whether a `[from, to]` change applies to the current content.',
     template: 'const current = path in tree ? tree[path] : null;\nif (current ___ from) tree[path] = to;\nelse if (current !== ___) conflicts.push(path);',
-    blanks: [['==='], ['to']],
+    blanks: [['===', '=='], ['to']],
     hints: ['A change that is already present is not a conflict.'],
     explanation: 'The change applies when the file still matches `from`. If it already equals `to`, the change landed earlier and nothing needs to happen. Any other content means someone else changed the file, so it conflicts.',
   }),

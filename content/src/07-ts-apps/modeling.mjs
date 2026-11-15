@@ -47,8 +47,8 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       slug: 'quiz-discriminant',
       prompt: 'What makes a field usable as a discriminant in a union?',
       options: [
-        'It must be named `kind`',
-        'Each union member gives it a different literal type (e.g. `kind: "square"` vs `kind: "rect"`)',
+        'It must be named `kind`, because the compiler only narrows on a property that has that exact name',
+        'Each union member gives it a different literal type, such as `kind: "square"` and `kind: "rect"`',
         'It must be a number',
         'It must be optional',
       ],
@@ -61,8 +61,8 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       prompt:
         'Inside this code, why does `result.value` compile in the first branch but error in the second?\n```ts\nif (result.ok) {\n  use(result.value);\n} else {\n  use(result.value); // error\n}\n```',
       options: [
-        'TypeScript narrows the union by the `ok` check: the true branch is `{ ok: true; value: T }`, the false branch has no `value`',
-        'The else branch runs before value is assigned',
+        'The `ok` check narrows the union: the true branch is `{ ok: true; value: T }`, the false one has no `value`',
+        'The else branch runs before value is assigned, so the compiler cannot be sure that the property exists in it',
         '`value` is private in the error member',
         'It is a TypeScript bug',
       ],
@@ -75,9 +75,9 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
       prompt: 'You add a new member `{ kind: "circle"; radius: number }` to `Shape`. What does the `never` trick in a switch buy you?\n```ts\ndefault: {\n  const unreachable: never = shape;\n  return unreachable;\n}\n```',
       options: [
         'It silently ignores unknown shapes',
-        'Every switch missing the new `circle` case becomes a compile error, pointing you at the code to update',
+        'Every switch missing the new `circle` case becomes a compile error at the code to update',
         'It throws at runtime for circles',
-        'Nothing — `never` is only documentation',
+        'Nothing — `never` is only documentation, so the switch keeps compiling and circles fall through quietly',
       ],
       answer: 1,
       explanation:
@@ -147,6 +147,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Switch on kind; each case uses only that shape own fields.",
           hint: 'One case per kind; each case may use only that member’s fields.',
           why: 'Each case body sees a narrowed shape: `shape.size` only exists in the square branch. The compiler verifies you used the right fields per kind — write `shape.width` under `case "square"` and it refuses, which is exactly the bug class this pattern eliminates.',
         },
@@ -186,6 +187,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Switch on kind again; only the formulas differ from area.",
           hint: 'Same switch skeleton as area, different formulas — note the triangle carries three sides here, not base/height.',
           why: 'Notice the triangle member has *different fields* than it did for area — the union definition lives with the function that needs it. Perimeter needs sides; area needed base and height. Modeling per use case keeps each union honest.',
         },
@@ -225,6 +227,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Switch on kind and build the label from that shape own fields.",
           hint: 'Each branch builds its own string from its own fields.',
           why: 'Rendering is the other common consumer of a union: one branch per kind, each reading only its member’s fields. When the same switch shape appears in area, perimeter, and describe, you are seeing why some codebases flip to a handlers-object pattern — this lesson’s challenge.',
         },
@@ -264,6 +267,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Return a new shape of the same kind with every dimension multiplied.",
           hint: 'Return fresh object literals; spread also works: { ...shape, size: shape.size * factor }.',
           why: 'A union-in, union-out transformer: each branch constructs a new literal of the same member type, so the output is still a valid Shape and the input is untouched. Returning `Shape` (not the narrowed member) keeps the function composable with everything else that accepts shapes.',
         },
@@ -279,7 +283,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -321,6 +325,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "The status field tells you which union member you have.",
           hint: 'The discriminant here is named status, not kind — the pattern is identical.',
           why: 'This is the UI-state union every frontend ends up with: loading has no payload, success has data, error has code and message — and no impossible combination (like loading-with-error) can even be constructed. The switch renders each state from exactly the fields that exist in it.',
         },
@@ -347,6 +352,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               return result.ok ? result.value : fallback;
             }
           `,
+          nudge: "When ok is true return value; otherwise return the fallback.",
           hint: 'A boolean discriminant narrows in a plain conditional — no switch needed.',
           why: 'With a boolean discriminant, `result.ok ?` is enough to narrow: the true arm sees the value member, the false arm the error member. The `{ ok: true, value: null }` case shows why unions beat null-checking: null can be a perfectly VALID value when success/failure is tracked separately.',
         },
@@ -357,6 +363,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           cases: [
             { args: [{ ok: true, value: 1 }], expect: true },
             { args: [{ ok: false, error: 'x' }], expect: false },
+            { args: [{ ok: true, value: null }], expect: true, label: 'a null value is still ok' },
           ],
           starter: code`
             type Result<T> = { ok: true; value: T } | { ok: false; error: string };
@@ -372,6 +379,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               return result.ok;
             }
           `,
+          nudge: "The return type result is ... makes the function a type guard.",
           hint: 'The body is just `return result.ok` — the signature carries the meaning.',
           why: 'The `result is {...}` return type makes this a *user-defined type guard*: after `if (isOk(r))`, the compiler narrows `r` for you, including through `results.filter(isOk)` which yields an array of only the success members. A plain `boolean` return would check the same thing but teach the compiler nothing.',
         },
@@ -411,6 +419,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "The type field tells you which event you have and which fields it carries.",
           hint: 'Discriminant is `type` here. Build each label with concatenation.',
           why: 'Event systems are the natural home of discriminated unions: each event type carries different data, and `type` names which. The DOM itself works this way (`event.type`), just without the type-level guarantees you get by modeling it as a union.',
         },
@@ -451,6 +460,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Each method has its own fee rule; round the fee to whole cents.",
           hint: 'Percentages of cents need Math.round — 333 × 0.02 is 6.66.',
           why: 'Even when members share the same fields (all have amountCents), the discriminant still earns its keep: the business rule differs per member, and adding a new method forces every fee/label/validation switch to acknowledge it. The rounding ties back to the money rule: compute in cents, round once.',
         },
@@ -464,6 +474,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               expect: [{ kind: 'square', size: 1 }, { kind: 'square', size: 3 }],
             },
             { args: [[{ kind: 'square', size: 1 }], 'rect'], expect: [] },
+            { args: [[{ kind: 'rect', width: 1, height: 1 }], 'triangle'], expect: [], label: 'no matches' },
           ],
           starter: code`
             type Shape =
@@ -485,6 +496,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               return shapes.filter((s) => s.kind === kind);
             }
           `,
+          nudge: "Keep the shapes whose kind equals the requested kind, in order.",
           hint: "Shape['kind'] is the union 'square' | 'rect' | 'triangle' — filter compares against it.",
           why: "The indexed access `Shape['kind']` extracts the discriminant union itself — pass 'circle' and the compiler objects, because it is not one of the three literals. Deriving parameter types from the union keeps them in sync automatically when the union grows.",
         },
@@ -524,6 +536,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "The channel field tells you which target field exists.",
           hint: 'Each channel carries a differently-named target field — the union keeps them straight.',
           why: 'Each member names its target field differently (address/phone/deviceId) on purpose: an optional-fields model would invite `n.address` on an SMS, returning undefined into a message a customer reads. The union makes that a compile error instead of a support ticket.',
         },
@@ -559,6 +572,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               }
             }
           `,
+          nudge: "Check ok first; only failures need the reason to pick the status code.",
           hint: 'Narrow on ok first; then the reason field (itself a literal union) drives a second dispatch.',
           why: 'Two levels of narrowing: the boolean discriminant splits success from failure, then the `reason` literal union dispatches among failures. Keeping domain reasons (`not-found`) separate from transport codes (404) and translating at the edge is what lets the core logic stay HTTP-agnostic — and testable without a server.',
         },
@@ -569,6 +583,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           cases: [
             { args: [[{ kind: 'square', size: 1 }, { kind: 'square', size: 2 }, { kind: 'rect', width: 1, height: 1 }]], expect: { square: 2, rect: 1 } },
             { args: [[]], expect: {} },
+            { args: [[]], expect: {}, label: 'edge: no shapes' },
           ],
           starter: code`
             type Shape =
@@ -594,6 +609,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               return counts;
             }
           `,
+          nudge: "Count shapes per kind in an object; kinds that never appear get no key.",
           hint: 'The discriminant is just a string property — countBy from the previous module applies directly.',
           why: 'The discriminant doubles as a grouping key: because every member has `kind`, reading it needs no narrowing at all. Techniques stack across lessons — countBy from the generics module, pointed at a union’s discriminant, becomes an analytics function.',
         },
@@ -643,6 +659,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
               return best;
             }
           `,
+          nudge: "Compute each shape area and keep the first shape with the largest one.",
           hint: 'Combine the area switch with the maxBy scan pattern (seed with the first, strict >).',
           why: 'maxBy compared a property; this compares a *computed* value, so the union switch runs inside the comparison. The tie case (square 4 vs rect 4) pins first-wins via strict `>` — the same deliberate tie-break rule as maxBy, now across different union members.',
         },
@@ -658,7 +675,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -708,7 +725,7 @@ Checking \`result.ok\` narrows to the member that actually has \`value\` — you
           return total;
         }
       `,
-      hints: ['Write (or reuse) the per-shape area switch, then sum over the array.'],
+      hints: ["Add up the area of every shape in the array.", 'Write (or reuse) the per-shape area switch, then sum over the array.'],
       explanation:
         'Mixed arrays are where unions shine: `Shape[]` can legally hold any combination of members, and the per-element switch handles each without casts or instanceof checks. Composing a per-item function with a fold (sum) is the standard two-layer structure — keep the switch in one place and the aggregation dumb.',
     }),
@@ -864,9 +881,9 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       prompt: 'Why must a reducer return a NEW state object instead of mutating the one it received?',
       options: [
         'Mutation is slower',
-        'Consumers detect change by reference (oldState !== newState); mutation also destroys history for undo/debugging',
+        'Consumers detect change by reference (oldState !== newState), and mutation destroys undo history',
         'TypeScript forbids mutation',
-        'Objects cannot be mutated once passed to a function',
+        'Objects cannot be mutated once passed to a function, so changing state in place throws a TypeError',
       ],
       answer: 1,
       explanation:
@@ -877,8 +894,8 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       prompt: 'A RESOLVE action arrives while the state is `{ status: "idle" }` (no fetch in flight). What does a well-behaved reducer do?',
       options: [
         'Throw an exception',
-        'Transition to success anyway — data is data',
-        'Return the state unchanged — invalid transitions are ignored by design',
+        'Transition to success anyway, because data that arrived is still data',
+        'Return the state unchanged: invalid transitions are ignored by design',
         'Reset to loading',
       ],
       answer: 2,
@@ -890,8 +907,8 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
       prompt: 'What is the argument for `status: "idle" | "loading" | "success" | "error"` over three booleans (`isLoading`, `hasData`, `hasError`)?',
       options: [
         'Strings are faster than booleans',
-        'Three booleans allow 8 combinations but only ~4 are meaningful — the union makes the impossible states unrepresentable',
-        'Booleans cannot be stored in state',
+        'Three booleans allow 8 combinations but only about 4 make sense; the union rules out the impossible ones',
+        'Booleans cannot be stored in reducer state, so each flag has to be turned into a string anyway',
         'There is no difference',
       ],
       answer: 1,
@@ -969,6 +986,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "A reducer returns the next state from the current state and an action.",
           hint: 'Switch on action.type; only the ADD branch may read action.amount.',
           why: 'The action union narrows exactly like the shape union did: `action.amount` exists only inside the ADD case. Every branch returns a fresh literal — the reducer contract in its simplest form.',
         },
@@ -1005,6 +1023,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "Actions this reducer does not know leave the state as it was.",
           hint: 'A default branch returning state handles the actions this reducer does not care about.',
           why: 'The `default: return state` branch is how reducers coexist: in real apps every reducer sees every dispatched action and must pass through the ones it does not own. Returning the SAME reference (not a copy) for no-ops also lets consumers skip re-rendering.',
         },
@@ -1038,6 +1057,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "Each light has exactly one next light.",
           hint: 'A state machine with no payloads is just literal → literal. A lookup object also works.',
           why: 'The simplest possible machine: states are bare string literals, the transition function is total (every state has exactly one successor). A `Record<Light, Light>` table is the equivalent data-driven spelling — the next drills make that table explicit.',
         },
@@ -1076,6 +1096,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               return allowed[from].includes(to);
             }
           `,
+          nudge: "List each status and the statuses it may move to.",
           hint: 'Encode the rules as data: a record mapping each status to its legal successors.',
           why: 'A transition *table* beats nested ifs: the rules read like the spec, terminal states are visibly empty arrays, and `Record<Status, Status[]>` forces an entry for every status — forget one and the compiler complains. Order lifecycles exactly like this guard every e-commerce backend.',
         },
@@ -1128,6 +1149,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "An action only applies in some states; in every other state return the same state.",
           hint: 'Each case: check the current status, return either the new state object or `state`.',
           why: 'Both unions pull their weight here: the action narrows to expose its payload, and the state guard encodes which transitions exist. The late-RESOLVE test is the one that matters in production — responses from cancelled or stale requests arrive constantly, and this reducer shrugs them off by construction.',
         },
@@ -1165,6 +1187,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "The step must stay between 0 and maxStep whatever the action.",
           hint: 'Clamp NEXT with Math.min, BACK with Math.max; validate JUMP’s payload against both bounds.',
           why: 'Bounds live in the reducer, not in every button handler — the UI can dispatch NEXT forever and the state stays legal. Spreading `...state` keeps maxStep along for the ride; clamping instead of rejecting makes NEXT/BACK idempotent at the edges, which is friendlier than ignoring the click.',
         },
@@ -1212,6 +1235,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "The level stays within 0 to 100, and UP also turns mute off.",
           hint: 'UP touches BOTH fields (clamp + unmute); the others change one and spread the rest.',
           why: 'Real reducers coordinate multiple fields: UP is the interesting case because one action updates two properties — the clamp and the unmute side-rule the spec called out. Encoding "turning it up implies you want to hear it" in the reducer means every caller gets the behavior for free.',
         },
@@ -1260,6 +1284,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "Closing the active tab means another tab has to become active.",
           hint: 'CLOSE is the hard case: guard absent-or-last first, filter a new array, then fix active only if it was the closed tab.',
           why: 'CLOSE shows invariant maintenance: removing a tab can invalidate `active`, so the reducer repairs it in the same transition — the two fields can never disagree because no code path updates one without considering the other. The cannot-close-the-last-tab rule is a guard exactly like wizard bounds: policy enforced at the single choke point.',
         },
@@ -1304,6 +1329,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "Always return a new selected array; never change the old one.",
           hint: 'TOGGLE branches on includes: filter out, or spread-append. SET_ALL copies the payload array.',
           why: 'Toggle-in-a-list is the checkbox-column pattern of every admin table. Both TOGGLE branches build new arrays (filter copies; spread copies) — no push, no splice. SET_ALL copying `[...action.ids]` guards against the caller mutating the array it dispatched, a real aliasing bug.',
         },
@@ -1351,6 +1377,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               }
             }
           `,
+          nudge: "Time only accumulates while the stopwatch is running.",
           hint: 'TICK is the guarded transition: only running stopwatches accumulate time.',
           why: 'Time is the classic impurity, and this reducer shows the fix: the clock lives OUTSIDE (something dispatches TICK with a delta), while the reducer itself stays pure and testable. The guard on TICK means a timer that keeps firing after STOP — a real and common leak — cannot corrupt the elapsed time.',
         },
@@ -1366,7 +1393,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1404,6 +1431,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               return state;
             }
           `,
+          nudge: "Move to the next state only when the table has a transition for this event.",
           hint: 'Look up table[state][event]; only move when it exists.',
           why: 'Once transitions are data, one interpreter runs EVERY machine — traffic lights, order lifecycles, UI wizards — and the tables can live in JSON, be diagrammed, or be validated. The `!== undefined` check implements ignore-invalid-events as a single line of policy.',
         },
@@ -1443,6 +1471,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               return path;
             }
           `,
+          nudge: "Record the starting state, then each state you move to.",
           hint: 'Seed the path with the start state; push only inside the "transition fired" branch.',
           why: 'An audit trail is the machine plus memory: seed with the initial state, append on every real transition. That ignored events leave no trace is a design decision the tests pin — the alternative (logging rejected events) is equally valid but must be chosen, not stumbled into.',
         },
@@ -1467,6 +1496,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               return Object.keys(transitions).length === 0;
             }
           `,
+          nudge: "A terminal state is in the table but has no transitions out.",
           hint: 'Missing entry OR zero keys in the entry — both mean nowhere to go.',
           why: 'Terminal-state detection is how UIs decide to hide the Next button and how job runners decide a workflow is finished. Treating an absent entry as terminal (rather than crashing) matches the interpreter’s ignore-unknown philosophy — the two functions must agree or the machine lies.',
         },
@@ -1499,6 +1529,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               return count;
             }
           `,
+          nudge: "Apply each action in turn to a running count that starts at 0.",
           hint: 'It is literally reduce: state threads through the loop, one action at a time.',
           why: 'Replaying actions from zero IS event sourcing in miniature: the action list is the source of truth and the count is derived. `actions.reduce(counterReducer, { count: 0 })` is the same computation phrased with the reducer — which is why reducers are named after reduce.',
         },
@@ -1531,6 +1562,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
               });
             }
           `,
+          nudge: "A submitted form cannot be submitted again; otherwise every required field needs a non-blank value.",
           hint: 'Early-return on submitted, then every() over the required list with a trim check.',
           why: 'canSubmit is a *selector* — state goes in, a derived fact comes out, nothing is stored. Deriving instead of storing an `isValid` flag means the answer can never go stale when a field changes. The trim check reuses the isNonEmptyString rule; the empty required list returning true is every() being vacuously honest.',
         },
@@ -1546,7 +1578,7 @@ Because the whole lifecycle is data in → data out, reducers are the most testa
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1684,8 +1716,8 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
       slug: 'quiz-why-runtime',
       prompt: 'Your endpoint declares `body: User` and the client sends `{ "id": "42" }` (a string id). What happens without runtime validation?',
       options: [
-        'TypeScript throws a TypeError at the boundary',
-        'Nothing at the boundary — the string flows in as if it were a number and fails later (or worse, never visibly)',
+        'TypeScript throws a TypeError at the boundary, as soon as the JSON is parsed into the typed variable',
+        'Nothing at the boundary: the string flows in as if it were a number and fails later, if at all',
         'JSON.parse rejects it',
         'The compiler refuses to build the client',
       ],
@@ -1697,7 +1729,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
       slug: 'quiz-guard-syntax',
       prompt: 'What does the return type `obj is User` (instead of `boolean`) change?',
       options: [
-        'The function returns a User instead of a boolean',
+        'The function returns a User instead of a boolean, so the caller receives the parsed object',
         'After `if (isUser(x))`, the compiler narrows `x` to `User` inside the branch',
         'It makes the check recursive',
         'It throws when obj is not a User',
@@ -1761,6 +1793,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           ],
           starter: 'export function isNonEmptyString(v: unknown): v is string {\n  // your code here\n}\n',
           sol: "export function isNonEmptyString(v: unknown): v is string {\n  return typeof v === 'string' && v.trim().length > 0;\n}",
+          nudge: "Check the type first, then whether anything is left after trimming.",
           hint: 'typeof first, then trim and check the length.',
           why: 'Order matters: the typeof check must pass before `.trim()` is safe to call — in TS the && already narrows `v` to string for the second operand. Rejecting whitespace-only strings is the practical definition of "required field" in every form backend.',
         },
@@ -1777,6 +1810,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           ],
           starter: 'export function isPositiveInt(v: unknown): v is number {\n  // your code here\n}\n',
           sol: "export function isPositiveInt(v: unknown): v is number {\n  return typeof v === 'number' && Number.isInteger(v) && v > 0;\n}",
+          nudge: "It must be a number, a whole number, and greater than 0.",
           hint: 'Three checks chained with &&: typeof, Number.isInteger, > 0.',
           why: '`Number.isInteger` knocks out floats, NaN, and the infinities in one call (none of them are integers). This is the validator for ids, quantities, page numbers — anywhere "a number" actually means "a counting number".',
         },
@@ -1793,6 +1827,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           ],
           starter: 'export function isStringArray(v: unknown): v is string[] {\n  // your code here\n}\n',
           sol: "export function isStringArray(v: unknown): v is string[] {\n  return Array.isArray(v) && v.every((item) => typeof item === 'string');\n}",
+          nudge: "It must be an array, and every element must be a string.",
           hint: 'Array.isArray, then .every with a typeof check.',
           why: '`every` on an empty array returns true (vacuous truth), which is the right call for "a possibly-empty list of tags". Array.isArray is the container check — typeof reports arrays as "object", as course 1 warned.',
         },
@@ -1827,6 +1862,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               );
             }
           `,
+          nudge: "Reject non-objects and null first, then check each field type.",
           hint: 'Guard-clause the non-object cases first, then cast ONCE to Record<string, unknown> and check fields.',
           why: 'The single local cast to `Record<string, unknown>` is the accepted idiom: it grants property *access* while every *value* stays unknown and must be typeof-checked. A missing field reads as undefined and fails its typeof — absence and wrong-type are rejected by the same line.',
         },
@@ -1862,6 +1898,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               );
             }
           `,
+          nudge: "Check each field type; tags must be an array of strings.",
           hint: 'Compose the isStringArray logic inline for the tags field.',
           why: 'Validators compose: the tags check is isStringArray embedded in a larger guard. Real schemas are trees of exactly these primitives — which is why schema libraries are combinator libraries, and why hand-rolling a few makes zod’s API instantly familiar.',
         },
@@ -1885,6 +1922,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return parts[0].length > 0 && parts[1].includes('.');
             }
           `,
+          nudge: "Splitting on @ must give exactly two parts, and the rules apply to each part.",
           hint: 'split("@") must yield exactly 2 parts — that simultaneously rejects zero and multiple @s.',
           why: 'Splitting on `@` and checking for exactly two parts handles both "no @" and "two @s" in one comparison — cleaner than counting. The honest comment in the prompt is part of the lesson: for emails, shape-check cheaply and let the confirmation email be the real validator.',
         },
@@ -1901,6 +1939,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           ],
           starter: 'export function isPercent(v: unknown): v is number {\n  // your code here\n}\n',
           sol: "export function isPercent(v: unknown): v is number {\n  return typeof v === 'number' && v >= 0 && v <= 100;\n}",
+          nudge: "It must be a number between 0 and 100 inclusive; NaN fails every comparison.",
           hint: 'typeof plus two range comparisons. What do those comparisons return for NaN?',
           why: 'NaN needs no special case here: every comparison with NaN is false, so `NaN >= 0` already rejects it — a rare case of NaN’s weirdness working FOR you. Range checks like this (percentages, ports, latitudes) are the second layer of validation after typeof.',
         },
@@ -1925,6 +1964,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return month >= 1 && month <= 12 && day >= 1 && day <= 31;
             }
           `,
+          nudge: "Check the shape first, then that the month and day are in range.",
           hint: 'Three layers: typeof, regex shape, then slice out month/day and range-check them.',
           why: 'Layered validation mirrors how parsers think: cheap structural checks first (typeof, regex), semantic checks second (ranges). A full calendar check (no Feb 30) would use the Date object — but even this 80% version catches the transposed-field bugs (day 32, month 13) that plague date handling.',
         },
@@ -1940,7 +1980,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1978,6 +2018,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return { ok: true, value: { id: rec.id, name: rec.name } };
             }
           `,
+          nudge: "Check the fields in the order the prompt lists them and return the first error found.",
           hint: 'Guard clauses in the specified order, each returning its own error; success constructs a CLEAN object.',
           why: 'parse beats is when callers need to answer "why was this rejected?" — a 400 response with "invalid id" saves hours over a bare false. Building the success value as a fresh `{ id, name }` (instead of returning the input) also strips unknown extra fields: parse, don’t validate, as the slogan goes.',
         },
@@ -2007,6 +2048,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return { ok: false, error: 'expected "true" or "false"' };
             }
           `,
+          nudge: "Only the exact strings true and false are valid.",
           hint: 'Two exact comparisons and a fallback error.',
           why: 'Boolean parsing is a minefield of implicit coercion — `Boolean("false")` is true! An explicit two-literal parser is boring and correct, and the result union keeps "could not parse" distinct from "parsed to false", which a `boolean` return type would conflate.',
         },
@@ -2038,6 +2080,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return { ok: true, value: Number(s) };
             }
           `,
+          nudge: "The whole string must be an optional minus sign followed by digits.",
           hint: 'Test the WHOLE string with a regex first, then convert with Number().',
           why: "`parseInt` stops at the first non-digit ('42px' → 42), which silently accepts garbage — the regex anchors `^` and `$` demand the entire string be digits. Validate the raw string, then convert: separating those steps is what makes the parser strict.",
         },
@@ -2057,6 +2100,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return required.filter((key) => !Object.hasOwn(obj, key)).sort();
             }
           `,
+          nudge: "Keep the required keys that are not own properties, then sort them.",
           hint: 'filter the required list by !Object.hasOwn, then sort.',
           why: 'Reporting ALL missing keys at once beats failing on the first — a user fixing a form wants the complete list, not a fix-resubmit loop. The `{ a: null }` case pins a subtle choice: hasOwn says the key is present even when its value is null; presence and validity are separate questions for a validator.',
         },
@@ -2084,6 +2128,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return errors.sort();
             }
           `,
+          nudge: "Loop over the schema keys and record every problem instead of stopping at the first.",
           hint: 'Drive the loop from the SCHEMA keys; two failure modes per key, collected not thrown.',
           why: 'A schema as data means one validator serves every shape — this ten-line function is a seed-crystal zod. Driving iteration from the schema (not the object) makes extra input fields harmless and missing ones detectable. Collect-and-sort turns validation into a deterministic, testable pure function.',
         },
@@ -2118,6 +2163,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return out;
             }
           `,
+          nudge: "Keep only the elements that pass the shape check.",
           hint: 'Write the guard once, then loop-and-push (or rows.filter(isRow)).',
           why: 'Skip-the-bad-rows is the pragmatic policy for bulk data — one malformed record should not torpedo an import of thousands (though production code would also COUNT the skips). Rebuilding each accepted row strips stray fields; `rows.filter(isRow)` is the one-liner variant, with the guard’s type predicate making the output type come out right.',
         },
@@ -2153,6 +2199,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
               return { ok: true, value: n };
             }
           `,
+          nudge: "First check the string is all digits, then check the number is in the port range.",
           hint: 'Two distinct failure modes deserve two distinct error strings — shape check, then range check.',
           why: 'Distinguishing "not a number at all" from "a number, but not a legal port" is the difference between a user fixing a typo and a user hunting a config convention. The 1–65535 range is a real-world domain constraint — the kind of knowledge that belongs IN the parser, once, not sprinkled across callers. You will reuse exactly this in the Node course’s env parsing.',
         },
@@ -2168,7 +2215,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -2192,7 +2239,7 @@ This is exactly what libraries like zod do — schemas, guards, and parse result
         { name: 'empty array passes', code: "assert.equal(mod.isArrayOf((v) => typeof v === 'string', []), true);" },
         { name: 'works with an object guard', code: "const isUser = (v) => typeof v === 'object' && v !== null && typeof v.id === 'number'; assert.equal(mod.isArrayOf(isUser, [{ id: 1 }, { id: 2 }]), true); assert.equal(mod.isArrayOf(isUser, [{ id: 'x' }]), false);" },
       ],
-      hints: ['Array.isArray plus .every(guard) — the guard is already the right callback shape.'],
+      hints: ["It must be an array, and guard must accept every element.", 'Array.isArray plus .every(guard) — the guard is already the right callback shape.'],
       explanation:
         'This is a validator *combinator*: it takes a guard and produces a new guard for arrays of that thing. Passing `guard` straight to `every` works because a type predicate IS a boolean function. One `isArrayOf`, combined with the element guards you wrote earlier, validates `User[]`, `Product[]`, `string[][]`... — composition is how ten small validators cover a hundred shapes.',
     }),
@@ -2316,7 +2363,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
       prompt: 'Why map a database row to a DTO instead of returning the row from the API directly?',
       options: [
         'JSON cannot serialize snake_case keys',
-        'Explicit mapping controls exactly which fields leave the system (no password_hash leaks) and decouples the API shape from the schema',
+        'Explicit mapping controls which fields leave the system (no password_hash) and decouples the API from the schema',
         'DTOs are faster to serialize',
         'ORMs require it',
       ],
@@ -2329,9 +2376,9 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
       prompt: 'What is wrong with `function toDto(row) { return { ...row, id: row.user_id }; }`?',
       options: [
         'Spread is not allowed on rows',
-        'Every current AND future row column is copied into the response — add `password_hash` to the table and it ships to clients automatically',
+        'Every current AND future column is copied into the response, so a new `password_hash` column ships to clients',
         'It mutates the row',
-        'Nothing — this is the recommended pattern',
+        'Nothing — this is the recommended pattern, because spreading the row keeps the response in sync with the table',
       ],
       answer: 1,
       explanation:
@@ -2386,6 +2433,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return s.replace(/_([a-z])/g, (_match, ch) => ch.toUpperCase());
             }
           `,
+          nudge: "Each underscore followed by a letter becomes that letter in upper case.",
           hint: 'replace(/_([a-z])/g, fn) — the capture group is the letter after each underscore.',
           why: 'The replacer-function form of replace is the key tool: the regex captures the letter after each underscore, and the function returns its upper-cased form, consuming the underscore. The `g` flag handles multiple underscores in one pass.',
         },
@@ -2405,6 +2453,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return s.replace(/[A-Z]/g, (ch) => '_' + ch.toLowerCase());
             }
           `,
+          nudge: "Each capital letter becomes an underscore plus the lower-case letter.",
           hint: 'Replace each capital letter with underscore + its lowercase form.',
           why: 'The inverse direction needs no capture group: each capital letter IS the match, replaced by underscore plus its lower-case self. Together with snakeToCamel you now own both directions of the API↔DB boundary.',
         },
@@ -2436,6 +2485,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return out;
             }
           `,
+          nudge: "Only the keys change; each value is copied as is under its new key.",
           hint: 'Loop the keys, write each value under the converted key.',
           why: 'Lifting the string converter to object keys is one loop. The nested case in the tests pins the "shallow" contract — inner objects keep their keys, which is the honest behavior until you deliberately write the recursive version (this lesson’s challenge).',
         },
@@ -2466,6 +2516,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return out;
             }
           `,
+          nudge: "Only the keys change; each value is copied as is under its new key.",
           hint: 'Mirror of keysToCamel with the other string converter.',
           why: 'This is the write path: a camelCase request body becomes a snake_case row for an INSERT. Owning both directions as pure functions makes the boundary testable without a database in sight.',
         },
@@ -2517,7 +2568,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -2536,6 +2587,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               args: [{ user_id: 2, full_name: 'Bob', email: 'b@x.io', password_hash: 'yy', created_at: '2026-02-02' }],
               expect: { id: 2, name: 'Bob', email: 'b@x.io', createdAt: '2026-02-02' },
             },
+            { args: [{ user_id: 3, full_name: '', email: 'c@x.io', password_hash: 'h', created_at: '2026-03-03' }], expect: { id: 3, name: '', email: 'c@x.io', createdAt: '2026-03-03' }, label: 'empty name' },
           ],
           starter: code`
             type UserRow = { user_id: number; full_name: string; email: string; password_hash: string; created_at: string };
@@ -2558,6 +2610,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               };
             }
           `,
+          nudge: "Name each output field yourself; the password hash must never be copied.",
           hint: 'Four explicit assignments; password_hash simply never appears.',
           why: 'The archetypal mapper: rename (user_id → id), pass through (email), convert convention (created_at → createdAt), and omit the secret — all by construction. The declared return type is the safety net: drop a field and the compiler, not a client, tells you.',
         },
@@ -2568,6 +2621,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           cases: [
             { args: [{ product_id: 1, display_name: 'Mug', price_cents: 1999, internal_cost_cents: 400 }], expect: { id: 1, name: 'Mug', price: '19.99' } },
             { args: [{ product_id: 2, display_name: 'Pen', price_cents: 5, internal_cost_cents: 1 }], expect: { id: 2, name: 'Pen', price: '0.05' } },
+            { args: [{ product_id: 2, display_name: 'Pen', price_cents: 5, internal_cost_cents: 1 }], expect: { id: 2, name: 'Pen', price: '0.05' }, label: 'cents below one unit' },
           ],
           starter: code`
             type ProductRow = { product_id: number; display_name: string; price_cents: number; internal_cost_cents: number };
@@ -2589,6 +2643,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               };
             }
           `,
+          nudge: "Rename the fields, format the price from cents, and leave out the internal cost.",
           hint: 'The mapper is also where unit/format conversion lives: cents → display string.',
           why: 'Mappers do more than rename — they are the place for representation changes (integer cents → display string) so the rest of the system keeps exact integers. And internal_cost_cents staying private is a business rule, enforced the same way as the password hash: by not writing it.',
         },
@@ -2599,6 +2654,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           cases: [
             { args: [[{ user_id: 1, full_name: 'Ada' }, { user_id: 2, full_name: 'Bob' }]], expect: [{ id: 1, name: 'Ada' }, { id: 2, name: 'Bob' }] },
             { args: [[]], expect: [] },
+            { args: [[]], expect: [], label: 'edge: no rows' },
           ],
           starter: code`
             export function mapUsers(rows: { user_id: number; full_name: string }[]): { id: number; name: string }[] {
@@ -2610,6 +2666,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return rows.map((row) => ({ id: row.user_id, name: row.full_name }));
             }
           `,
+          nudge: "Apply the same row mapping to every row, keeping the order.",
           hint: 'rows.map with the single-row mapping inline (note the parentheses around the returned object literal).',
           why: 'List endpoints are single-row mappers lifted with `map` — write the row mapper once, apply it everywhere. The `(row) => ({ ... })` parentheses are the syntax gotcha: without them the braces parse as a function body, not an object.',
         },
@@ -2644,6 +2701,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               };
             }
           `,
+          nudge: "The page count is the total divided by the page size, rounded up.",
           hint: 'Math.ceil(total / perPage) — check it gives 0 for total 0 and rounds 7/3 up to 3.',
           why: 'A consistent envelope (`data` + `meta`) means every client pagination component works against every endpoint. The generic `ListResponse<T>` types the envelope once for all resources; `Math.ceil` handles the final partial page (7 items at 3 per page = 3 pages).',
         },
@@ -2654,6 +2712,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           cases: [
             { args: [404, 'Not Found', '/users/9'], expect: { error: { code: 404, message: 'Not Found', path: '/users/9' } } },
             { args: [400, 'invalid id', '/orders'], expect: { error: { code: 400, message: 'invalid id', path: '/orders' } } },
+            { args: [500, '', '/'], expect: { error: { code: 500, message: '', path: '/' } } },
           ],
           starter: code`
             type ErrorBody = { error: { code: number; message: string; path: string } };
@@ -2669,6 +2728,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return { error: { code, message, path } };
             }
           `,
+          nudge: "The three arguments go inside an object under the error key.",
           hint: 'Nest the three params under an error key — shorthand properties do the rest.',
           why: 'Trivial to write, valuable to standardize: when every failure returns the same shape, clients write ONE error handler. The nesting under `error` leaves room for the envelope to grow (requestId, details array) without breaking existing consumers.',
         },
@@ -2696,6 +2756,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return { field: raw, dir: 'asc' };
             }
           `,
+          nudge: "A leading minus means descending; the rest of the string is the field.",
           hint: 'startsWith("-") decides the direction; slice(1) strips the prefix. Guard the degenerate inputs first.',
           why: 'The `-field` convention (borrowed from JSON:API) packs direction into one query param; parsing it into a typed `{ field, dir }` object at the boundary means the query-builder layer never string-matches again. The bare "-" guard is the kind of degenerate input fuzzers (and users) find immediately.',
         },
@@ -2712,6 +2773,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               args: [{ order_id: 8, user_id: 3, total_cents: 5, status: 'pending', internal_notes: '' }],
               expect: { id: 8, userId: 3, total: '0.05', status: 'pending' },
             },
+            { args: [{ order_id: 8, user_id: 3, total_cents: 0, status: 'pending', internal_notes: '' }], expect: { id: 8, userId: 3, total: '0.00', status: 'pending' }, label: 'zero total' },
           ],
           starter: code`
             type OrderRow = { order_id: number; user_id: number; total_cents: number; status: string; internal_notes: string };
@@ -2734,6 +2796,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               };
             }
           `,
+          nudge: "Rename the fields, format the total from cents, and leave out the notes.",
           hint: 'Rename, convert the money representation, pass status through, omit the notes.',
           why: 'A second mapper to cement the moves: rename (order_id → id), case-convert (user_id → userId), represent (cents → display string), pass through (status), omit (internal_notes). Every mapper you ever write is some combination of these five verbs.',
         },
@@ -2748,6 +2811,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           ],
           starter: 'export function apiOk<T>(data: T): { data: T; error: null } {\n  // your code here\n}\n',
           sol: 'export function apiOk<T>(data: T): { data: T; error: null } {\n  return { data, error: null };\n}',
+          nudge: "The envelope always has data and error keys; on success error is null.",
           hint: 'One object literal; the generic keeps the payload typed.',
           why: 'The success twin of errorBody: `{ data, error: null }` and `{ data: null, error: {...} }` give clients one unconditional shape to destructure. The literal type `error: null` (not `string | null`) tells TypeScript consumers that checking `error` truly discriminates the two envelopes.',
         },
@@ -2773,6 +2837,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
               return out;
             }
           `,
+          nudge: "Walk the allowed list and copy only the keys the body really has.",
           hint: 'It is pick, reframed: iterate the ALLOWLIST, copy only what exists.',
           why: 'This is `pick` wearing a security hat: an allowlist over a request body is what stops a client from PATCHing `role: "admin"` onto their own account (a mass-assignment vulnerability — the Rails world learned it the hard way). The `email: null` case matters: null is a legitimate "clear this field" patch and must survive, which is why the check is hasOwn, not truthiness.',
         },
@@ -2788,7 +2853,7 @@ The regex finds each underscore-plus-letter; the replacer swaps the pair for the
           language: 'ts',
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

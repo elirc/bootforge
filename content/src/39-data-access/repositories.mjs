@@ -74,7 +74,7 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
     prompt: 'A route handler calls `users.findByEmail(email)`. Which detail should the handler **not** need to know?',
     options: [
       'The table and column names, and that the query uses a `?` placeholder',
-      'That the method returns `null` when no user matches',
+      'That the method returns `null`, not `undefined`, when no user matches the id',
       'That the returned object has a `displayName` property',
       'That the method takes an email address',
     ],
@@ -108,7 +108,7 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
       { text: 'A missing row gives `undefined`. Callers would also get keys like `display_name` and `is_admin: 1`, so the column layout leaks into every handler.',
         question: 'Where should `display_name` become `displayName`?', options: ['In one mapping function inside the repository', 'In each route handler', 'In the SQL with `AS` in every query, plus the handlers'], answer: 0 },
       { text: 'Add `toUser(row)` inside the repository: rename keys, turn `is_admin` into `row.is_admin === 1`. Every method that returns users goes through it.',
-        question: 'What should the method return when the row is missing?', options: ['`null`, a single documented not-found value', '`undefined`, whatever the driver gives', '`{}` so callers never crash'], answer: 0 },
+        question: 'What should the method return when the row is missing?', options: ['`null`, a single documented not-found value', '`undefined`, whatever the driver happens to give back', '`{}` so callers never crash'], answer: 0 },
       { text: 'Final version: `const row = stmt.get(id); return row === undefined ? null : toUser(row);`. The caller sees a clean user object or `null`, nothing else.' },
     ],
     hints: ['Think about what the caller has to know at each step.'],
@@ -159,6 +159,13 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
         const u = mod.createUser(db, { email: 'eve@example.com', displayName: 'Eve', isAdmin: true }, '2026-07-02T00:00:00Z');
         assert.equal(u.isAdmin, false);
         assert.equal(plain(db.prepare('SELECT is_admin FROM users WHERE email = ?').get('eve@example.com')).is_admin, 0);`),
+      t('each insert gets its own id and stored createdAt', `${has('createUser')}${DB}
+        const a = mod.createUser(db, { email: 'a@x.io', displayName: 'A' }, 't1');
+        const b = mod.createUser(db, { email: 'b@x.io', displayName: 'B' }, 't2');
+        assert.deepStrictEqual([a.id, b.id], [5, 6]);
+        assert.equal(typeof b.id, 'number');
+        assert.deepStrictEqual(b, { id: 6, email: 'b@x.io', displayName: 'B', isAdmin: false, createdAt: 't2' });
+        assert.equal(plain(db.prepare('SELECT created_at FROM users WHERE id = 6').get()).created_at, 't2');`),
     ],
     hints: ['`run(...)` returns `{ lastInsertRowid }`.', 'List only the columns you mean to set; `is_admin` takes its default of 0.'],
     explanation: 'Naming the inserted columns explicitly is the defense against mass assignment: extra input fields simply have nowhere to go. Re-reading the row by `lastInsertRowid` returns exactly what the database stored, including defaults.',
@@ -215,8 +222,12 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
         assert.equal(plain(db.prepare('SELECT display_name FROM users WHERE id = 1').get()).display_name, 'Ada Lovelace', 'only user 2 changes');`),
       t('missing user returns false', `${has('updateDisplayName')}${DB}
         assert.strictEqual(mod.updateDisplayName(db, 99, 'Nobody'), false);`),
+      t('soft-deleted users are still rows; only that row changes', `${has('updateDisplayName')}${DB}
+        assert.strictEqual(mod.updateDisplayName(db, 3, 'Linus Torvalds'), true);
+        assert.deepStrictEqual(db.prepare('SELECT display_name FROM users ORDER BY id').all().map((r) => r.display_name), ['Ada Lovelace', 'Grace Hopper', 'Linus Torvalds', 'Margaret Hamilton']);
+        assert.strictEqual(mod.updateDisplayName(db, 1, 'Ada Lovelace'), true, 'an update to the same value still matched a row');`),
     ],
-    hints: ['`run()` returns an object with `changes`.'],
+    hints: ['`run()` returns an object with `changes`.', "Pass the name as a `?` parameter (names can contain quotes), and return `info.changes === 1` so a missing id gives `false`."],
     explanation: '`changes` tells you how many rows the statement touched, so the repository can report "not found" without a separate SELECT. One statement also avoids the gap between checking and writing.',
   }),
   fillEx({
@@ -254,8 +265,13 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
         const s = spy(db);
         assert.deepStrictEqual(mod.findUsersByIds(s, []), []);
         assert.equal(s.log.length, 0);`),
+      t('soft-deleted users are found too, mapped like the rest', `${has('findUsersByIds')}${DB}${SPY}
+        const s = spy(db);
+        assert.deepStrictEqual(mod.findUsersByIds(s, [3, 2]), [{ id: 3, email: 'linus@example.com', displayName: 'Linus T', isAdmin: false, createdAt: '2026-03-20T14:15:00Z' }, ${JSON.stringify(GRACE)}]);
+        assert.deepStrictEqual(mod.findUsersByIds(s, [98, 99]), []);
+        assert.equal(s.log.length, 2);`),
     ],
-    hints: ['Build one `?` per distinct id and spread the ids into `all(...)`.', 'SQL returns rows in any order; index them in a `Map` and walk your id list.', '`IN ()` is a syntax error, so return early for no ids.'],
+    hints: ['Build one `?` per distinct id and spread the ids into `all(...)`.', 'SQL returns rows in any order; index them in a `Map` and walk your id list.', 'Return early for no ids: there is nothing to load, and PostgreSQL and MySQL reject an empty `IN ()`.'],
     explanation: 'An `IN` list with one placeholder per id keeps every value parameterized. SQL does not promise any row order, so the repository restores the caller\'s order from a Map. This batch method is the building block for fixing N+1 queries later in the course.',
     skills: ['injection-defense', 'data-transformation'],
   }),
@@ -387,6 +403,16 @@ Line by line: \`toUser\` turns a database row into the object the rest of the ap
         assert.equal(repo.rename(2, 'javascript'), 'conflict');
         assert.equal(repo.rename(1, 'JAVASCRIPT'), 'ok', 'renaming to its own name is fine');
         assert.deepStrictEqual(repo.list(), [{ id: 1, name: 'javascript' }, { id: 2, name: 'ts' }]);`),
+      t('a conflicting rename changes nothing', `${has('createTagRepository')}
+        const { DatabaseSync } = await import('node:sqlite');
+        const db = new DatabaseSync(':memory:');
+        db.exec('CREATE TABLE tags (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE)');
+        const repo = mod.createTagRepository(db);
+        repo.findOrCreate('a'); repo.findOrCreate('b');
+        assert.equal(repo.rename(2, ' A '), 'conflict');
+        assert.deepStrictEqual(repo.list(), [{ id: 1, name: 'a' }, { id: 2, name: 'b' }]);
+        assert.deepStrictEqual(repo.findOrCreate('B'), { id: 2, name: 'b' });
+        assert.equal(db.prepare('SELECT COUNT(*) AS n FROM tags').get().n, 2);`),
     ],
     hints: ['Look the normalized name up first; insert only when it is missing.', 'For rename, a conflict is a row with the same name but a different id.'],
     explanation: 'This repeats the repository skills from the challenge in a new domain: normalization at the boundary, `lastInsertRowid` for new rows, and translating "unique name taken" into a result the caller understands. Returning a status string instead of throwing is another valid contract, as long as it is documented.',
@@ -529,6 +555,12 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
         assert.deepStrictEqual(mod.toRowPatch({ displayName: undefined }, cols), {});
         assert.throws(() => mod.toRowPatch({ displayname: 'typo' }, cols), /unknown field: displayname/);
         assert.throws(() => mod.toRowPatch({ toString: 'x' }, cols), /unknown field: toString/, 'inherited keys are not columns');`),
+      t('falsy values are kept; the input is not changed', `${has('toRowPatch')}
+        const cols = { displayName: 'display_name', tags: 'tags', views: 'views' };
+        const patch = { tags: [], displayName: '', views: 0 };
+        assert.deepStrictEqual(mod.toRowPatch(patch, cols), { tags: '[]', display_name: '', views: 0 });
+        assert.deepStrictEqual(patch, { tags: [], displayName: '', views: 0 });
+        assert.deepStrictEqual(mod.toRowPatch({}, cols), {});`),
     ],
     hints: ['Loop over `Object.entries(patch)`.', 'Use `Object.hasOwn(columns, key)` so inherited names like `toString` are not treated as columns.'],
     explanation: 'The column map doubles as an allowlist, so only known fields can ever reach SQL, and their names come from your code, not from the request. `undefined` means "not provided" while `null` means "clear this column", a distinction PATCH endpoints rely on.',
@@ -544,7 +576,7 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
       { text: 'Already the fakes differ: `Map#get` gives `undefined`. A test written against the fake (`=== undefined`) would pass, then the real repository returns `null` in production. Fix: `users.get(id) ?? null`.',
         question: 'A caller does `const u = repo.findById(1); u.displayName = "X";` then calls `findById(1)` again. What does the fake return?', options: ['The changed name, because it handed out its stored object', 'The original name', 'null'], answer: 0 },
       { text: 'The fake leaks its internal objects. SQLite always returns fresh objects, so the fake must return copies: `{ ...users.get(id) }`.',
-        question: 'How do you catch the next difference before it reaches production?', options: ['Write one contract test and run it against both implementations', 'Test only the fake, since it is faster', 'Read both implementations carefully'], answer: 0 },
+        question: 'How do you catch the next difference before it reaches production?', options: ['Write one contract test and run it against both implementations', 'Test only the fake, since it is faster and SQLite is already well tested', 'Read both implementations carefully'], answer: 0 },
       { text: 'A **contract test** is a function that takes a repository factory and asserts the shared behavior: `null` for missing, copies out, updates persist, admin never set by create. Run it against the SQLite repo and the fake; when both pass, the fake is safe to use.' },
     ],
     hints: ['Compare what `Map#get` and `stmt.get` return, then what each hands back.'],
@@ -676,6 +708,14 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
         updated.email = 'hacked';
         assert.deepStrictEqual(repo.findById(1), { id: 1, email: 'a@x.io', displayName: 'A2', isAdmin: false, createdAt: 't1' });
         assert.strictEqual(repo.update(9, { displayName: 'x' }), null);`),
+      t('update only applies the three fields and skips undefined', `${has('createMemoryUserRepo')}
+        const repo = mod.createMemoryUserRepo();
+        repo.create({ email: 'a@x.io', displayName: 'A' }, 't1');
+        repo.create({ email: 'b@x.io', displayName: 'B' }, 't2');
+        assert.deepStrictEqual(repo.update(1, { email: undefined, isAdmin: true, createdAt: 'hacked', id: 99 }), { id: 1, email: 'a@x.io', displayName: 'A', isAdmin: true, createdAt: 't1' });
+        assert.equal(repo.findByEmail('a@x.io').isAdmin, true);
+        assert.strictEqual(repo.findById(99), null);
+        assert.equal(repo.create({ email: 'c@x.io', displayName: 'C' }, 't3').id, 3);`),
     ],
     hints: ['Store your own object built from the input fields; never store the input itself.', 'Return `{ ...stored }` from every method.'],
     explanation: 'A real database never shares memory with its callers: every read builds new objects. A fake that hands out its stored objects lets tests pass while hiding mutation bugs, so copying on the way in and the way out is what makes it a faithful stand-in.',
@@ -752,6 +792,18 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
           try { await mod.checkUserRepoContract(base(opts)); } catch { threw = true; }
           assert.ok(threw, 'your contract test should fail the "' + name + '" repository');
         }`),
+      t('rejects string ids, wrong times, and broken email lookups', `${has('checkUserRepoContract')}
+        const make = (o = {}) => () => { const m = new Map(); let n = 1; const c = (u) => (u ? { ...u } : null);
+          return { create: ({ email, displayName }, now) => { const id = o.strId ? String(n++) : n++; const u = { id, email, displayName, isAdmin: false, createdAt: o.badTime ? 'now' : now }; m.set(u.id, u); return c(u); },
+            findById: (id) => c(m.get(id)),
+            findByEmail: (e) => { if (o.emailNever) return null; const u = [...m.values()].find((x) => x.email === e); return o.emailUndef && !u ? undefined : c(u); },
+            update: (id, p) => { const u = m.get(id); if (!u) return null; const before = { ...u }; if (p.displayName !== undefined) u.displayName = p.displayName; return o.stale ? before : c(u); } }; };
+        await mod.checkUserRepoContract(make());
+        for (const [name, opts] of [['string ids', { strId: true }], ['ignores now', { badTime: true }], ['findByEmail never finds', { emailNever: true }], ['undefined for a missing email', { emailUndef: true }], ['update returns the old user', { stale: true }]]) {
+          let threw = false;
+          try { await mod.checkUserRepoContract(make(opts)); } catch { threw = true; }
+          assert.ok(threw, 'your contract test should fail the "' + name + '" repository');
+        }`),
     ],
     hints: ['Create one user with `isAdmin: true` in the input, then check every rule against it.', 'Use `assert.strictEqual(x, null)` so `undefined` fails.', 'For copy semantics: mutate a result, then read again.'],
     explanation: 'A contract test asserts observable behavior only, so the same function judges a Map-backed fake and a SQLite repository. Each rule maps to a bug class: `undefined` vs `null`, aliasing, mass assignment, and lost writes. Running it against deliberately broken repositories proves the test can actually fail.',
@@ -785,6 +837,21 @@ Your app talks to a repository **interface**. A SQLite implementation runs in pr
           'number leaks into domain': { ...good, fromRow: (r) => ({ ...good.fromRow(r), isAdmin: r.is_admin }) },
           'createdAt dropped': { ...good, toRow: (u) => { const r = good.toRow(u); delete r.created_at; return r; } },
           'always false': { ...good, fromRow: (r) => ({ ...good.fromRow(r), isAdmin: r.is_admin === true }) },
+        };
+        for (const [name, m] of Object.entries(broken)) assert.throws(() => mod.checkUserMapper(m), undefined, 'should reject: ' + name);`),
+      t('accepts another correct mapper', `${has('checkUserMapper')}
+        const alt = { toRow: (u) => ({ id: u.id, email: u.email, display_name: u.displayName, is_admin: Number(u.isAdmin), created_at: u.createdAt }),
+          fromRow: (r) => ({ id: r.id, email: r.email, displayName: r.display_name, isAdmin: Boolean(r.is_admin), createdAt: r.created_at }) };
+        mod.checkUserMapper(alt);`),
+      t('rejects renamed, leaked, inverted, and dropped fields', `${has('checkUserMapper')}
+        const good = { toRow: (u) => ({ id: u.id, email: u.email, display_name: u.displayName, is_admin: u.isAdmin ? 1 : 0, created_at: u.createdAt }),
+          fromRow: (r) => ({ id: r.id, email: r.email, displayName: r.display_name, isAdmin: r.is_admin === 1, createdAt: r.created_at }) };
+        const broken = {
+          'camelCase column': { ...good, toRow: (u) => { const r = good.toRow(u); delete r.display_name; r.displayName = u.displayName; return r; } },
+          'extra column': { ...good, toRow: (u) => ({ ...good.toRow(u), deleted_at: null }) },
+          'inverted flag': { toRow: (u) => ({ ...good.toRow(u), is_admin: u.isAdmin ? 0 : 1 }), fromRow: (r) => ({ ...good.fromRow(r), isAdmin: r.is_admin === 0 }) },
+          'id dropped on read': { ...good, fromRow: (r) => { const u = good.fromRow(r); delete u.id; return u; } },
+          'always admin': { ...good, toRow: (u) => ({ ...good.toRow(u), is_admin: 1 }) },
         };
         for (const [name, m] of Object.entries(broken)) assert.throws(() => mod.checkUserMapper(m), undefined, 'should reject: ' + name);`),
     ],

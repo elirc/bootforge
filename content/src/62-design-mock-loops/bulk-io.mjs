@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN, coldAttempt } from './_mock.mjs';
 
 const M = 'bulk-io';
 
@@ -223,19 +223,19 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     steps: [
       { text: '**Requirements.** Upload CSVs up to 2M rows, import into the account, export any time. Hidden: row-level errors with a report, partial success, idempotent re-upload, crash-safe resume, fairness across tenants, consistent exports.',
         question: 'How does a 2 GB file reach the system?',
-        options: ['Directly from the browser to object storage with a signed URL', 'Through the API servers as a multipart upload', 'As a base64 JSON body'], answer: 0 },
+        options: ['Directly from the browser to object storage with a signed URL', 'Through the API servers as a multipart upload, streamed to disk', 'As a base64 JSON body'], answer: 0 },
       { text: '**Numbers.** 500 imports a day at p95 200k rows is about 100M rows a day. At 2,000 rows per second per worker, a p95 import takes under 2 minutes and the 2M-row worst case about 17 minutes; a handful of workers covers the day.',
         question: 'What is the unit of work a worker processes and checkpoints?',
-        options: ['A chunk of a few thousand rows', 'The whole file', 'A single row'], answer: 0 },
+        options: ['A chunk of a few thousand rows', 'The whole file at once, in memory', 'A single row'], answer: 0 },
       { text: '**Data.** `imports` (id, tenant, file key, mapping, status), `import_checkpoints` (import_id, chunk, created, updated, unchanged, errors) with primary key (import_id, chunk), `import_errors` (row number, field, message), and `contacts` with `UNIQUE (tenant_id, external_id)`.',
         question: 'The worker crashes halfway through chunk 600 of 1,000. What happens on restart?',
-        options: ['Chunk 600 was rolled back; the restart skips chunks with checkpoints and redoes 600', 'The import starts over from chunk 0', 'Chunk 600 is marked failed and skipped'], answer: 0 },
+        options: ['Chunk 600 was rolled back; the restart skips chunks with checkpoints and redoes 600', 'The import starts over from chunk 0', 'Chunk 600 is marked failed and skipped, and the import simply continues from chunk 601'], answer: 0 },
       { text: '**Flow.** Upload completes, the API creates the import and enqueues it. A worker streams the file, and per chunk: validate rows (course 48), upsert valid ones by external id, record errors, write the checkpoint, commit. Progress is the sum over checkpoints.',
         question: 'The same customer re-uploads the same file next week. What happens to their contacts?',
-        options: ['Every row matches by external id and is unchanged, so nothing is duplicated', 'All contacts are created again', 'The import is rejected as a duplicate file'], answer: 0 },
+        options: ['Every row matches by external id and is unchanged, so nothing is duplicated', 'All contacts are created again', 'The import is rejected as a duplicate file, because the file name is the same'], answer: 0 },
       { text: '**Fairness.** One tenant\'s 2M rows is 1,000 chunks. Chunks, not imports, are scheduled: each tenant has a concurrency cap (say 2 chunks at once) and workers pick the next chunk round-robin across tenants (courses 31 and 40 built this scheduler). Small imports finish quickly even during a giant one.',
         question: 'How should a 5M-row export see a consistent snapshot while users keep editing?',
-        options: ['Read with a fixed as-of point (a snapshot transaction or version filter) using keyset pagination', 'Use OFFSET pagination and accept duplicates', 'Lock the contacts table during the export'], answer: 0 },
+        options: ['Read with a fixed as-of point (a snapshot transaction or version filter) using keyset pagination', 'Use OFFSET pagination and accept duplicates, since the export is read-only and nobody will notice a few repeats', 'Lock the contacts table during the export'], answer: 0 },
       { text: '**Exports and wrap-up, senior extension.** Exports run as jobs (course 32\'s `run-export-job`): a keyset scan pinned to an as-of point writes the file to object storage and returns a signed, expiring link. Error reports contain customer data, so they get the same retention and access rules as the contacts. Name what you skipped: column-mapping UI, undo.' },
     ],
     hints: ['Upload path, chunk transaction, resume, fairness, export.'],
@@ -262,7 +262,7 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     cases: cases(chunksRef, [[10500, 2000, 100], [2000000, 1000, 8], [0, 1000, 10], [999, 1000, 10]]),
     starter: S('planChunks(totalRows, chunkSize, maxChunks)'),
     solution: SOL_CHUNKS,
-    hints: ['Pick the size first, then loop `start` from 0 by that size.'],
+    hints: ['Pick the size first, then loop `start` from 0 by that size.', "`size = Math.ceil(totalRows / chunkSize) > maxChunks ? Math.ceil(totalRows / maxChunks) : chunkSize`. Each chunk ends at `Math.min(start + size, totalRows)`, so the last one may be shorter."],
     explanation: 'Chunks bound the work lost to a crash and the length of each transaction. Capping their number (the test caps a 2M-row file at 8 chunks of 250,000; a production cap would be more like 500 chunks of 4,000) keeps the checkpoint table and the scheduler queue small for huge files while small files keep small, quick chunks.',
     skills: ['background-jobs'],
   }),
@@ -279,7 +279,7 @@ Line 1 makes replaying a row harmless: the second time it is "unchanged". Line 2
     ]),
     starter: S('resumeFrom(totalChunks, checkpoints, totalRows)'),
     solution: SOL_RESUME,
-    hints: ['A Map from chunk to rows handles duplicates and out-of-order finishes.'],
+    hints: ['A Map from chunk to rows handles duplicates and out-of-order finishes.', "Only `set` a chunk when the Map does not have it yet, so the first entry wins. `todo` is every chunk index from 0 to `totalChunks - 1` that is not in the Map; sum the Map's rows for the progress."],
     explanation: 'Resume state is derived entirely from durable checkpoints, never from worker memory, so any worker can pick up any import. Out-of-order completion is normal with parallel chunk workers: chunk 3 can be done while 2 is not, so "the last finished chunk" is the wrong cursor.',
     skills: ['background-jobs', 'idempotency'],
     reviewOf: ref(M, 'import-answer', 'resumable-import'),
@@ -523,13 +523,13 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     steps: [
       { text: 'Existing contact c7: `{ email: "ana@x.test", phone: "555-0100", title: "CTO" }`. The CSV row for c7: `{ email: "ana@x.test", phone: "", title: "CEO" }`. The import mode is upsert.',
         question: 'With the common default blank-cell policy, what changes?',
-        options: ['Only the title; the blank phone keeps the existing value', 'The title, and the phone is cleared', 'Nothing, because the email matches'], answer: 0 },
+        options: ['Only the title; the blank phone keeps the existing value', 'The title, and the phone is cleared because it is empty in the file', 'Nothing, because the email matches'], answer: 0 },
       { text: 'Blank means *keep* by default, so only `title` changes. A customer who really wants to clear phones chooses the *clear* policy explicitly in the import screen. The decision for each row is `update` with `fields: ["title"]`, and that field list goes into the change log.',
         question: 'Now the mode is add-only. What happens to c7?',
-        options: ['It is skipped as already existing', 'It is updated anyway', 'A second c7 is created'], answer: 0 },
+        options: ['It is skipped as already existing', 'It is updated anyway', 'A second c7 is created next to it'], answer: 0 },
       { text: 'Add-only skips existing rows (reason `exists`) and update-only skips unknown ones (reason `not-found`). Both skip reasons go to the import report, so the customer can see why 3,000 rows did nothing.',
         question: 'Where should the matching mode and blank policy be stored?',
-        options: ['On the import record, so a resumed or audited import uses the same rules', 'In the worker\'s environment variables', 'Nowhere; they are applied in the browser'], answer: 0 },
+        options: ['On the import record, so a resumed or audited import uses the same rules', 'In the worker\'s environment variables', 'Nowhere; they are applied in the browser before the file is ever uploaded'], answer: 0 },
       { text: 'The mode lives on the `imports` row next to the column mapping, so resume, undo and support all see the same rules the import ran with. This is the same pinning idea as the approval engine pinning a workflow version (case 6).' },
     ],
     hints: ['"Upsert" is three product decisions in a trench coat.'],
@@ -584,7 +584,7 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
     ]),
     starter: S('importEta(samples, totalRows)'),
     solution: SOL_ETA,
-    hints: ['Use the unrounded rate for the ETA.'],
+    hints: ['Use the unrounded rate for the ETA.', "The rate is `(last.rowsDone - first.rowsDone) / ((last.at - first.at) / 1000)`. Check `etaSec` in order: 0 when every row is done, `null` when the rate is 0 or there is one sample, else `Math.ceil(remaining / rate)`."],
     explanation: 'Because `rowsDone` comes from durable checkpoints, the progress bar survives worker crashes and never jumps backwards. A stalled import (no progress between samples) reports `null` instead of an infinite or made-up ETA, which is also the signal to alert on.',
     skills: ['observability'],
   }),
@@ -713,4 +713,4 @@ Walking backwards, \`c2\` comes first: the import set its phone to 999, but some
   }),
 ]);
 
-export default module_(M, 'Case 4: Bulk Import & Export', [importAnswer, importDeepDive]);
+export default module_(M, 'Case 4: Bulk Import & Export', [coldAttempt(importAnswer, 'Bulk import'), importAnswer, importDeepDive]);

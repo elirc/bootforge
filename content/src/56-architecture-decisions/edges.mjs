@@ -323,7 +323,7 @@ Line by line: a call finishes after its dependency finishes, plus one round trip
       { text: 'Refuse the single answer and split by consumer. Partners integrate from many languages and need a stable, documented contract.',
         question: 'What do partners get?', options: ['A versioned REST API with OpenAPI docs', 'Direct gRPC access to internal services', 'The mobile BFF'], answer: 0 },
       { text: 'Partners get REST: universal, cacheable for GETs, and easy to version (the gateway lesson covers how). The web app has dozens of screens with different shapes.',
-        question: 'What is a reasonable choice for the web app\'s screens?', options: ['GraphQL with persisted queries and cost limits, or the same REST API', 'gRPC from the browser', 'A separate database per screen'], answer: 0 },
+        question: 'What is a reasonable choice for the web app\'s screens?', options: ['GraphQL with persisted queries and cost limits, or the same REST API', 'gRPC from the browser', 'A separate database per screen, so each page reads exactly what it shows'], answer: 0 },
       { text: 'GraphQL fits many screen shapes if you add persisted queries (cacheable GETs) and cost limits; plain REST is also fine if screens map well to resources. Mobile sits on high-latency networks.',
         question: 'What does mobile get?', options: ['A thin BFF with one endpoint per screen', 'The partner REST API called ten times per screen', 'GraphQL with no limits'], answer: 0 },
       { text: 'A BFF turns the home screen\'s five device round trips into one. Internally, services talk gRPC for typed contracts. The senior close: "all of these sit on one domain model; the styles are adapters, not separate systems."' },
@@ -426,7 +426,7 @@ Line by line: a call finishes after its dependency finishes, plus one round trip
         return { depth, fields };
       }
     `,
-    hints: ['Recurse with the current depth as a parameter.'],
+    hints: ['Recurse with the current depth as a parameter.', "Write `walk(selections, depth)` that counts every selection, records the largest depth seen, and calls `walk(s.fields ?? [], depth + 1)`. Start with `walk(query, 1)`."],
     explanation: 'Depth and field count are the cheapest limits a GraphQL server can enforce before executing anything. They are not enough on their own: the 7-field query here looks small but its list arguments multiply it into thousands of resolver calls, which the challenge measures.',
     skills: ['recursion'],
     reviewOf: ref(M, 'api-style', 'query-cost'),
@@ -636,9 +636,9 @@ Line by line: personalization rules out shared caches, so personalized pages are
       { text: 'Classify each page by personalization, freshness and SEO. The home page is the same for everyone, changes weekly, and must be indexed.',
         question: 'How should the home page render?', options: ['SSG, rebuilt when marketing publishes', 'CSR behind a loading spinner', 'SSR on every request'], answer: 0 },
       { text: 'Home is SSG. Product pages are shared and indexable but there are 200,000 of them with changing prices: ISR with a short revalidation window. Search results depend on the query string and must be fresh and indexable.',
-        question: 'And the cart and dashboard?', options: ['CSR behind login, fetching from the API into a client query cache', 'SSG, since they look the same for everyone', 'ISR with a 1-minute window'], answer: 0 },
+        question: 'And the cart and dashboard?', options: ['CSR behind login, fetching from the API into a client query cache', 'SSG, since they look the same for everyone and rarely change at all', 'ISR with a 1-minute window'], answer: 0 },
       { text: 'Cart and dashboard are personalized with no SEO need: CSR. Their data goes through a query cache (stale-while-revalidate) and responses carry `Cache-Control: private`, never `public`, so no CDN stores them.',
-        question: 'Which cart action is a good candidate for an optimistic update?', options: ['Changing an item\'s quantity, rolled back if the server rejects it', 'Placing the order and charging the card', 'Applying a coupon whose validity the server decides'], answer: 0 },
+        question: 'Which cart action is a good candidate for an optimistic update?', options: ['Changing an item\'s quantity, rolled back if the server rejects it', 'Placing the order and charging the card', 'Applying a coupon code whose validity and discount the server decides'], answer: 0 },
       { text: 'Quantity changes are frequent and easy to revert, so show them immediately and reconcile; checkout and coupons wait for the server. Close with budgets: "product pages ship under 170 KB of JavaScript and render content in under 1.5 s on a mid-range phone, checked in CI." The budget turns "fast" into something a team can enforce.' },
     ],
     hints: ['Personalization, freshness, SEO, page count: in that order.'],
@@ -657,7 +657,8 @@ Line by line: personalization rules out shared caches, so personalized pages are
       '5. otherwise → `\'ISR\'`, `\'shared content: regenerate in the background\'`.\n\n' +
       'Return `[{ name, strategy, reason }]`.',
     fn: 'renderStrategy',
-    cases: [[SITE_PAGES], [[{ name: 'public-profile', personalized: true, seo: true, changesEveryMin: 5, pageCount: 1e6 }, { name: 'changelog', personalized: false, seo: true, changesEveryMin: 1440, pageCount: 300 }]]]
+    cases: [[SITE_PAGES], [[{ name: 'public-profile', personalized: true, seo: true, changesEveryMin: 5, pageCount: 1e6 }, { name: 'changelog', personalized: false, seo: true, changesEveryMin: 1440, pageCount: 300 }]],
+      [[{"name":"docs","personalized":false,"seo":true,"changesEveryMin":null,"pageCount":10000},{"name":"catalog","personalized":false,"seo":true,"changesEveryMin":null,"pageCount":10001},{"name":"prices","personalized":false,"seo":true,"changesEveryMin":1,"pageCount":50},{"name":"ticker","personalized":false,"seo":false,"changesEveryMin":0.5,"pageCount":1}]],]
       .map((args) => ({ args, expect: renderRef(...args) })),
     starter: S('renderStrategy(pages)'),
     solution: code`
@@ -673,7 +674,7 @@ Line by line: personalization rules out shared caches, so personalized pages are
         return pages.map((p) => ({ name: p.name, ...strategyFor(p) }));
       }
     `,
-    hints: ['Personalization decides first, because it rules out shared caches.'],
+    hints: ['Personalization decides first, because it rules out shared caches.', "Then test the remaining rules in the listed order and return at the first match. `changesEveryMin === null` means static, which is not the same as a small number."],
     explanation: 'Docs with 40,000 pages are static but too many to build every deploy, so they land on ISR, like the product pages. A public profile is personalized per subject but must be indexed, so it is server-rendered. Each answer comes with a reason you can say out loud.',
     skills: ['architecture-decisions'],
     reviewOf: ref(M, 'rendering-client-data', 'page-plan'),
@@ -699,6 +700,7 @@ Line by line: personalization rules out shared caches, so personalized pages are
       ].sort((a, b) => a.t - b.t), { product: { staleMs: 30000, maxAgeMs: 60000, sMaxAgeMs: 300000 }, cart: { staleMs: 5000, maxAgeMs: 0, sMaxAgeMs: null } }],
       [[{ t: 0, user: 'u', resource: 'r' }, { t: 100, user: 'u', resource: 'r' }, { t: 200, user: 'u', resource: 'r', reload: true }],
         { r: { staleMs: 50, maxAgeMs: 150, sMaxAgeMs: null } }],
+      [[{"t":0,"user":"ann","resource":"me"},{"t":10,"user":"bob","resource":"me"},{"t":20,"user":"ann","resource":"me","reload":true},{"t":22,"user":"ann","resource":"me"}],{"me":{"staleMs":5,"maxAgeMs":30,"sMaxAgeMs":null}}],
     ].map((args) => ({ args, expect: layersRef(...args) })),
     starter: S('cacheLayers(reads, policy)'),
     solution: code`
@@ -751,6 +753,7 @@ Line by line: personalization rules out shared caches, so personalized pages are
       [[{ path: '/', chunks: ['framework', 'app', 'hero'] }, { path: '/dashboard', chunks: ['framework', 'app', 'charts', 'grid', 'app'] }, { path: '/settings', chunks: ['framework', 'app', 'forms'] }],
         { framework: 45.2, app: 38.5, hero: 12, charts: 96.4, grid: 55, forms: 20.1 }, 170],
       [[{ path: '/a', chunks: ['core', 'big'] }, { path: '/b', chunks: ['core', 'big'] }], { core: 100, big: 90 }, 150],
+      [[{"path":"/a","chunks":["core","big","big"]},{"path":"/b","chunks":["core"]}],{"core":100,"big":60.25,"unused":5},90],
     ].map((args) => ({ args, expect: budgetRef(...args) })),
     starter: S('budgetReport(routes, chunks, budgetKb)'),
     solution: code`
@@ -771,7 +774,7 @@ Line by line: personalization rules out shared caches, so personalized pages are
         });
       }
     `,
-    hints: ['Compute the shared set once, before looking at individual routes.'],
+    hints: ['Compute the shared set once, before looking at individual routes.', "Deduplicate each route's chunks with a `Set` before summing. When a route is over budget, sort its non-shared chunks by size (largest first, then name) and take the first, or `null`."],
     explanation: 'The dashboard ships 235 KB against a 170 KB budget, and the charts chunk is the obvious lazy-load: render the grid first, load charts when they scroll into view. In the second case every chunk is shared, so there is nothing route-specific to defer; the fix is shrinking the shared code, a different conversation.',
     skills: ['architecture-decisions'],
   }),
@@ -1012,7 +1015,7 @@ Line by line: split each version into numeric parts, compare part by part, and l
       { text: 'Enforcing today blocks 10% of active users, too many. Ship a soft prompt first: versions below the recommended 4.2 see an upgrade banner.',
         question: 'Users on old versions upgrade at about 30% of the remainder per week. Roughly how many remain after 4 weeks?', options: ['About 2,400', 'About 7,000', 'About 0'], answer: 0 },
       { text: '10,000 x 0.7^4 is about 2,400 users, 2.4% of the base. If the product\'s acceptable block rate is 2%, one or two more weeks get there.',
-        question: 'What happens to the v1 endpoint during those weeks?', options: ['Version-aware routing keeps old clients on the legacy handler', 'It is deleted immediately', 'New clients are routed to it too'], answer: 0 },
+        question: 'What happens to the v1 endpoint during those weeks?', options: ['Version-aware routing keeps old clients on the legacy handler', 'It is deleted immediately', 'New clients are routed to it too, so the old version keeps its traffic'], answer: 0 },
       { text: 'Old versions keep routing to the legacy handler until the cutoff, then get 426 and a hard upgrade screen. The senior addition: check partner integrations separately (no prompts exist there), and put the cutoff date in the decision record with the block rate you accepted.' },
     ],
     hints: ['Measure, prompt, model the decay, then enforce.'],
@@ -1095,7 +1098,7 @@ Line by line: split each version into numeric parts, compare part by part, and l
         return best;
       }
     `,
-    hints: ['Walk versions oldest first, keeping a running total of users below the current one.'],
+    hints: ['Walk versions oldest first, keeping a running total of users below the current one.', "Compare versions part by part as numbers, so `4.10.0` sorts after `4.9.0`. Before adding a version's users to the running total, check whether dropping everything below it is within the limit."],
     explanation: 'Accepting 10% dropped users lets you require 4.2.0 (10% of users are below it); at 5% you can only require 3.12.1. Seeing which version each tolerance buys makes the trade-off concrete for product managers, who own the acceptable number.',
     skills: ['api-evolution'],
     reviewOf: ref(M, 'gateway-versioning', 'sunset-impact'),

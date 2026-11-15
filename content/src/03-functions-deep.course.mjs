@@ -4,6 +4,7 @@ import practiceLab from './03-functions-deep/practice-lab.mjs';
 
 export default {
   id: 'functions-deep',
+  strict: true,
   order: 3,
   title: 'Functions Deep Dive',
   description:

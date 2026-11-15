@@ -21,7 +21,9 @@ function UserList({ users }) {
 // users.map(...) produces an ARRAY of li elements; it lands in ul's children.
 \`\`\`
 
-In our object model, each \`<li key={u.id}>\` is \`{ type: 'li', props: { key: u.id }, children: [u.name] }\` — **the key is just a prop** on each element of the array.
+In our object model, each \`<li key={u.id}>\` is \`{ type: 'li', props: { key: u.id }, children: [u.name] }\`: for simplicity the model keeps \`key\` in \`props\`. **Real React does not.** \`key\` is a reserved attribute: React pulls it out of the props when it creates the element, stores it on the element itself (\`element.key\`), and uses it only to match children between renders. A component never receives it: if the map rendered \`<UserRow key={u.id} />\`, \`props.key\` inside \`UserRow\` would be \`undefined\`. If the row needs the id, pass it again under a normal name: \`<UserRow key={u.id} id={u.id} />\`.
+
+Two more conventions belong to this course's model, not to React: elements here are plain \`{ type, props, children }\` objects, and \`children\` is always an array. In React, \`props.children\` can be a single element, a string, an array or \`undefined\`, so library code treats it as opaque (or uses \`React.Children\` helpers) instead of assuming \`.map\` exists.
 
 Why keys? When the list re-renders after a change, React matches old and new children to update the DOM minimally. The key is each element's identity across renders. Two rules: keys must be **unique among siblings**, and **stable** — the same data must get the same key every render. Database ids are perfect. **Array indexes are not**: insert a row at the top and every index shifts, so React matches the wrong pairs — state like input text and checkboxes visibly attaches to the wrong rows.
 
@@ -39,36 +41,36 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
       prompt:
         'A todo list uses `key={index}`. The user types into an input inside todo #0, then a new todo is prepended. What happens?',
       options: [
-        'The typed text shows up in the NEW first todo',
-        'The typed text stays with the original todo, which is now in second place',
+        "The typed text shows in the new first todo, because index 0 moved",
+        'Nothing unusual — indexes are fine as keys as long as the list is not too long',
         'React throws a duplicate-key error',
         'The list refuses to re-render',
       ],
       answer: 0,
       explanation:
-        'Keys are identity. Prepending shifts every index, so React matches old key 0 to the new row. With index keys, "the element with key 0" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.',
+        'Keys are identity. With index keys, "the element with key 0" is whatever is first *now*, so React believes the old first row and the new first row are the same element and preserves its DOM state (the input text) in the wrong place. Stable ids make matching follow the data.',
     }),
     quiz({
       slug: 'quiz-key-rules',
       prompt: 'What must be true of keys?',
       options: [
-        'Unique among siblings and stable across renders',
-        'Globally unique across the whole application, so no two lists reuse a key',
+        'Unique among siblings and stable across renders, like a database id',
+        'Globally unique across the whole application, so no two lists share any keys',
         'Sequential integers starting at 0',
         'Strings only — numbers are invalid',
       ],
       answer: 0,
       explanation:
-        'Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; a database id is ideal.',
+        'Uniqueness is only required within one children array, and stability is what makes matching meaningful — Math.random() changes every render (everything remounts), indexes change on insert/reorder (state misattaches). Numbers are fine; ids are ideal.',
     }),
     quiz({
       slug: 'quiz-map-array-child',
       prompt: 'What does `{users.map((u) => <li key={u.id}>{u.name}</li>)}` put inside the `<ul>`?',
       options: [
-        'An array of li elements, flattened into the ul\'s children',
+        'An array of li elements, which is flattened into the ul\'s children',
         'A comma-separated string of names',
         'One li containing all the names',
-        "Nothing, until you join the array into one string with .join('')",
+        'Nothing until you convert it with .join()',
       ],
       answer: 0,
       explanation:
@@ -79,7 +81,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
       prompt: 'To show the 5 cheapest in-stock products, the idiomatic pipeline is:',
       options: [
         'filter(inStock) → copy-and-sort by price → slice(0, 5) → map to elements',
-        'map to elements first, then filter and sort those elements by their price props',
+        'map to elements first, then filter and sort the elements',
         'sort, then map, then filter, then slice',
         'Use a for loop — map cannot be combined with filter',
       ],
@@ -100,6 +102,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('li', { key: 'Ada' }, ['Ada']), el('li', { key: 'Grace' }, ['Grace'])],
             },
             { args: [[]], expect: [] },
+            { args: [["Ken","Grace"]], expect: [{"type":"li","props":{"key":"Ken"},"children":["Ken"]},{"type":"li","props":{"key":"Grace"},"children":["Grace"]}], label: 'another input' },
           ],
           sol: code`
             export function renderNames(names) {
@@ -107,6 +110,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'One map; the name serves as both key and content.',
+          hint2: "names.map((name) => ({ type: 'li', props: { key: name }, children: [name] }))",
           why: 'The value itself can be the key when values are unique and stable. Note the function returns the ARRAY — the caller decides which ul/ol to put it in.',
         },
         {
@@ -119,6 +123,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('li', { key: 7 }, ['Ada']), el('li', { key: 9 }, ['Linus'])],
             },
             { args: [[]], expect: [] },
+            { args: [[{"id":9,"name":"Ken"},{"id":7,"name":"Linus"}]], expect: [{"type":"li","props":{"key":9},"children":["Ken"]},{"type":"li","props":{"key":7},"children":["Linus"]}], label: 'another input' },
           ],
           sol: code`
             export function renderUsers(users) {
@@ -126,6 +131,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'key comes from u.id, content from u.name.',
+          hint2: "users.map((u) => ({ type: 'li', props: { key: u.id }, children: [u.name] }))",
           why: 'The canonical shape: database id as key, display field as content. The id is invisible to users but is what keeps React—and your sanity—straight when rows move.',
         },
         {
@@ -140,6 +146,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
                 el('option', { key: 2, value: 2, selected: true }, ['Two']),
               ],
             },
+            { args: [[{"id":2,"label":"Grace"},{"id":1,"label":"Ken"}],2], expect: [{"type":"option","props":{"key":2,"value":2,"selected":true},"children":["Grace"]},{"type":"option","props":{"key":1,"value":1,"selected":false},"children":["Ken"]}], label: 'another input' },
+            { args: [[{"id":1,"label":"Grace"},{"id":2,"label":"Linus"}],2], expect: [{"type":"option","props":{"key":1,"value":1,"selected":false},"children":["Grace"]},{"type":"option","props":{"key":2,"value":2,"selected":true},"children":["Linus"]}], label: 'another input' },
           ],
           sol: code`
             export function renderOptions(options, selectedId) {
@@ -151,6 +159,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Each option compares its own id against selectedId.',
+          hint2: "props: { key: o.id, value: o.id, selected: o.id === selectedId }, children: [o.label]",
           why: 'Rendering with reference data: every option derives a boolean from the one selectedId. A dropdown is a list where exactly one item knows it is chosen — computed per item, not stored per item.',
         },
         {
@@ -163,6 +172,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('li', { key: 1 }, ['Ada']), el('li', { key: 3 }, ['Cy'])],
             },
             { args: [[{ id: 1, name: 'Ada', active: false }]], expect: [] },
+            { args: [[{"id":3,"name":"Linus","active":false},{"id":2,"name":"Alan","active":true},{"id":1,"name":"Linus","active":false}]], expect: [{"type":"li","props":{"key":2},"children":["Alan"]}], label: 'another input' },
           ],
           sol: code`
             export function renderActive(users) {
@@ -172,6 +182,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'filter, then map — two small steps beat one clever one.',
+          hint2: "users.filter((u) => u.active).map((u) => ({ type: 'li', props: { key: u.id }, children: [u.name] }))",
           why: 'Filtered rows keep their original ids as keys — Cy stays key 3 even though he is now the second element. That is the stability property index keys lack, visible in miniature.',
         },
         {
@@ -183,6 +194,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[{ id: 1, name: 'Desk', cents: 9000 }, { id: 2, name: 'Pen', cents: 100 }, { id: 3, name: 'Mouse', cents: 2000 }]],
               expect: [el('div', { key: 2 }, ['Pen']), el('div', { key: 3 }, ['Mouse']), el('div', { key: 1 }, ['Desk'])],
             },
+            { args: [[{"id":3,"name":"Barbara","cents":2008},{"id":2,"name":"Linus","cents":107},{"id":1,"name":"Barbara","cents":9006}]], expect: [{"type":"div","props":{"key":2},"children":["Linus"]},{"type":"div","props":{"key":3},"children":["Barbara"]},{"type":"div","props":{"key":1},"children":["Barbara"]}], label: 'another input' },
+            { args: [[{"id":1,"name":"Ken","cents":9007},{"id":2,"name":"Margaret","cents":108},{"id":3,"name":"Ken","cents":2009}]], expect: [{"type":"div","props":{"key":2},"children":["Margaret"]},{"type":"div","props":{"key":3},"children":["Ken"]},{"type":"div","props":{"key":1},"children":["Ken"]}], label: 'another input' },
           ],
           sol: code`
             export function renderByPrice(products) {
@@ -192,6 +205,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Copy with [...products] before sorting — sort mutates in place.',
+          hint2: "[...products].sort((a, b) => a.cents - b.cents).map((p) => ({ type: 'div', props: { key: p.id }, children: [p.name] }))",
           why: 'sort() mutates, and props belong to the caller (lesson two!), so the spread-copy is mandatory, not stylistic. The tests verify order by the keys: 2, 3, 1 — identity travels with the data through the reorder.',
         },
         {
@@ -204,6 +218,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('li', { key: 1 }, ['a']), el('li', { key: 2 }, ['b'])],
             },
             { args: [[{ id: 1, title: 'a' }], 5], expect: [el('li', { key: 1 }, ['a'])] },
+            { args: [[{"id":3,"title":"c2"},{"id":2,"title":"b"},{"id":1,"title":"a2"}],2], expect: [{"type":"li","props":{"key":3},"children":["c2"]},{"type":"li","props":{"key":2},"children":["b"]}], label: 'another input' },
           ],
           sol: code`
             export function renderTopN(items, n) {
@@ -211,6 +226,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'slice(0, n) caps the list and copies — then map.',
+          hint2: "items.slice(0, n).map((it) => ({ type: 'li', props: { key: it.id }, children: [it.title] }))",
           why: 'slice is the polite cutter: non-mutating and forgiving when n exceeds the length. "Show the first N, with a See-all link" is this function plus a conditional from last lesson.',
         },
         {
@@ -223,6 +239,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('tr', { key: 1 }, [el('td', {}, ['Mouse']), el('td', {}, [2])])],
             },
             { args: [[]], expect: [] },
+            { args: [[{"id":1,"item":"Margaret","qty":8}]], expect: [{"type":"tr","props":{"key":1},"children":[{"type":"td","props":{},"children":["Margaret"]},{"type":"td","props":{},"children":[8]}]}], label: 'another input' },
           ],
           sol: code`
             export function renderRows(orders) {
@@ -237,6 +254,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Each mapped element is itself a small tree — tr containing two tds.',
+          hint2: "rows.map((r) => ({ type: 'tr', props: { key: r.id }, children: [td(r.item), td(r.qty)] })) with td = (v) => ({ type: 'td', props: {}, children: [v] }).",
           why: 'Mapping to structured elements, not just text rows: each datum becomes a subtree. Every data table is this, column by column. The key sits on the OUTERMOST element of each repeated unit — the tr, not the tds.',
         },
         {
@@ -255,8 +273,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               return tags.map((tag) => ({ type: 'span', props: { key: tag, className: 'tag' }, children: [tag] }));
             }
           `,
-          hint: 'key and className live side by side in props.',
-          why: 'key coexists with ordinary props in the same object — it is only special to the reconciler, not to the data structure. Tag chips, pill filters, breadcrumbs: all this one-liner.',
+          hint: 'In this course model, key and className live side by side in props.',
+          why: 'In this course model, key sits in props next to className. Real React separates them: it lifts key out of props onto the element and keeps it for the reconciler, so the span (or a component) only ever receives className. Tag chips, pill filters, breadcrumbs: all this one-liner.',
         },
         {
           slug: 'dedupe-tags',
@@ -268,6 +286,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: [el('span', { key: 'js', className: 'tag' }, ['js']), el('span', { key: 'sql', className: 'tag' }, ['sql'])],
             },
             { args: [['a', 'a', 'a']], expect: [el('span', { key: 'a', className: 'tag' }, ['a'])] },
+            { args: [["js","sql2","js"]], expect: [{"type":"span","props":{"key":"js","className":"tag"},"children":["js"]},{"type":"span","props":{"key":"sql2","className":"tag"},"children":["sql2"]}], label: 'another input' },
           ],
           sol: code`
             export function renderUniqueTags(tags) {
@@ -275,6 +294,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'new Set(tags) deduplicates; spread it back to an array.',
+          hint2: "[...new Set(tags)].map((t) => ({ type: 'span', props: { key: t, className: 'tag' }, children: [t] }))",
           why: 'Duplicate values mean duplicate keys — React warns because matching becomes ambiguous. The cure lives in the data stage (Set), not the render stage: by the time you map, every item should already be identity-worthy.',
         },
         {
@@ -286,6 +306,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[{ id: 9, title: 'Setup' }, { id: 4, title: 'Deploy' }]],
               expect: [el('li', { key: 9 }, ['1. Setup']), el('li', { key: 4 }, ['2. Deploy'])],
             },
+            { args: [[{"id":4,"title":"Alan"},{"id":9,"title":"Barbara"}]], expect: [{"type":"li","props":{"key":4},"children":["1. Alan"]},{"type":"li","props":{"key":9},"children":["2. Barbara"]}], label: 'another input' },
+            { args: [[{"id":9,"title":"Ken"},{"id":4,"title":"Barbara"}]], expect: [{"type":"li","props":{"key":9},"children":["1. Ken"]},{"type":"li","props":{"key":4},"children":["2. Barbara"]}], label: 'another input' },
           ],
           sol: code`
             export function renderNumbered(items) {
@@ -297,6 +319,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: "map's second argument is the index — use it in the text, not the key.",
+          hint2: "items.map((it, i) => ({ type: 'li', props: { key: it.id }, children: [(i + 1) + '. ' + it.title] }))",
           why: 'The index is honest data about the CURRENT render (position on screen) and dishonest identity across renders. Using it for the visible number while keying by id is exactly the right division of labor.',
         },
         {
@@ -309,6 +332,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               expect: el('ul', {}, [el('li', { key: 1 }, ['Hi'])]),
             },
             { args: [[]], expect: el('p', { className: 'empty' }, ['No messages']) },
+            { args: [[{"id":1,"subject":"Grace"}]], expect: {"type":"ul","props":{},"children":[{"type":"li","props":{"key":1},"children":["Grace"]}]}, label: 'another input' },
           ],
           sol: code`
             export function renderInbox(messages) {
@@ -322,6 +346,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               };
             }
           `,
+          nudge: "An empty inbox renders a different element from a list of messages; decide that first.",
           hint: 'Guard on length === 0 before mapping — lists and conditionals compose.',
           why: 'An empty array maps to an empty ul: technically correct, visually broken ("is it loading? did it crash?"). Explicit empty states are a hallmark of finished UIs, and they are just last lesson\'s guard clause sitting in front of this lesson\'s map.',
         },
@@ -337,6 +362,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
                 el('li', { key: 2 }, ['Nuts', el('ul', {}, [])]),
               ]),
             },
+            { args: [[{"id":2,"name":"Barbara","items":[]},{"id":1,"name":"Alan","items":["plum2","apple"]}]], expect: {"type":"ul","props":{},"children":[{"type":"li","props":{"key":2},"children":["Barbara",{"type":"ul","props":{},"children":[]}]},{"type":"li","props":{"key":1},"children":["Alan",{"type":"ul","props":{},"children":[{"type":"li","props":{"key":"plum2"},"children":["plum2"]},{"type":"li","props":{"key":"apple"},"children":["apple"]}]}]}]}, label: 'another input' },
+            { args: [[{"id":1,"name":"Barbara","items":["apple2","plum"]},{"id":2,"name":"Ken","items":[]}]], expect: {"type":"ul","props":{},"children":[{"type":"li","props":{"key":1},"children":["Barbara",{"type":"ul","props":{},"children":[{"type":"li","props":{"key":"apple2"},"children":["apple2"]},{"type":"li","props":{"key":"plum"},"children":["plum"]}]}]},{"type":"li","props":{"key":2},"children":["Ken",{"type":"ul","props":{},"children":[]}]}]}, label: 'another input' },
           ],
           sol: code`
             export function renderCategories(categories) {
@@ -354,6 +381,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               };
             }
           `,
+          nudge: "Each category becomes an li holding its name and a nested ul of its items.",
           hint: 'A map inside a map — the inner one builds each category\'s item list.',
           why: 'Nested lists are nested maps, and each level has its own sibling scope for keys: category ids at the outer level, item strings inside each category. Keys never need to be unique across levels — only among siblings.',
         },
@@ -366,6 +394,8 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[{ id: 1, text: 'Ship', done: true }, { id: 2, text: 'Test', done: false }]],
               expect: [el('li', { key: 1, className: 'todo done' }, ['Ship']), el('li', { key: 2, className: 'todo' }, ['Test'])],
             },
+            { args: [[{"id":2,"text":"Grace","done":true},{"id":1,"text":"Ken","done":false}]], expect: [{"type":"li","props":{"key":2,"className":"todo done"},"children":["Grace"]},{"type":"li","props":{"key":1,"className":"todo"},"children":["Ken"]}], label: 'another input' },
+            { args: [[{"id":1,"text":"Grace","done":false},{"id":2,"text":"Linus","done":true}]], expect: [{"type":"li","props":{"key":1,"className":"todo"},"children":["Grace"]},{"type":"li","props":{"key":2,"className":"todo done"},"children":["Linus"]}], label: 'another input' },
           ],
           sol: code`
             export function renderChecklist(todos) {
@@ -377,6 +407,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'A ternary per item picks the className.',
+          hint2: "className: t.done ? 'todo done' : 'todo', key: t.id, children: [t.text]",
           why: 'Per-item conditional rendering inside a map — the two lessons compose without friction because both are just expressions. Every row independently derives its look from its own datum.',
         },
         {
@@ -396,6 +427,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[{ id: 1, name: 'A' }], 2],
               expect: [el('span', { key: 1, className: 'avatar' }, ['A'])],
             },
+            { args: [[{"id":3,"name":"C2"},{"id":2,"name":"B b"},{"id":1,"name":"A2"}],2], expect: [{"type":"span","props":{"key":3,"className":"avatar"},"children":["C2"]},{"type":"span","props":{"key":2,"className":"avatar"},"children":["B b"]},{"type":"span","props":{"key":"more","className":"avatar more"},"children":["+1"]}], label: 'another input' },
           ],
           sol: code`
             export function renderAvatars(users, max) {
@@ -411,6 +443,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               return shown;
             }
           `,
+          nudge: "Show at most max avatars, then one extra chip that counts the hidden ones, only when some are hidden.",
           hint: 'slice + map for the visible ones; conditionally push the overflow chip.',
           why: 'The facepile widget from every project-management app: a capped map plus one synthetic element. The overflow chip gets its own constant key ("more") — synthetic elements need identities too, they just don\'t come from data.',
         },
@@ -427,6 +460,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[{ id: 1, title: 'SQL Basics' }, { id: 2, title: 'React Keys' }], ''],
               expect: [el('li', { key: 1 }, ['SQL Basics']), el('li', { key: 2 }, ['React Keys'])],
             },
+            { args: [[{"id":2,"title":"React Keys b"},{"id":1,"title":"SQL Basics2"}],"sql2"], expect: [], label: 'another input' },
           ],
           sol: code`
             export function renderMatching(items, query) {
@@ -437,6 +471,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Lowercase both sides once; includes("") is true for every string, so the empty query needs no special case.',
+          hint2: "const q = query.toLowerCase(); items.filter((it) => it.title.toLowerCase().includes(q)).map(...)",
           why: 'Live search is filter-before-map with normalized case. The pleasant surprise: `"anything".includes("")` is true, so the empty-query behavior falls out of the definition instead of needing a branch.',
         },
         {
@@ -452,6 +487,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               ],
             },
             { args: [{}], expect: [] },
+            { args: [{"theme":"dark","lang":"en2"}], expect: [{"type":"div","props":{"key":"theme","className":"row"},"children":["theme",": ","dark"]},{"type":"div","props":{"key":"lang","className":"row"},"children":["lang",": ","en2"]}], label: 'another input' },
           ],
           sol: code`
             export function renderSettings(settings) {
@@ -463,6 +499,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Object.entries gives [key, value] pairs to map over; the object key doubles as the React key.',
+          hint2: "Object.entries(settings).map(([k, v]) => ({ type: 'div', props: { key: k, className: 'row' }, children: [k, ': ', v] }))",
           why: 'Objects render via entries — and an object key is the perfect React key, unique by construction. Several string children in a row are normal; the renderer concatenates them visually.',
         },
         {
@@ -481,6 +518,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
               args: [[]],
               expect: el('div', { className: 'columns' }, [el('ul', {}, []), el('ul', {}, [])]),
             },
+            { args: [[{"id":3,"name":"c2"},{"id":2,"name":"b"},{"id":1,"name":"a2"}]], expect: {"type":"div","props":{"className":"columns"},"children":[{"type":"ul","props":{},"children":[{"type":"li","props":{"key":3},"children":["c2"]},{"type":"li","props":{"key":2},"children":["b"]}]},{"type":"ul","props":{},"children":[{"type":"li","props":{"key":1},"children":["a2"]}]}]}, label: 'another input' },
           ],
           sol: code`
             export function renderTwoColumns(items) {
@@ -497,6 +535,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
             }
           `,
           hint: 'Math.ceil(length / 2) is the split point; slice twice, map with a shared helper.',
+          hint2: "const mid = Math.ceil(items.length / 2); left = items.slice(0, mid), right = items.slice(mid).",
           why: 'Layout-driven data splitting: one array feeds two sibling lists, and a shared li() helper keeps both halves rendering identically. Items keep their id keys in whichever column they land — identity is independent of position, which is the whole keys lesson.',
         },
       ],
@@ -510,7 +549,7 @@ Transformations come *before* the map: \`items.filter(...)\` to drop rows, \`[..
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

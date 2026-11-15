@@ -9,6 +9,7 @@ import practiceLab from './56-architecture-decisions/practice-lab.mjs';
 export default {
   id: 'architecture-decisions',
   order: 56,
+  strict: true,
   track: 'architecture',
   title: 'Architecture Decisions & Boundaries',
   description:

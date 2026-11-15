@@ -27,7 +27,7 @@ function Card({ title, children }) {
 }
 \`\`\`
 
-Walking through it: whatever the caller nests between \`<Card>\` and \`</Card>\` arrives as an array of already-built elements in \`props.children\`. Card never inspects them — it just places them into its own tree (here, spread into the card-body's children). **In this course, \`children\` is always an array of elements/strings**, and "placing children" means using that array (or spreading it) as some node's children.
+Walking through it: whatever the caller nests between \`<Card>\` and \`</Card>\` arrives as an array of already-built elements in \`props.children\`. Card never inspects them — it just places them into its own tree (here, spread into the card-body's children). **In this course, \`children\` is always an array of elements/strings**, and "placing children" means using that array (or spreading it) as some node's children. That is a convention of the course model, not a React guarantee: in React, \`props.children\` may be one element, a string, an array or \`undefined\`, and \`React.Children.map\`/\`toArray\` exist for code that must iterate it.
 
 Because elements are plain values, they can also travel through *any* prop, not just children — a \`header\` slot, a \`footer\` slot, an \`icon\` prop. And since components are plain functions, a component can be passed as a prop too and called by the receiver. This is **composition**: big UIs assembled from small parts that each own one job, instead of one component with thirty options.
 
@@ -42,10 +42,10 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-children-prop',
       prompt: 'What does `<Wrapper><p>Hi</p><p>Yo</p></Wrapper>` pass to Wrapper?',
       options: [
-        'Props holding the two built p elements as children: `Wrapper({ children: [pHi, pYo] })`',
+        'Props whose children are the two built p elements',
         'The raw JSX text "<p>Hi</p><p>Yo</p>" for Wrapper to parse',
         'Nothing — nested tags render automatically after Wrapper',
-        'Two separate calls, `Wrapper({ children: pHi })` and `Wrapper({ children: pYo })`, one per child',
+        'Two separate Wrapper calls, one per child',
       ],
       answer: 0,
       explanation:
@@ -55,20 +55,20 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-slots',
       prompt: 'Besides children, can an element be passed in a regular prop, like `<Panel header={<h1>Hi</h1>} />`?',
       options: [
-        'Yes, elements are plain values, so any prop can carry one',
-        'No: only the children prop may hold elements; other props must carry data',
-        'Only if the prop is named with a capital letter',
+        'Yes: elements are plain values, so any prop can carry one',
+        'No — elements may only travel via children',
+        'Only if the prop is named with a capital letter, like a component would be',
         'Only strings can be props',
       ],
       answer: 0,
       explanation:
-        'An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots, which is how header/footer/sidebar layouts are built.',
+        'An element is just an object, so `header={<h1>Hi</h1>}` puts a tree in props.header exactly like a number or string would travel. children is merely the prop with syntactic sugar. Multiple named element props = multiple slots.',
     }),
     quiz({
       slug: 'quiz-composition-why',
       prompt: 'Your Card needs a different footer on 2 of 14 screens. The composition-minded fix?',
       options: [
-        'Give Card a footer slot prop; each screen passes its own footer',
+        'Give Card a footer slot prop and let each screen fill it',
         'Add showFooterVariantB and showFooterVariantC boolean props to Card',
         'Copy Card into CardB and CardC',
         'Read the current URL inside Card to pick a footer',
@@ -81,9 +81,9 @@ Because elements are plain values, they can also travel through *any* prop, not 
       slug: 'quiz-children-placement',
       prompt: 'Inside Card, what does `<div className="card-body">{children}</div>` do with the children array?',
       options: [
-        "Renders the caller's elements inside the card-body div, in order",
+        "The caller's elements render inside the card-body div, in order",
         'Converts the children to a string of HTML',
-        'Renders the children right after the card-body div, as its siblings in the parent',
+        'Renders the children before the div, as siblings of it rather than inside it',
         'Throws — arrays cannot be element children',
       ],
       answer: 0,
@@ -109,6 +109,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
               args: [{ title: 'Empty', children: [] }],
               expect: el('div', { className: 'card' }, [el('h2', {}, ['Empty']), el('div', { className: 'card-body' }, [])]),
             },
+            { args: [{"title":"Linus","children":[{"type":"p","props":{},"children":["42 users2"]}]}], expect: {"type":"div","props":{"className":"card"},"children":[{"type":"h2","props":{},"children":["Linus"]},{"type":"div","props":{"className":"card-body"},"children":[{"type":"p","props":{},"children":["42 users2"]}]}]}, label: 'another input' },
           ],
           sol: code`
             export function Card({ title, children }) {
@@ -122,6 +123,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
               };
             }
           `,
+          nudge: "Card does not look inside children; it places the array as the children of its body div.",
           hint: 'The children array plugs straight in as the card-body div\'s children.',
           why: 'The signature container component: it owns the frame (card, title bar, body wrapper) and adopts whatever content arrives. Note `children` is used as-is — shorthand property syntax even lets you write `children` bare.',
         },
@@ -135,6 +137,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
               expect: el('div', { className: 'container' }, [el('h1', {}, ['Hi']), el('p', {}, ['There'])]),
             },
             { args: [{ children: ['just text'] }], expect: el('div', { className: 'container' }, ['just text']) },
+            { args: [{"children":[{"type":"p","props":{},"children":["Ken"]},{"type":"h1","props":{},"children":["Linus"]}]}], expect: {"type":"div","props":{"className":"container"},"children":[{"type":"p","props":{},"children":["Ken"]},{"type":"h1","props":{},"children":["Linus"]}]}, label: 'another input' },
           ],
           sol: code`
             export function Container({ children }) {
@@ -142,6 +145,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
             }
           `,
           hint: 'One div, the children passed through untouched.',
+          hint2: "return { type: 'div', props: { className: 'container' }, children };",
           why: 'The minimal wrapper — it exists purely to attach layout styling around arbitrary content. Dozens of these (Container, Stack, Row, Spacer) make up real design systems; all of them are this three-liner with different classNames.',
         },
         {
@@ -154,6 +158,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
               expect: el('section', {}, [el('h3', {}, ['Notes']), el('p', {}, ['a']), el('p', {}, ['b'])]),
             },
             { args: [{ heading: 'Empty', children: [] }], expect: el('section', {}, [el('h3', {}, ['Empty'])]) },
+            { args: [{"heading":"Linus","children":[{"type":"p","props":{},"children":["a2"]},{"type":"p","props":{},"children":["b"]}]}], expect: {"type":"section","props":{},"children":[{"type":"h3","props":{},"children":["Linus"]},{"type":"p","props":{},"children":["a2"]},{"type":"p","props":{},"children":["b"]}]}, label: 'another input' },
           ],
           sol: code`
             export function Section({ heading, children }) {
@@ -165,6 +170,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
             }
           `,
           hint: 'Spread: [headingElement, ...children].',
+          hint2: "children: [{ type: 'h3', props: {}, children: [heading] }, ...children]",
           why: 'Contrast with Card: here children are spread as *siblings* of the heading rather than nested in a wrapper. Whether to wrap or splice is a layout decision, and spread syntax makes the splice explicit.',
         },
         {
@@ -177,6 +183,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
               expect: el('ul', {}, [el('li', {}, [el('span', {}, ['one'])]), el('li', {}, [el('span', {}, ['two'])])]),
             },
             { args: [{ children: [] }], expect: el('ul', {}, []) },
+            { args: [{"children":[{"type":"span","props":{},"children":["two2"]},{"type":"span","props":{},"children":["one"]}]}], expect: {"type":"ul","props":{},"children":[{"type":"li","props":{},"children":[{"type":"span","props":{},"children":["two2"]}]},{"type":"li","props":{},"children":[{"type":"span","props":{},"children":["one"]}]}]}, label: 'another input' },
           ],
           sol: code`
             export function List({ children }) {
@@ -188,7 +195,8 @@ Because elements are plain values, they can also travel through *any* prop, not 
             }
           `,
           hint: 'map over the children, producing one li element per child.',
-          why: 'Components can transform children, not only place them — here enforcing the ul>li invariant so callers never ship invalid list markup. children.map is legitimate because children is just an array.',
+          hint2: "children: children.map((child) => ({ type: 'li', props: {}, children: [child] }))",
+          why: 'Components can transform children, not only place them — here enforcing the ul>li invariant so callers never ship invalid list markup. children.map is legitimate here because the course model makes children an array; in real React you would use React.Children.map, since props.children may be a single element.',
         },
         {
           slug: 'toolbar',
@@ -221,6 +229,8 @@ Because elements are plain values, they can also travel through *any* prop, not 
                 el('div', { className: 'panel-body' }, [el('p', {}, ['body'])]),
               ]),
             },
+            { args: [{"header":{"type":"h1","props":{},"children":["Linus"]},"children":[{"type":"p","props":{},"children":["body2"]}]}], expect: {"type":"div","props":{"className":"panel"},"children":[{"type":"div","props":{"className":"panel-header"},"children":[{"type":"h1","props":{},"children":["Linus"]}]},{"type":"div","props":{"className":"panel-body"},"children":[{"type":"p","props":{},"children":["body2"]}]}]}, label: 'another input' },
+            { args: [{"header":{"type":"h1","props":{},"children":["Margaret"]},"children":[{"type":"p","props":{},"children":["body"]}]}], expect: {"type":"div","props":{"className":"panel"},"children":[{"type":"div","props":{"className":"panel-header"},"children":[{"type":"h1","props":{},"children":["Margaret"]}]},{"type":"div","props":{"className":"panel-body"},"children":[{"type":"p","props":{},"children":["body"]}]}]}, label: 'another input' },
           ],
           sol: code`
             export function Panel({ header, children }) {
@@ -235,6 +245,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
             }
           `,
           hint: 'header is ONE element → wrap it in an array; children is already an array.',
+          hint2: "Two wrapper divs: panel-header with [header], then panel-body with children.",
           why: 'Two slots, two conventions: named element props (header) arrive as single elements and need [wrapping]; children is already an array. Multi-slot components like this are how page templates expose their regions.',
         },
         {
@@ -277,6 +288,8 @@ Because elements are plain values, they can also travel through *any* prop, not 
                 el('input', { id: 'n' }, []),
               ]),
             },
+            { args: [{"label":"Alan","children":[{"type":"input","props":{"id":"n"},"children":[]}]}], expect: {"type":"div","props":{"className":"field"},"children":[{"type":"span","props":{"className":"label"},"children":["Alan"]},{"type":"input","props":{"id":"n"},"children":[]}]}, label: 'another input' },
+            { args: [{"label":"Barbara","children":[{"type":"input","props":{"id":"n"},"children":[]}]}], expect: {"type":"div","props":{"className":"field"},"children":[{"type":"span","props":{"className":"label"},"children":["Barbara"]},{"type":"input","props":{"id":"n"},"children":[]}]}, label: 'another input' },
           ],
           sol: code`
             export function Labeled({ label, children }) {
@@ -288,6 +301,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
             }
           `,
           hint: 'Same spread pattern as Section.',
+          hint2: "children: [{ type: 'span', props: { className: 'label' }, children: [label] }, ...children]",
           why: 'A form-row wrapper: the label is the component\'s own contribution, the control is whatever the caller nests. Every form library you will meet has this exact component under some name.',
         },
         {
@@ -330,12 +344,14 @@ Because elements are plain values, they can also travel through *any* prop, not 
               expect: el('div', {}, [el('span', {}, ['*']), el('span', {}, ['*']), el('span', {}, ['*'])]),
             },
             { args: [{ times: 0, child: el('span', {}, ['*']) }], expect: el('div', {}, []) },
+            { args: [{"times":7,"child":{"type":"span","props":{},"children":["*2"]}}], expect: {"type":"div","props":{},"children":[{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]},{"type":"span","props":{},"children":["*2"]}]}, label: 'another input' },
           ],
           sol: code`
             export function Repeat({ times, child }) {
               return { type: 'div', props: {}, children: Array(times).fill(child) };
             }
           `,
+          nudge: "The result holds the same child element `times` times inside one div.",
           hint: 'Array(times).fill(child).',
           why: 'Because elements are values, the SAME element object can appear many times in a tree — descriptions are cheap and shareable (star ratings, skeleton rows). Try that with live DOM nodes and they would physically move; descriptions just repeat.',
         },
@@ -420,7 +436,7 @@ Because elements are plain values, they can also travel through *any* prop, not 
           difficulty: 2,
           starter: `export function ${p.fn}(/* props */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -480,6 +496,7 @@ assert.deepStrictEqual(got.children[0].children, [{ type: 'em', props: { classNa
 assert.deepStrictEqual(got.children[1].children, ['2']);
 `,
         },
+        { name: 'renderTitle is called once, with the item itself', code: "const calls = []; const item = { id: 42, name: 'Lamp' }; const el = mod.ItemShell({ item, renderTitle: (it) => { calls.push(it); return { type: 'b', props: {}, children: [it.name] }; } }); assert.equal(calls.length, 1); assert.equal(calls[0], item); assert.deepStrictEqual(el.children[1], { type: 'div', props: { className: 'item-meta' }, children: ['42'] });" },
       ],
       hints: [
         'renderTitle is just a function prop — invoke it with the item and use the returned element.',
@@ -535,6 +552,7 @@ ${ELEMENT_SPEC}`,
             el('footer', {}, ['© Linus']),
           ]),
         },
+        { args: [{"user":{"name":"Grace"},"posts":["First!2","SQL rocks b"]}], expect: {"type":"div","props":{"className":"page"},"children":[{"type":"header","props":{},"children":[{"type":"h1","props":{},"children":["Grace"]}]},{"type":"main","props":{},"children":[{"type":"div","props":{"className":"card"},"children":[{"type":"h2","props":{},"children":["Posts"]},{"type":"div","props":{"className":"card-body"},"children":[{"type":"ul","props":{},"children":[{"type":"li","props":{},"children":["First!2"]},{"type":"li","props":{},"children":["SQL rocks b"]}]}]}]}]},{"type":"footer","props":{},"children":["© Grace"]}]}, label: 'another input' },
       ],
       difficulty: 3,
       starter: code`

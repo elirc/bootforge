@@ -1,0 +1,48 @@
+/* ---- Project workspace (wave 17) ---- */
+.workspace-list { list-style: none; padding: 0; display: grid; gap: 12px; }
+.workspace-list h2 { margin: 0 0 4px; font-size: 1.15rem; }
+.workspace-list progress { width: 100%; max-width: 320px; }
+
+.milestone-steps { list-style: none; padding: 0; margin: 12px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.milestone-step {
+  border: 1px solid var(--border); background: var(--bg2); color: var(--text); border-radius: var(--radius);
+  padding: 6px 12px; font: inherit; cursor: pointer; min-height: 36px;
+}
+.milestone-step.active { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.milestone-step.done span { color: var(--green); font-weight: 700; }
+.milestone-step:disabled { cursor: not-allowed; color: var(--muted); }
+
+.workspace-grid { display: grid; grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+.workspace-brief h2 { margin-top: 0; }
+.workspace-tests summary { cursor: pointer; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; }
+.workspace-tests pre { max-height: 320px; overflow: auto; }
+
+.workspace-editor { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: 12px; min-width: 0; }
+.workspace-files { min-width: 0; }
+.file-list { list-style: none; padding: 0; margin: 0 0 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg2); }
+.file-list li { display: flex; align-items: center; gap: 4px; padding: 2px 8px; border-bottom: 1px solid var(--border); }
+.file-list li:last-child { border-bottom: 0; }
+.file-list li.active { background: var(--bg3); }
+.file-list .file-name { flex: 1; text-align: left; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.85rem; overflow-wrap: anywhere; padding: 6px 0; }
+.file-list .file-delete { color: var(--muted); padding: 4px 6px; min-width: 28px; }
+.file-add { display: grid; gap: 4px; }
+.file-add input { font: inherit; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg); color: var(--text); min-width: 0; }
+.workspace-code { min-width: 0; }
+.workspace-code .cm-theme, .workspace-code .cm-editor { max-width: 100%; }
+.workspace-actions { flex-wrap: wrap; align-items: center; margin-top: 8px; }
+.workspace .grade-result ul { list-style: none; padding-left: 0; }
+.workspace .grade-result li.fail { color: var(--text); }
+.workspace .grade-result li.pass span[aria-hidden] { color: var(--green); }
+.workspace .grade-result li.fail span[aria-hidden] { color: var(--red); }
+
+@media (max-width: 900px) {
+  .workspace-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 700px) {
+  .workspace-editor { grid-template-columns: minmax(0, 1fr); }
+  .workspace-actions .btn { flex: 1 1 140px; min-height: 44px; }
+  .milestone-step { min-height: 44px; }
+}
+@media (pointer: coarse) {
+  .workspace-code .cm-editor, .file-add input { font-size: 16px; }
+}

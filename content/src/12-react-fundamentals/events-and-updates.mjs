@@ -43,21 +43,21 @@ These exercises grade both the result **and** the discipline: tests verify your 
       slug: 'quiz-why-not-push',
       prompt: 'Why does `todos.push(newTodo)` break React updates while `[...todos, newTodo]` works?',
       options: [
-        'push keeps the same array reference, so React sees no change; the spread makes a new array',
+        'React compares references, and push keeps the same array',
         'push is slower than spreading',
         'push cannot add objects to arrays',
-        'push runs after React has already read the array, so the new item appears one render late',
+        'Both work; the spread is only a style preference, since React compares contents',
       ],
       answer: 0,
       explanation:
-        'React detects change by comparing references, and after push old === new. Deep-comparing every render would be ruinously slow, so React asks one cheap question: same reference? A mutated array answers "same" and the UI silently skips updating — the most classic React bug. New state must be a new object.',
+        'Deep-comparing every render would be ruinously slow, so React asks one cheap question: same reference? A mutated array answers "same" and the UI silently skips updating — the most classic React bug. New state must be a new object.',
     }),
     quiz({
       slug: 'quiz-shallow-spread',
       prompt: 'To toggle `todos[2].done`, is `const next = [...todos]; next[2].done = !next[2].done;` safe?',
       options: [
-        'No: next[2] is still the same todo object, so the original state is mutated too',
-        'Yes: spreading an array also copies each element, so next[2] is a separate todo object',
+        'No: the array was copied, but next[2] is the same todo object',
+        'Yes — spread performs a deep copy',
         'Yes, as long as you return next',
         'No, because arrays cannot be spread',
       ],
@@ -69,8 +69,8 @@ These exercises grade both the result **and** the discipline: tests verify your 
       slug: 'quiz-handler-payload',
       prompt: 'In this course, a handler like `addTodo(todos, text)` models what part of real React?',
       options: [
-        'The state-update logic inside an event handler: current state and payload in, next state out',
-        'The DOM event listener registration that onClick sets up, which calls your code on each click',
+        'The update logic: current state and payload in, next state out',
+        'The DOM event listener registration that React performs when it mounts the tree',
         'The render function',
         'The browser event loop',
       ],
@@ -82,9 +82,9 @@ These exercises grade both the result **and** the discipline: tests verify your 
       slug: 'quiz-update-from-current',
       prompt: 'The "change one item" idiom is `arr.map((t) => t.id === id ? { ...t, done: !t.done } : t)`. What do the unchanged items get?',
       options: [
-        'Reused as-is: the same object references go into the new array',
+        'Reused as-is; only the changed item is a new object',
         'Deep copies, for safety',
-        'Shallow copies: map makes a fresh `{ ...t }` for every item, changed or not',
+        'Shallow copies of every item',
         'They are omitted and re-added later',
       ],
       answer: 0,
@@ -127,6 +127,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, text: 'a', done: true }], 1],
               expect: [{ id: 1, text: 'a', done: false }],
             },
+            { args: [[{"id":2,"text":"b","done":true},{"id":1,"text":"a2","done":true}],1], expect: [{"id":2,"text":"b","done":true},{"id":1,"text":"a2","done":false}], label: 'another input' },
           ],
           sol: code`
             export function toggleTodo(todos, id) {
@@ -134,6 +135,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'map; ternary on the id; spread the matching todo with done flipped.',
+          hint2: "return todos.map((t) => (t.id === id ? { ...t, done: !t.done } : t));",
           why: 'THE signature immutable update: map rebuilds the array, the ternary rebuilds only the matching element, `...t` preserves its other fields. Memorize this line — you will type it hundreds of times.',
         },
         {
@@ -164,6 +166,8 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, text: 'old', done: true }, { id: 2, text: 'keep', done: false }], 1, 'new'],
               expect: [{ id: 1, text: 'new', done: true }, { id: 2, text: 'keep', done: false }],
             },
+            { args: [[{"id":2,"text":"keep","done":true},{"id":1,"text":"old2","done":false}],1,"new"], expect: [{"id":2,"text":"keep","done":true},{"id":1,"text":"new","done":false}], label: 'another input' },
+            { args: [[{"id":1,"text":"old","done":false},{"id":2,"text":"keep2","done":true}],1,"new2"], expect: [{"id":1,"text":"new2","done":false},{"id":2,"text":"keep2","done":true}], label: 'another input' },
           ],
           sol: code`
             export function renameTodo(todos, id, text) {
@@ -171,6 +175,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Same shape as toggle, different field.',
+          hint2: "return todos.map((t) => (t.id === id ? { ...t, text } : t));",
           why: 'The map-ternary-spread template parameterizes cleanly: swap which field the spread overrides and you have rename, toggle, assign, star, archive… one pattern, every single-item edit.',
         },
         {
@@ -183,6 +188,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               expect: [{ id: 2, text: 'b', done: false }],
             },
             { args: [[{ id: 1, text: 'a', done: false }]], expect: [{ id: 1, text: 'a', done: false }] },
+            { args: [[{"id":2,"text":"b","done":true},{"id":1,"text":"a2","done":false}]], expect: [{"id":1,"text":"a2","done":false}], label: 'another input' },
           ],
           sol: code`
             export function clearCompleted(todos) {
@@ -190,6 +196,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'One filter.',
+          hint2: "return todos.filter((t) => !t.done);",
           why: 'Bulk removal is the same filter as single removal with a different predicate. The surviving todos are reused by reference — only the list itself is new.',
         },
         {
@@ -205,6 +212,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, text: 'a', done: true }, { id: 2, text: 'b', done: true }]],
               expect: [{ id: 1, text: 'a', done: false }, { id: 2, text: 'b', done: false }],
             },
+            { args: [[{"id":2,"text":"b","done":true},{"id":1,"text":"a2","done":false}]], expect: [{"id":2,"text":"b","done":true},{"id":1,"text":"a2","done":true}], label: 'another input' },
           ],
           sol: code`
             export function toggleAll(todos) {
@@ -213,6 +221,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Derive the target boolean first (every), then map everything to it.',
+          hint2: "const target = !todos.every((t) => t.done); return todos.map((t) => ({ ...t, done: target }));",
           why: 'Derive-then-update: the target state is computed ONCE from the whole list, then applied uniformly. Flipping each todo individually would be a different (and wrong) feature — mixed lists would stay mixed.',
         },
         {
@@ -222,6 +231,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [{ count: 5, step: 2 }], expect: { count: 7, step: 2 } },
             { args: [{ count: 0, step: 1 }], expect: { count: 1, step: 1 } },
+            { args: [{"count":9,"step":7}], expect: {"count":16,"step":7}, label: 'another input' },
           ],
           sol: code`
             export function increment(state) {
@@ -229,6 +239,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Spread the state, override count.',
+          hint2: "return { ...state, count: state.count + state.step };",
           why: 'Object updates mirror array updates: spread the old, override the changed key. The next value is computed FROM the state argument — the pure-function discipline that makes updates predictable under rapid events.',
         },
         {
@@ -238,12 +249,14 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [{ a: 1, b: 2 }, 'b', 9], expect: { a: 1, b: 9 } },
             { args: [{ theme: 'light' }, 'theme', 'dark'], expect: { theme: 'dark' } },
+            { args: [{ a: 5, b: 7 }, 'b', 15], expect: { a: 5, b: 15 }, label: 'another input' },
           ],
           sol: code`
             export function setStateField(state, key, value) {
               return { ...state, [key]: value };
             }
           `,
+          nudge: "The key is a variable, so the new object needs a computed property name.",
           hint: '{ ...state, [key]: value } — square brackets make the key dynamic.',
           why: 'The computed-property spread is the engine under every generic form handler and setState wrapper: one function updates any field immutably. You will meet it again in the forms lesson as updateField.',
         },
@@ -254,6 +267,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [{ items: ['a'], selectedId: null }, 2], expect: { items: ['a'], selectedId: 2 } },
             { args: [{ items: ['a'], selectedId: 2 }, 2], expect: { items: ['a'], selectedId: null } },
+            { args: [{"items":["a"],"selectedId":null},7], expect: {"items":["a"],"selectedId":7}, label: 'another input' },
           ],
           sol: code`
             export function selectItem(state, id) {
@@ -261,6 +275,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'A ternary comparing the current selection to the clicked id.',
+          hint2: "return { ...state, selectedId: state.selectedId === id ? null : id };",
           why: 'Toggle-on-reclick in one expression — the next selection derives from the current one. Note what is NOT here: no copying of the items or the selected object; the id is the whole selection state (last lesson\'s design, this lesson\'s update).',
         },
         {
@@ -276,6 +291,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, name: 'Pen', cents: 100, qty: 1 }], { id: 2, name: 'Pad', cents: 300 }],
               expect: [{ id: 1, name: 'Pen', cents: 100, qty: 1 }, { id: 2, name: 'Pad', cents: 300, qty: 1 }],
             },
+            { args: [[{"id":1,"name":"Grace","cents":106,"qty":9}],{"id":1,"name":"Linus","cents":107}], expect: [{"id":1,"name":"Grace","cents":106,"qty":10}], label: 'another input' },
           ],
           sol: code`
             export function addToCart(cart, product) {
@@ -286,6 +302,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               return [...cart, { ...product, qty: 1 }];
             }
           `,
+          nudge: "Two cases: the product is already in the cart (raise its qty) or it is new (append it with qty 1).",
           hint: 'find decides the branch: map-with-increment, or spread-append with qty 1.',
           why: 'Upsert, immutably: a lookup chooses between the change-one idiom and the append idiom. Note `{ ...product, qty: 1 }` also copies the product — the cart must own its rows, not alias the catalog\'s objects.',
         },
@@ -302,6 +319,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, name: 'Pen', cents: 100, qty: 2 }, { id: 2, name: 'Pad', cents: 300, qty: 1 }], 1, 0],
               expect: [{ id: 2, name: 'Pad', cents: 300, qty: 1 }],
             },
+            { args: [[{"id":1,"name":"Grace","cents":106,"qty":9}],1,11], expect: [{"id":1,"name":"Grace","cents":106,"qty":11}], label: 'another input' },
           ],
           sol: code`
             export function changeQty(cart, id, qty) {
@@ -312,6 +330,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Branch first on qty <= 0: filter in that case, map otherwise.',
+          hint2: "if (qty <= 0) return cart.filter((it) => it.id !== id); return cart.map((it) => (it.id === id ? { ...it, qty } : it));",
           why: 'One user intent ("set the quantity") maps to two structural updates depending on the value — business rules live in the handler, and both branches stay immutable. Stepper-to-zero removing the row is standard cart UX.',
         },
         {
@@ -327,6 +346,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               args: [[{ id: 1, name: 'a' }, { id: 2, name: 'b' }], 1],
               expect: [{ id: 1, name: 'a' }, { id: 2, name: 'b' }],
             },
+            { args: [[{"id":3,"name":"c2"},{"id":2,"name":"b"},{"id":1,"name":"a2"}],3], expect: [{"id":3,"name":"c2"},{"id":2,"name":"b"},{"id":1,"name":"a2"}], label: 'another input' },
           ],
           sol: code`
             export function moveUp(items, id) {
@@ -339,6 +359,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Copy first, then swapping inside YOUR copy is fine.',
+          hint2: "const i = items.findIndex((it) => it.id === id); if (i <= 0) return [...items]; const out = [...items]; [out[i - 1], out[i]] = [out[i], out[i - 1]]; return out;",
           why: 'Immutability is about ownership, not purity theater: once `[...items]` creates an array you own, index assignment inside it is legal — the caller\'s array is untouched. Copy at the boundary, then work freely.',
         },
         {
@@ -351,6 +372,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
               expect: [{ id: 1, read: true }, { id: 2, read: true }],
             },
             { args: [[]], expect: [] },
+            { args: [[{"id":2,"read":false},{"id":1,"read":true}]], expect: [{"id":2,"read":true},{"id":1,"read":true}], label: 'another input' },
           ],
           sol: code`
             export function markAllRead(messages) {
@@ -358,6 +380,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'map everything through { ...m, read: true }.',
+          hint2: "return messages.map((m) => ({ ...m, read: true }));",
           why: 'Bulk edits map every element through the spread-override — compare toggleAll. Each message object is rebuilt because each one changed; the unread badge (a derivation!) falls to zero on its own.',
         },
         {
@@ -367,6 +390,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [['a', 'b'], 'c', 2], expect: ['b', 'c'] },
             { args: [['a'], 'b', 5], expect: ['a', 'b'] },
+            { args: [["b2","a"],"c2",8], expect: ["b2","a","c2"], label: 'another input' },
           ],
           sol: code`
             export function appendLog(entries, entry, max) {
@@ -374,6 +398,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Append, then slice(-max) keeps the tail.',
+          hint2: "return [...entries, entry].slice(-max);",
           why: 'Append-with-eviction in one chain: the spread builds the new list, the negative slice trims history. Activity feeds, undo stacks and chat windows all cap state growth exactly like this.',
         },
         {
@@ -383,6 +408,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [{ open: false, pinned: true }, 'open'], expect: { open: true, pinned: true } },
             { args: [{ open: false, pinned: true }, 'pinned'], expect: { open: false, pinned: false } },
+            { args: [{"open":true,"pinned":false},"open"], expect: {"open":false,"pinned":false}, label: 'another input' },
           ],
           sol: code`
             export function toggleFlag(state, key) {
@@ -390,6 +416,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'Computed property + negation of the current value.',
+          hint2: "return { ...state, [key]: !state[key] };",
           why: 'setStateField\'s sibling for booleans — the next value is read from the CURRENT state and negated, in the same expression that replaces it. Sidebars, modals, mute buttons: one generic flipper.',
         },
         {
@@ -434,6 +461,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: [
             { args: [{ value: 1, history: [] }, 5], expect: { value: 5, history: [1] } },
             { args: [{ value: 5, history: [1] }, 9], expect: { value: 9, history: [1, 5] } },
+            { args: [{"value":5,"history":[]},10], expect: {"value":10,"history":[5]}, label: 'another input' },
           ],
           sol: code`
             export function setWithHistory(state, value) {
@@ -441,6 +469,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
             }
           `,
           hint: 'The new history is [...old history, old value].',
+          hint2: "return { value, history: [...state.history, state.value] };",
           why: 'Undo support falls out of immutability almost for free: because nothing is ever overwritten in place, remembering the past is just keeping references. The nested history array gets its own spread — new containers along every changed path.',
         },
       ],
@@ -453,7 +482,7 @@ These exercises grade both the result **and** the discipline: tests verify your 
           cases: p.cases,
           difficulty: 2,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

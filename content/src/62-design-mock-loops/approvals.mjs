@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, coldAttempt } from './_mock.mjs';
 
 const M = 'approvals';
 const H = 3600000;
@@ -293,16 +293,16 @@ The first call (the email click) records the approval, completes the any-of mana
         options: ['Correctness under concurrent clicks and changing rules', 'Raw throughput', 'Storage volume'], answer: 0 },
       { text: '**Numbers.** 300k a month is about 7 per minute on average; if 40% land in the last 3 days, about 28 per minute. Trivial load for one database, so the design optimizes for correctness and auditability, not scale.',
         question: 'What does submitting a request store besides the request itself?',
-        options: ['The routed steps and the definition version they came from', 'Only a pointer to the current rules', 'A copy of every rule in the tenant'], answer: 0 },
+        options: ['The routed steps and the definition version they came from', 'Only a pointer to the current rules', 'A copy of every rule in the tenant, stored with each request'], answer: 0 },
       { text: '**Data.** `workflow_definitions` (tenant, version, steps JSON, published_at), `requests` (amount, category, requester, definition_version, status, current_step, version), `step_decisions` (request, step, approver, acting_user, decision, at; unique per request, step, approver), `action_tokens`, `timers`, `audit_events`.',
         question: 'The approver clicks Approve in an email and in Slack one second apart. What prevents two decisions?',
-        options: ['Single-use action tokens and an UPDATE guarded by the version column', 'Hoping the clicks are far enough apart', 'A nightly cleanup job'], answer: 0 },
+        options: ['Single-use action tokens and an UPDATE guarded by the version column', 'Hoping the clicks are far enough apart that the second sees the first', 'A nightly cleanup job'], answer: 0 },
       { text: '**Decisions.** Each click redeems a signed, single-use token, then runs `UPDATE requests SET ... version = version + 1 WHERE id = ? AND version = ?` in the same transaction as the decision row and the audit event. The second click finds the token used or the version moved and gets "already decided".',
         question: 'Nobody acts for 48 hours. Where does the escalation come from?',
-        options: ['A durable timer row created when the step started, fired by a scheduler', 'A setTimeout in the API process', 'The approver\'s calendar'], answer: 0 },
+        options: ['A durable timer row created when the step started, fired by a scheduler', 'A setTimeout in the API process that created the approval request', 'The approver\'s calendar'], answer: 0 },
       { text: '**Timers.** Entering a step inserts timer rows (remind at 24 h, escalate at 48 h) for that step. A scheduler fires due timers as events; the transition ignores timers for a step the request already left. The timer service itself is course 57\'s mechanism.',
         question: 'The finance approver is on vacation with a delegation to a colleague. Whose name goes in the audit trail?',
-        options: ['Both: the delegate who acted, on behalf of the original approver', 'Only the delegate', 'Only the original approver'], answer: 0 },
+        options: ['Both: the delegate who acted, on behalf of the original approver', 'Only the delegate', 'Only the original approver, even while the delegation is still active'], answer: 0 },
       { text: '**Wrap-up, senior extension.** Delegation resolves through a chain with a cycle guard (A to B to A goes to an admin queue). Month-end spikes are a queueing and notification problem, not a database one. Explicit, audited migration is offered when an admin really wants open requests on new rules.' },
     ],
     hints: ['Pin the rules, guard the decision, make the timers durable, audit everything.'],
@@ -603,7 +603,7 @@ The manager approved, so the request moved to step 1 and a new set of timers was
         options: ['Lee cannot approve his own request, so Dana is just removed and Raj remains', 'Lee approves it anyway', 'The request is rejected'], answer: 0 },
       { text: 'Self-approval is never allowed, so Lee is not added to his own request; Raj alone remains. If a step ends up with **nobody** (Dana was the only approver), the request goes to the tenant admin queue instead of silently stalling.',
         question: 'Dana had also delegated to Kim for her vacation next week. What happens to that delegation?',
-        options: ['It is deactivated with her account, so it never resolves to Kim for Dana\'s steps', 'Kim keeps approving as Dana forever', 'Nothing; delegations are independent'], answer: 0 },
+        options: ['It is deactivated with her account, so it never resolves to Kim for Dana\'s steps', 'Kim keeps approving as Dana forever, because delegations never expire on their own', 'Nothing; delegations are independent of each other and never chain'], answer: 0 },
       { text: 'Departure ends Dana\'s delegations too; otherwise Kim would keep acting on behalf of someone who is gone. The reassignment is a bulk job over open requests, idempotent (re-running it finds nothing left to change), and it runs on the HR deactivation event.' },
     ],
     hints: ['Current and future steps; never the requester; never an empty step.'],
@@ -796,4 +796,4 @@ The manager approved, so the request moved to step 1 and a new set of timers was
   }),
 ]);
 
-export default module_(M, 'Case 6: Approval-Workflow Engine', [approvalsAnswer, approvalsDeepDive]);
+export default module_(M, 'Case 6: Approval-Workflow Engine', [coldAttempt(approvalsAnswer, 'Approval workflows'), approvalsAnswer, approvalsDeepDive]);

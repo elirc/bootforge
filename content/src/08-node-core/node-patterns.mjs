@@ -1,4 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
+import { jsonConfigExtras, asyncNodeExtras } from './w16-key-ideas.mjs';
 
 // ---------- Lesson: crypto-and-ids ----------
 
@@ -42,8 +43,8 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       prompt: "Your laptop computes `sha256Hex('abc')` today; a server in another country computes it next year. How do the results compare?",
       options: [
         'Different — hashes include a timestamp',
-        'Different — hashes are salted per machine',
-        'Identical — SHA-256 is a pure function of its input, fully specified by the standard',
+        'Different — Node salts every hash per machine, so the digests never match across hosts',
+        'Identical: SHA-256 depends only on its input',
         'Same prefix, random suffix',
       ],
       answer: 2,
@@ -54,8 +55,8 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       slug: 'quiz-one-way',
       prompt: 'You have the hash `2cf24dba...` and know it is sha256 of some string. How do you recover the string?',
       options: [
-        'Call the inverse function createUnhash',
-        'You cannot, in general — hashing is one-way; the only "attack" is guessing inputs and comparing hashes',
+        'Call the inverse function createUnhash with the same algorithm name and the digest',
+        'You cannot: hashing is one-way, so you can only guess and compare',
         'Decode it as base64',
         'digest() keeps a copy you can query',
       ],
@@ -68,9 +69,9 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       prompt: 'Why is plain sha256 the WRONG tool for storing passwords, even though it is one-way?',
       options: [
         'sha256 is reversible for short inputs',
-        'It is deliberately fast — attackers can test billions of guesses per second; password hashing needs slow, salted algorithms (bcrypt/scrypt/argon2)',
+        'It is fast, so attackers test billions of guesses; use a slow salted KDF',
         'sha256 output is too short for passwords',
-        'Passwords contain characters sha256 cannot process',
+        'Passwords contain characters that sha256 cannot process without an encoding step first',
       ],
       answer: 1,
       explanation:
@@ -81,8 +82,8 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
       prompt: 'How should a test verify a function that returns `crypto.randomUUID()`?',
       options: [
         'Assert it equals a UUID recorded from a previous run',
-        'Seed the random generator and assert the exact value',
-        'Assert the FORMAT (regex: 36 chars, dashes, version nibble 4) and that two calls differ — never a specific value',
+        'Seed the random generator and assert the exact value that it then produces each run',
+        'Assert the format with a regex, and that two calls give different ids',
         'Randomness cannot be tested',
       ],
       answer: 2,
@@ -119,6 +120,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function sha256Hex(s) {\n  // createHash → update → digest\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function sha256Hex(s) {\n  return createHash('sha256').update(s).digest('hex');\n}",
+          nudge: "node:crypto's createHash makes a one-shot hash object for one input.",
           hint: "createHash('sha256').update(s).digest('hex') — the three-step chain.",
           why: "The empty-string digest (e3b0c442…) is worth recognizing on sight — it shows up in logs whenever something hashed nothing by accident. The chain is stateful: update feeds bytes, digest finalizes; after digest the hash object is spent and cannot be reused.",
         },
@@ -129,10 +131,12 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           cases: [
             { args: ['abc'], expect: 'ba7816bf' },
             { args: ['hello'], expect: '2cf24dba' },
+            { args: ["abc2"], expect: "4bdd0bbf", label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function shortHash(s) {\n  // full digest, then slice\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function shortHash(s) {\n  return createHash('sha256').update(s).digest('hex').slice(0, 8);\n}",
           hint: 'Hash fully, slice the hex — never hash a sliced input.',
+          hint2: "return createHash('sha256').update(s).digest('hex').slice(0, 8);",
           why: '8 hex chars = 32 bits ≈ 4 billion values — plenty for display labels and log correlation, collision-prone as a primary key (birthday math: ~50% collision odds at just 77,000 items). Git faces exactly this and lengthens short SHAs as repos grow.',
         },
         {
@@ -142,10 +146,12 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           cases: [
             { args: ['a', 'b'], expect: '6783a31eabf68ccc0660f935c0826282bdd2241f3a80a9f2d10d59aea9ebb5d8' },
             { args: ['x', 'y'], expect: '1274e286686b54fe765ec40735665b4bf789cee2a5b22124c5e0491a88e15271' },
+            { args: ["a","b2"], expect: "ea635c9fa57f29df138a6f40e999630920827325dafc75d5a2a9f86fb11a60ad", label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function hashPair(a, b) {\n  // join with ':' then hash\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function hashPair(a, b) {\n  return createHash('sha256').update(a + ':' + b).digest('hex');\n}",
           hint: "Hash the single string a + ':' + b.",
+          hint2: "return createHash('sha256').update(a + ':' + b).digest('hex');",
           why: "The separator is load-bearing: without it, hashPair('ab', 'c') and hashPair('a', 'bc') would hash the same string 'abc' and collide by construction. Canonical serialization BEFORE hashing — unambiguous joins, sorted keys — is half of using hashes correctly.",
         },
         {
@@ -155,10 +161,12 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           cases: [
             { args: ['abc', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'], expect: true },
             { args: ['abd', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'], expect: false },
+            { args: ["abc","ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad2"], expect: false, label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function verifyHash(data, expectedHex) {\n  // recompute and compare\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function verifyHash(data, expectedHex) {\n  return createHash('sha256').update(data).digest('hex') === expectedHex;\n}",
           hint: 'There is no "unhash" — verification is always recompute-and-compare.',
+          hint2: "return createHash('sha256').update(input).digest('hex') === expectedHex;",
           why: 'This is how download checksums, content-addressed storage, and signature schemes verify: hash what you received, compare to what was promised. One-way-ness is no obstacle because both sides run the hash FORWARD. (For secrets like auth tokens, use crypto.timingSafeEqual instead of === to avoid timing leaks.)',
         },
         {
@@ -168,10 +176,12 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           cases: [
             { args: [['user', '42']], expect: 'ea3fd43be1e57d62e163dae19fc740bd6d660eec497235fd0ef859e2bd9fa328' },
             { args: [['a', 'b']], expect: '6783a31eabf68ccc0660f935c0826282bdd2241f3a80a9f2d10d59aea9ebb5d8' },
+            { args: [["49","user"]], expect: "3b44eaa16489bba3c7169496699178052fb50f31e63a8aeb9404b9eba62d613d", label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function cacheKey(parts) {\n  // join, then hash\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function cacheKey(parts) {\n  return createHash('sha256').update(parts.join(':')).digest('hex');\n}",
           hint: "parts.join(':'), then the usual digest chain.",
+          hint2: "return createHash('sha256').update(parts.join(':')).digest('hex');",
           why: 'Hashing the joined parts gives keys a FIXED length and safe alphabet no matter how long or weird the inputs (URLs, queries, user input) — important for stores with key-length limits. The cost is opacity: you cannot read a hashed key in redis-cli, which is why some teams prefix a readable hint before the digest.',
         },
         {
@@ -194,10 +204,12 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           cases: [
             { args: ['abc'], expect: '#ba7816' },
             { args: ['hello'], expect: '#2cf24d' },
+            { args: ["abc2"], expect: "#4bdd0b", label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function colorFrom(s) {\n  // your code here\n}\n",
           sol: "import { createHash } from 'node:crypto';\n\nexport function colorFrom(s) {\n  return '#' + createHash('sha256').update(s).digest('hex').slice(0, 6);\n}",
           hint: 'Six hex chars happen to be exactly a CSS color.',
+          hint2: "return '#' + createHash('sha256').update(s).digest('hex').slice(0, 6);",
           why: 'Deterministic pseudo-randomness: avatar colors and tag colors that look random but never flicker between sessions and need no database column. The hash gives uniform spread across the color space; the determinism gives stability. A tiny, honest use of crypto for pure UX.',
         },
         {
@@ -220,6 +232,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
             }
           `,
           hint: 'parseInt with radix 16 turns 8 hex chars into a 32-bit number; % n buckets it.',
+          hint2: "return parseInt(createHash('sha256').update(key).digest('hex').slice(0, 8), 16) % n;",
           why: "Hash-mod-n is how databases, queues, and caches spread keys across partitions: deterministic (the same user always lands on the same shard — no lookup table) and uniform (the hash scrambles any input pattern). The known weakness: changing n remaps almost every key, which is what consistent hashing was invented to fix.",
         },
         {
@@ -250,6 +263,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
               return out;
             }
           `,
+          nudge: "Every key goes to exactly one shard, picked by the shard function; group the keys by that number.",
           hint: 'groupBy where the grouping key is computed by the shard function.',
           why: 'groupBy meets hashing: the bucketing function is a hash instead of a property read. This is literally the batch-assignment step of a sharded migration ("which rows go to which database"), and the deterministic hash means re-running it gives identical placement.',
         },
@@ -266,6 +280,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           starter: "export function isSha256Hex(v) {\n  // typeof + one regex\n}\n",
           sol: "export function isSha256Hex(v) {\n  return typeof v === 'string' && /^[0-9a-f]{64}$/.test(v);\n}",
           hint: 'The byte math from the buffers lesson: 32 bytes → exactly 64 hex chars.',
+          hint2: "return typeof s === 'string' && /^[0-9a-f]{64}$/.test(s); (check whether the prompt allows upper case).",
           why: 'A validator for hashes themselves — useful at every boundary that RECEIVES digests (webhook signatures, integrity manifests). The length check encodes the size arithmetic: 64 hex chars or it is not sha256; 40 would be sha1, 32 would be md5.',
         },
         {
@@ -281,6 +296,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
               ],
             },
             { args: [[]], expect: [] },
+            { args: [["hello2","abc"]], expect: ["87298cc2f31fba73181ea2a9e6ef10dce21ed95e98bdac9c4e1504ea16f486e4","ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"], label: 'another input' },
           ],
           starter: "import { createHash } from 'node:crypto';\n\nexport function hashLines(lines) {\n  // map each line through the digest chain — a FRESH hash per line\n}\n",
           sol: code`
@@ -291,6 +307,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
             }
           `,
           hint: 'createHash INSIDE the map — hash objects are single-use.',
+          hint2: "return lines.map((l) => createHash('sha256').update(l).digest('hex'));",
           why: 'The trap this drill exists for: a hash object cannot be reused after digest(), and update() calls ACCUMULATE — one shared hash would compute the digest of the concatenation, not per-line digests. Fresh createHash per item, always.',
         },
         {
@@ -304,6 +321,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           ],
           starter: "export function makeId(prefix, n) {\n  // your code here\n}\n",
           sol: "export function makeId(prefix, n) {\n  return prefix + '-' + String(n).padStart(4, '0');\n}",
+          nudge: "The id is a prefix plus a zero-padded number; larger numbers keep all their digits.",
           hint: "String(n).padStart(4, '0') — padStart never truncates.",
           why: "Zero-padding makes LEXICOGRAPHIC order match NUMERIC order — 'user-0007' sorts before 'user-0010' as strings, which matters in any system that sorts keys as text (object keys, S3 listings, filenames). padStart leaving long numbers intact means overflow degrades gracefully instead of corrupting ids.",
         },
@@ -327,6 +345,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
             }
           `,
           hint: 'Loop from 1 to count inclusive.',
+          hint2: "const out = []; for (let i = 1; i <= count; i++) out.push(makeId(i)); return out; (with the prompt's id format).",
           why: 'Sequential ids are the deterministic opposite of UUIDs: readable, sortable, and guessable — fine for internal fixtures and seed data, wrong for anything public (enumeration attacks: /orders/0001, /orders/0002…). Knowing WHEN each id style is appropriate matters more than generating them.',
         },
         {
@@ -344,6 +363,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
               return title.trim().toLowerCase().replace(/\\s+/g, '-') + '-' + n;
             }
           `,
+          nudge: "Lowercase and trim first, then turn every run of whitespace into a single dash.",
           hint: 'The regex \\s+ collapses runs of whitespace into ONE dash — replaceAll(" ", "-") would leave double dashes.',
           why: "The numeric suffix is the collision strategy: two posts titled 'Hello World' become hello-world-1 and hello-world-2 — which is why real slug columns pair a unique index with a retry loop. The \\s+ regex (vs plain space replace) handles double spaces and tabs in one pass.",
         },
@@ -367,6 +387,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
             }
           `,
           hint: 'The 4 after the second dash is literal — it IS the version number.',
+          hint2: "/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i (check the variant rule in the prompt).",
           why: 'UUIDs carry metadata in plain sight: the third group starts with the version (4 = random) and the fourth with the variant. The second test case differs by ONE character — version 1 (timestamp-based) — and must fail. This regex is also exactly how you test your own randomUUID()-returning functions: format, not value.',
         },
       ],
@@ -380,7 +401,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -417,7 +438,7 @@ Testing rule: **never assert a specific random value**. Test the *format* (regex
         { name: 'two tokens differ', code: 'assert.notStrictEqual(mod.makeToken(), mod.makeToken());' },
         { name: 'pair has two distinct well-formed UUIDs', code: "const p = mod.makeTokenPair(); const re = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/; assert.match(p.id, re); assert.match(p.secret, re); assert.notStrictEqual(p.id, p.secret);" },
       ],
-      hints: ['randomUUID needs no arguments; call it once per value you need.'],
+      hints: ["crypto.randomUUID() gives a fresh random id on every call; build the token from it as the prompt describes.", 'randomUUID needs no arguments; call it once per value you need.'],
       explanation:
         'The exercise is really about the TESTS: they assert shape (regex) and uniqueness (two calls differ) and nothing else, because asserting a specific random value produces a test that can never pass twice. randomUUID uses a cryptographically secure source — unlike Math.random, it is safe for session ids and tokens.',
     }),
@@ -609,6 +630,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             }
           `,
           hint: 'try { ... } catch { ... } — the catch binding is optional when unused.',
+          hint2: "try { return JSON.parse(text); } catch { return fallback; }",
           why: 'Converting an exception into a result value moves the decision to the caller: a request handler returns 400, a config loader falls back to defaults, a queue consumer dead-letters the message. One throw-to-value adapter at the boundary; typed, boring flow everywhere else — the same Result union you built in TypeScript.',
         },
         {
@@ -623,6 +645,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           starter: 'export function stringifyPretty(value) {\n  // the third argument of JSON.stringify\n}\n',
           sol: 'export function stringifyPretty(value) {\n  return JSON.stringify(value, null, 2);\n}',
           hint: 'stringify(value, replacer, space) — pass null and 2.',
+          hint2: "return JSON.stringify(value, null, 2);",
           why: 'The mysterious middle argument is the replacer (a filter/transform hook, null = keep everything); the third is indentation. Two-space pretty JSON is the convention for package.json and friends because stable formatting makes git diffs reviewable — a one-line config change shows as one line.',
         },
         {
@@ -637,6 +660,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           starter: 'export function mergeConfig(defaults, overrides) {\n  // your code here\n}\n',
           sol: 'export function mergeConfig(defaults, overrides) {\n  return { ...defaults, ...overrides };\n}',
           hint: 'One spread expression — order encodes precedence.',
+          hint2: "return { ...defaults, ...fileConfig, ...envConfig }; later spreads win.",
           why: 'The fillDefaults pattern again, now named for its config role. It stays correct exactly as long as the config is FLAT — the quiz about vanishing nested keys is the boundary of this function’s safety, and the reason deepMerge exists.',
         },
         {
@@ -710,6 +734,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             }
           `,
           hint: 'Accumulate into one fresh object; each assign overwrites shared keys.',
+          hint2: "return layers.reduce((acc, layer) => ({ ...acc, ...layer }), {});",
           why: 'This is the defaults→file→env→flags pipeline as a function: the ARRAY ORDER is the precedence policy, stated once. Variadic layering also makes testing precedence trivial — pass three tiny objects and assert who won.',
         },
         {
@@ -742,6 +767,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return out;
             }
           `,
+          nudge: "Each schema entry says which type a key must become; a value that cannot be converted is reported, not guessed.",
           hint: 'Drive the loop from the schema; each type has its own validate-then-convert rule.',
           why: 'Environment variables and .env files hand you strings; this function is the typed border crossing, driven by a schema-as-data like checkFieldTypes was. Skipping failures (rather than passing garbage through) means downstream code can trust every key that IS present — pair it with requireConfig to catch what went missing.',
         },
@@ -771,6 +797,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return out;
             }
           `,
+          nudge: "Nested keys become dotted paths: { db: { port: 1 } } is { 'db.port': 1 }.",
           hint: 'Recurse with the accumulated prefix; the is-plain-object test decides recurse vs emit.',
           why: 'Flattening is how nested config meets flat worlds: env-var names, CLI flags, log fields, and diff tools all want dotted paths. The container test (object, non-null, non-array) is the same three-way classification as deepKeysToCamel — by now it should feel like a reflex. It is also getPath’s inverse: every emitted key is a valid getPath argument.',
         },
@@ -792,6 +819,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             }
           `,
           hint: 'Three "missing" conditions ORed together; falsy-but-real values must survive.',
+          hint2: "Missing means undefined, null or ''; 0 and false are real values and must pass.",
           why: 'Port 0 ("pick any free port") and debug: false are meaningful configuration — a truthiness check would demand the user "fix" them. Defining missing as absent-or-nullish, explicitly, is the difference between a validator and a nuisance. Compare requireEnv: there, blank strings counted as missing, because env has no null — each boundary gets its own definition.',
         },
         {
@@ -816,6 +844,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return out;
             }
           `,
+          nudge: "Only keys that already exist in the config may be overridden from the environment.",
           hint: 'Iterate the CONFIG keys (so env cannot inject new ones), look up the derived env name.',
           why: 'Two deliberate properties: iterating config keys means the environment can override but never INVENT settings (an injection surface closed by construction), and the overridden value is knowingly left a string — the deliberate type wound that coerceConfigTypes exists to heal in the next pipeline step. Real config loaders chain exactly these two.',
         },
@@ -826,6 +855,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           cases: [
             { args: [{ port: 8080, debug: true }, 'APP_'], expect: { APP_PORT: '8080', APP_DEBUG: 'true' } },
             { args: [{}, 'APP_'], expect: {} },
+            { args: [{"port":8084,"debug":false},"APP_2"], expect: {"APP_2PORT":"8084","APP_2DEBUG":"false"}, label: 'another input' },
           ],
           starter: "export function configToEnv(config, prefix) {\n  // your code here\n}\n",
           sol: code`
@@ -838,6 +868,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             }
           `,
           hint: 'Uppercase the key, String() the value — the environment speaks only strings.',
+          hint2: "Object.fromEntries(Object.entries(config).map(([k, v]) => [prefix + k.toUpperCase(), String(v)]))",
           why: 'The export direction matters when you LAUNCH things: spawning a child process or writing a container env file means serializing typed config back into the all-strings world. Owning both directions (envOverrides in, configToEnv out) makes the string boundary explicit instead of something that corrupts types by surprise.',
         },
         {
@@ -862,6 +893,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
             }
           `,
           hint: 'Copy every key whose value is not strictly null.',
+          hint2: "return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== null));",
           why: 'Pruning nulls before stringify keeps JSON payloads lean and makes "field absent" the single representation of nothing (instead of sometimes-null-sometimes-missing). The strict !== null comparison — not truthiness — is by now the house style: false and 0 are data.',
         },
         {
@@ -878,6 +910,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           starter: 'export function isPlainObject(v) {\n  // three checks\n}\n',
           sol: "export function isPlainObject(v) {\n  return typeof v === 'object' && v !== null && !Array.isArray(v);\n}",
           hint: 'The three usual suspects: typeof, the null exception, Array.isArray.',
+          hint2: "return typeof v === 'object' && v !== null && !Array.isArray(v);",
           why: 'Named because it keeps the two classic lies straight: typeof null is "object" and arrays are objects too. Extracting the test into a predicate lets flattenConfig and deepMerge share ONE definition of "container" — when recursive functions disagree about that, you get the weirdest bugs.',
         },
         {
@@ -904,6 +937,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return assign(obj, 0);
             }
           `,
+          nudge: "Return a new object at every level along the path; untouched branches can be reused.",
           hint: 'Each recursion level spreads a copy and replaces exactly one key; the last level writes the value.',
           why: 'The immutable-update pattern from the reducers lesson, generalized to any depth: copy every object ALONG the path, share everything off the path. Missing intermediate levels default to {} so the path self-creates. This is lodash set minus mutation — and the core move inside immer-style state updates.',
         },
@@ -932,6 +966,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return { changed: changed.sort(), added: added.sort(), removed: removed.sort() };
             }
           `,
+          nudge: "A key can be added, removed, changed or the same; compare the old and new objects key by key.",
           hint: 'Two passes: old keys classify into removed/changed/same; new keys catch the added.',
           why: 'Config diffs are what good deploy logs print: "changed: [port], added: [cache_ttl]" tells on-call exactly what this release touched. The two-pass structure (old keys then new keys) is the standard shape for set-difference problems, and sorting keeps the output stable for tests and humans alike.',
         },
@@ -960,6 +995,7 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
               return out.sort();
             }
           `,
+          nudge: "A leaf value contributes one dotted path; a nested object contributes the paths inside it.",
           hint: 'Same recursion as flattenConfig; push paths, sort at the end.',
           why: 'The path inventory powers "unknown config key" warnings: list the paths of what the user provided, diff against the schema’s known paths, and typos like server.prot surface at startup instead of being silently ignored — one of the highest-value checks a config loader can do.',
         },
@@ -974,10 +1010,11 @@ That spread is **shallow**: a nested \`server\` object in \`envConfig\` *replace
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
+    ...jsonConfigExtras,
     codeEx({
       slug: 'deep-merge-challenge',
       title: 'Challenge: deepMerge',
@@ -1047,7 +1084,7 @@ const streamsLesson = lesson(
 
 \`readFileSync\` hands you a whole file; a **stream** hands you the same bytes as a sequence of **chunks**. For a 2 GB log file on a 512 MB server, that is the difference between working and crashing — memory use is bounded by the chunk size, not the data size.
 
-The grading sandbox has no filesystem, so this lesson teaches the *logic* of streaming — functions over arrays of chunks, and stateful closures that consume data piece by piece — which is exactly the code you plug INTO real streams.
+This lesson deliberately feeds your code arrays of chunks instead of real files. That is an authoring choice: it keeps every exercise deterministic and fast and puts the focus on the *logic* of streaming — functions over arrays of chunks, and stateful closures that consume data piece by piece — which is exactly the code you plug INTO real streams such as \`fs.createReadStream\`.
 
 ### The two hard problems
 
@@ -1073,8 +1110,8 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: 'Why stream a 2 GB file instead of readFileSync-ing it?',
       options: [
         'Streams read the disk faster',
-        'readFileSync holds all 2 GB in memory at once; a stream holds one chunk at a time, so memory stays flat regardless of file size',
-        'readFileSync cannot open files over 1 GB',
+        'readFileSync holds all 2 GB at once; a stream holds one chunk at a time',
+        'readFileSync cannot open files over 1 GB on any platform, so the call would throw',
         'Streams compress the data',
       ],
       answer: 1,
@@ -1086,9 +1123,9 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: 'What problem does backpressure solve?',
       options: [
         'Chunks arriving out of order',
-        'A fast producer overwhelming a slow consumer — without a pause signal, unconsumed data buffers in memory without bound',
+        'A fast producer outruns a slow consumer, and the buffer grows without bound',
         'Network packet corruption',
-        'Files locked by other processes',
+        'Files locked by other processes while the stream is still reading them in chunks',
       ],
       answer: 1,
       explanation:
@@ -1099,9 +1136,9 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: '`writable.write(chunk)` just returned `false`. What does that mean, and what should a well-behaved producer do?',
       options: [
         'The write failed and must be retried',
-        'The chunk was accepted but the internal buffer is now past its highWaterMark — stop writing until the "drain" event fires',
+        'The chunk was accepted, but the buffer is full: wait for "drain"',
         'The stream is closed',
-        'Nothing; the return value is decorative',
+        'Nothing; the return value is decorative and only kept for backwards compatibility',
       ],
       answer: 1,
       explanation:
@@ -1112,9 +1149,9 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: 'What is `highWaterMark`?',
       options: [
         'The maximum file size a stream can read',
-        'The buffer-size threshold at which a stream starts signaling backpressure (write returns false / reading pauses)',
+        'The buffer size at which a stream starts signalling backpressure',
         'The number of listeners a stream allows',
-        'The chunk count after which a stream closes',
+        'The number of chunks after which a stream closes itself and emits the end event',
       ],
       answer: 1,
       explanation:
@@ -1125,7 +1162,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: 'Without configuration, what does a file read stream emit as chunks?',
       options: [
         'Strings, split at line breaks',
-        'Buffers of raw bytes, split at ARBITRARY positions — possibly mid-line or even mid-character',
+        'Buffers of bytes split at arbitrary points, even mid-character',
         'One string per file',
         'JSON objects',
       ],
@@ -1138,9 +1175,9 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
       prompt: 'What does `readable.pipe(writable)` handle that a manual read-write loop often gets wrong?',
       options: [
         'It compresses the data in transit',
-        'Backpressure — it pauses the readable when write() returns false and resumes on "drain", automatically',
+        'Backpressure: it pauses the source until the destination drains',
         'It retries failed chunks',
-        'It converts Buffers to strings',
+        'It converts Buffers to strings so that the destination always receives readable text',
       ],
       answer: 1,
       explanation:
@@ -1191,6 +1228,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
             }
           `,
           hint: 'Step by size, slice [i, i + size) — same shape as array chunking.',
+          hint2: "const out = []; for (let i = 0; i < s.length; i += size) out.push(s.slice(i, i + size)); return out;",
           why: 'The inverse of consuming a stream is producing one, and tests need producers: this function manufactures "network-like" chunkings of known data so you can verify a consumer handles every split point. Property-style tests literally loop over sizes 1..n with it.',
         },
         {
@@ -1200,10 +1238,12 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           cases: [
             { args: [['ab', 'cd', 'e']], expect: 'abcde' },
             { args: [[]], expect: '' },
+            { args: [["e","cd2","ab"]], expect: "ecd2ab", label: 'another input' },
           ],
           starter: 'export function joinChunks(chunks) {\n  // your code here\n}\n',
           sol: "export function joinChunks(chunks) {\n  return chunks.join('');\n}",
           hint: "join('') — the empty separator.",
+          hint2: "return chunks.join('');",
           why: 'Buffering everything and joining once is the degenerate consumer — correct, simple, and exactly what streams exist to AVOID for large data. Knowing when it is fine (bounded, small payloads: an HTTP JSON body) versus a time bomb (user uploads) is the judgment call.',
         },
         {
@@ -1213,6 +1253,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           cases: [
             { args: [['ab', 'cde']], expect: 5 },
             { args: [[]], expect: 0 },
+            { args: [["cde2","ab"]], expect: 6, label: 'another input' },
           ],
           starter: 'export function totalLength(chunks) {\n  // accumulate — do not join\n}\n',
           sol: code`
@@ -1225,6 +1266,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
             }
           `,
           hint: 'A running sum of chunk.length values.',
+          hint2: "return chunks.reduce((sum, c) => sum + c.length, 0);",
           why: "`joinChunks(chunks).length` gives the same number while allocating a copy of ALL the data to measure it — the anti-pattern this drill exists to flag. Streaming aggregation (fold chunk-local facts into a running value) computes sizes, counts, and checksums in O(chunk) memory.",
         },
         {
@@ -1249,6 +1291,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
             }
           `,
           hint: 'Newline counting needs NO buffering — each \\n is wholly inside some chunk.',
+          hint2: "let n = 0; for (const c of chunks) for (const ch of c) if (ch === '\\n') n++; return n;",
           why: 'A contrast case: counting newline characters is boundary-proof (a one-character delimiter cannot be split), so no buffering is needed — unlike extracting the LINES themselves, which is the challenge. Recognizing which computations need cross-chunk state and which do not is the streaming skill.',
         },
         {
@@ -1298,6 +1341,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
               return acc;
             }
           `,
+          nudge: "The first line may span several chunks; keep collecting until a chunk contains the newline.",
           hint: 'Check each chunk for \\n; found → return the accumulator plus the prefix; not found → accumulate and continue.',
           why: 'Early exit is a streaming superpower: peeking at a header line (CSV columns, shebang, magic string) should read one or two chunks of a multi-gigabyte file, not all of it. The accumulate-until-delimiter loop here is the challenge’s lineSplitter specialized to "just the first one".',
         },
@@ -1343,6 +1387,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
               return tail;
             }
           `,
+          nudge: "Only the last n characters of the whole stream matter; keep a small tail as chunks arrive.",
           hint: 'Keep only the last n chars after each chunk — the tail buffer never exceeds n. And guard n = 0: slice(-0) returns the WHOLE string.',
           why: 'Two lessons in one: the rolling tail buffer (keep slice(-n) after every chunk) gives tail-of-file in O(n) memory however huge the stream — and `slice(-0)` is slice(0), the whole string, because -0 === 0. The explicit n === 0 guard around a negative-index API is a real-world papercut worth having bled on once.',
         },
@@ -1353,6 +1398,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           cases: [
             { args: [['ab', 'cdef', 'g']], expect: { count: 3, totalLength: 7, maxLength: 4 } },
             { args: [[]], expect: { count: 0, totalLength: 0, maxLength: 0 } },
+            { args: [["g","cdef2","ab"]], expect: {"count":3,"totalLength":8,"maxLength":5}, label: 'another input' },
           ],
           starter: 'export function chunkStats(chunks) {\n  // three accumulators, one pass\n}\n',
           sol: code`
@@ -1369,6 +1415,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
             }
           `,
           hint: 'count, sum, and max all update from the same loop body.',
+          hint2: "let count = 0, totalLength = 0, maxLength = 0; for (const c of chunks) { count++; totalLength += c.length; maxLength = Math.max(maxLength, c.length); }",
           why: 'Multiple aggregates in one pass is the monitoring pattern: chunk counts and max sizes are exactly what you log to diagnose a stream that stalls or balloons. One traversal computing N statistics beats N traversals — and for a true stream there IS only one traversal; the data is gone after it passes.',
         },
         {
@@ -1383,6 +1430,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           starter: 'export function dropEmptyChunks(chunks) {\n  // your code here\n}\n',
           sol: "export function dropEmptyChunks(chunks) {\n  return chunks.filter((chunk) => chunk.length > 0);\n}",
           hint: 'A length filter.',
+          hint2: "return chunks.filter((c) => c.length > 0);",
           why: 'Trivial code, real reason: empty chunks arise from filters and splitters upstream, and some consumers misbehave on them (a writer might treat "" as EOF-ish, a parser might emit a phantom record). Normalizing the stream between stages keeps each stage’s contract simple.',
         },
         {
@@ -1406,6 +1454,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
             }
           `,
           hint: 'Empty guard first — 0/0 is NaN.',
+          hint2: "return chunks.length === 0 ? 0 : total / chunks.length (rounded as the prompt says).",
           why: 'Average chunk size is a diagnostic worth logging: tiny averages mean syscall/overhead-dominated throughput (classic with unbuffered line-by-line writes), huge ones mean latency spikes per chunk. The NaN guard is the same empty-collection discipline as every average you have written.',
         },
       ],
@@ -1419,7 +1468,7 @@ The line \`'WARN disk'\` is split across two chunks. Any per-line processing mus
           difficulty: 2,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1687,8 +1736,8 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
       prompt: 'What does promisifying `fetchUser(id, cb)` produce?',
       options: [
         'A faster version of fetchUser',
-        'A function `(id) => Promise` that resolves with the callback’s result and rejects with its error',
-        'A synchronous version of fetchUser',
+        'A function returning a Promise of the callback\'s result or error',
+        'A synchronous version of fetchUser that blocks until the callback has been called',
         'A version that retries on failure',
       ],
       answer: 1,
@@ -1700,8 +1749,8 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
       prompt: 'Three promises run under `Promise.all`; the second rejects after 10ms while the others would resolve at 50ms. What does the `Promise.all` do?',
       options: [
         'Waits for all three, then resolves with two values and one error',
-        'Rejects at ~10ms with that first rejection (the other promises keep running, their results dropped)',
-        'Resolves with undefined for the failed slot',
+        'Rejects at about 10 ms with the first rejection',
+        'Resolves with undefined in the failed slot and keeps the other two values in order',
         'Retries the failed promise',
       ],
       answer: 1,
@@ -1714,8 +1763,8 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
       options: [
         'Both take ~100ms',
         'Both take ~300ms',
-        'The loop takes ~300ms (each await waits for the previous); Promise.all takes ~100ms (all in flight together)',
-        'Promise.all is slower due to overhead',
+        'The loop takes about 300 ms; Promise.all takes about 100 ms',
+        'Promise.all is slower, because of the overhead of creating every promise at once',
       ],
       answer: 2,
       explanation:
@@ -1758,6 +1807,7 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
           cases: [
             { args: [21], expect: 42, await: true },
             { args: [0], expect: 0, await: true },
+            { args: [25], expect: 50, label: 'another input', await: true },
           ],
           difficulty: 2,
           starter: 'export function delayedDouble(n) {\n  // wrap setTimeout in a Promise\n}\n',
@@ -1769,6 +1819,7 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
             }
           `,
           hint: 'The executor schedules the timer; the timer callback resolves.',
+          hint2: "return new Promise((resolve) => setTimeout(() => resolve(n * 2), ms));",
           why: 'setTimeout predates promises and speaks callbacks — this is manual promisification of the simplest possible async source. Note the structure: new Promise wraps the SCHEDULING, resolve happens inside the eventual callback. Everything in this lesson elaborates this one shape.',
         },
       ],
@@ -1782,7 +1833,7 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
           difficulty: p.difficulty,
           starter: p.starter,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1977,7 +2028,7 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
         { name: 'timeout yields the fallback instead of an error', code: "const slow = new Promise((res) => setTimeout(() => res('late'), 60)); assert.equal(await mod.timeoutFallback(slow, 15, 'cached'), 'cached');" },
         { name: 'early rejection still propagates', code: "const failing = new Promise((_res, rej) => setTimeout(() => rej(new Error('boom')), 5)); await assert.rejects(() => mod.timeoutFallback(failing, 50, 'cached'), { message: 'boom' });" },
       ],
-      hints: ['One character of difference from withTimeout: the timer resolves instead of rejecting.'],
+      hints: ['One character of difference from withTimeout: the timer resolves instead of rejecting.', "return Promise.race([promise, new Promise((resolve) => setTimeout(() => resolve(fallback), ms))]);"],
       explanation:
         'Same race, opposite policy: withTimeout says "slow is an error", timeoutFallback says "slow means serve the cached/default value" — recommendation carousels and dashboards degrade this way instead of erroring. That a one-line change flips the failure semantics is the argument for naming these wrappers well: the call site reads as policy.',
     }),
@@ -2078,7 +2129,7 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
         { name: 'receives the index', code: 'const out = await mod.mapSeries([5, 5], async (n, i) => n + i); assert.deepStrictEqual(out, [5, 6]);' },
         { name: 'empty input', code: 'assert.deepStrictEqual(await mod.mapSeries([], async () => 1), []);' },
       ],
-      hints: ['An ordinary loop with await IS the implementation — item 2 starts only after item 1 settles.'],
+      hints: ['An ordinary loop with await IS the implementation — item 2 starts only after item 1 settles.', "const out = []; for (const item of items) out.push(await fn(item)); return out;"],
       explanation:
         'The quiz called await-in-a-loop a mistake for independent work; this exercise is the other side: when calls MUST be ordered (migrations, rate-limited APIs, operations where each step feeds the next), the "mistake" is the correct tool, chosen on purpose and named. The interleaving test (start1, end1, start2, end2) is the proof of sequentiality — a parallel version would show both starts first.',
     }),
@@ -2093,11 +2144,13 @@ Synchronous code first, then **microtasks** (promise callbacks), then **macrotas
       tests: [
         { name: 'fastest value wins', code: "assert.equal(typeof mod.raceFirst, 'function', 'export raceFirst'); const slow = new Promise((res) => setTimeout(() => res('slow'), 40)); const fast = new Promise((res) => setTimeout(() => res('fast'), 10)); assert.equal(await mod.raceFirst([slow, fast]), 'fast');" },
         { name: 'works with an already-resolved promise', code: "const pending = new Promise(() => {}); assert.equal(await mod.raceFirst([pending, Promise.resolve('instant')]), 'instant');" },
+        { name: 'the winner can sit anywhere in the array', code: "const after = (ms, v) => new Promise((r) => setTimeout(() => r(v), ms)); assert.equal(await mod.raceFirst([after(40, 'a'), after(5, 'b'), after(20, 'c')]), 'b');" },
       ],
-      hints: ['Promise.race, directly.'],
+      hints: ["The first promise to settle decides the result, whether it is the first in the array or not.", 'Promise.race, directly.'],
       explanation:
         'race generalizes beyond timeouts: query two replicas and take the faster answer, try cache and database together, offer a cancel signal as one of the contestants. The second test sneaks in a useful fact — a never-settling promise (new Promise(() => {})) is harmless in a race, which is exactly how "optional" contestants are modeled.',
     }),
+    ...asyncNodeExtras,
     codeEx({
       slug: 'map-concurrency-challenge',
       title: 'Challenge: mapWithConcurrency',

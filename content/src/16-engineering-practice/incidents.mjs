@@ -12,7 +12,7 @@ export const warmup = quiz({
   title: 'Fact or hypothesis?',
   prompt: 'During an incident you have these notes. Which one is a confirmed fact rather than a hypothesis?',
   options: [
-    'The new release caused the errors',
+    'Release v8 introduced a bug in the GET /orders handler, which is why errors rose as soon as it began rolling out',
     'Error rate on GET /orders rose from 0.1% to 38% at 10:02, one minute after release v8 began rolling out',
     'Rolling back will fix it',
     'The database is overloaded',

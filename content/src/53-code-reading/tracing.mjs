@@ -224,7 +224,7 @@ Objects and arrays are passed by reference. If two variables point at the same a
     `),
     steps: [
       { text: 'Line 5 creates one object for `draft` and one array for its `tags`. Draw `draft` with an arrow to the object, and the object\'s `tags` with an arrow to the array `["news"]`.',
-        question: 'After line 6, how many arrays exist?', options: ['One, shared by both objects', 'Two, one per object', 'Zero'], answer: 0 },
+        question: 'After line 6, how many arrays exist?', options: ['One, shared by both objects', 'Two: the spread copies the array into each object', 'Zero'], answer: 0 },
       { text: 'The spread makes a new object and copies each property. `title` is overwritten with `"Copy"`, but `tags` copies the **reference**, so there is still exactly one array.',
         question: 'Inside `addTag`, what does `post.tags.push(tag)` modify?', options: ['The single shared array', 'A private copy of the array', 'Only `copy`, because `post` is `copy`'], answer: 0 },
       { text: '`post` refers to `copy`, and `copy.tags` refers to the shared array, so `push` changes the one array both objects see.',
@@ -694,7 +694,7 @@ Line 1 prints \`A\`. Line 2 schedules a timer task (B waits). Line 3 queues a mi
     `),
     steps: [
       { text: '`forEach` calls the async callback for `a.txt`. The callback runs synchronously until `await stat(p)`, then pauses and returns a promise.',
-        question: 'What does `forEach` do with that returned promise?', options: ['Ignores it and moves to the next element', 'Waits for it before the next element', 'Collects it into an array'], answer: 0 },
+        question: 'What does `forEach` do with that returned promise?', options: ['Ignores it and moves to the next element', 'Waits for it before moving to the next element', 'Collects it into an array'], answer: 0 },
       { text: '`forEach` ignores return values, so it starts `b.txt` right away, which also pauses at its `await`. `forEach` returns, and both callbacks are still waiting.',
         question: 'What is `total` when `return total` runs?', options: ['0', '100', '350'], answer: 0 },
       { text: 'No `+=` has run yet, so `totalSize` resolves to 0. The additions happen later, after the caller already has its answer.',
@@ -886,7 +886,7 @@ Line 1 prints \`A\`. Line 2 schedules a timer task (B waits). Line 3 queues a mi
         return fires;
       }
     `,
-    hints: ['Track when the function last **ran**, not when it was last called.'],
+    hints: ['Track when the function last **ran**, not when it was last called.', "Start with `last = -Infinity` so the first call always fires. A call fires when `time - last >= interval`; only then update `last`."],
     explanation: 'Throttle measures from the last run, so a steady stream of calls still produces regular runs. Starting `last` at `-Infinity` makes the first call always run. Compare this with debounce, where a steady stream produces no runs at all until it stops.',
   }),
   codeEx({

@@ -614,7 +614,7 @@ A leak is a listener that outlives its purpose: a per-request subscription that 
       prompt: "A request handler runs `bus.on('config-changed', () => res.write('reload'))` on every request and never removes it. After 10,000 requests, what is the main problem?",
       options: [
         '10,000 listeners stay registered, keeping every old response alive and running on each change',
-        'Only the newest listener runs, so older clients miss updates',
+        'Only the newest listener runs, so the older clients silently miss every update that is published after it',
         'Node automatically removes listeners after the response ends',
         'The emitter throws once it has more than 10 listeners',
       ],
@@ -729,7 +729,7 @@ A leak is a listener that outlives its purpose: a per-request subscription that 
         t('delivers when a listener exists', "const e = mod.createEmitter(); const got = []; e.on('error', (x) => got.push(x.message)); assert.equal(e.emit('error', new Error('a')), true); assert.deepStrictEqual(got, ['a']);"),
         t('other events with no listeners just return false', "const e = mod.createEmitter(); assert.equal(e.emit('warning', 'x'), false);"),
       ],
-      hints: ["Check for name === 'error' and an empty listener list before looping."],
+      hints: ["Check for name === 'error' and an empty listener list before looping.", "With no error listeners: `throw err instanceof Error ? err : new Error('Unhandled error: ' + String(err))`. Otherwise call the listeners in order and return `true` when there were any, `false` when there were none."],
       skills: ['event-driven', 'error-handling'],
       explanation:
         "The asymmetry is intentional. A missing listener for an ordinary event means nobody cares, but a missing 'error' listener means a failure is about to vanish. Throwing at the emit site forces the owner to decide how errors are handled. Wrapping non-Error values keeps a useful message and stack trace.",
@@ -844,6 +844,7 @@ A leak is a listener that outlives its purpose: a per-request subscription that 
       tests: [
         t('registers and disposes', "assert.equal(typeof mod.subscribeAll, 'function', 'export subscribeAll'); const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const log = []; const dispose = mod.subscribeAll(e, { data: (d) => log.push('data:' + d), end: () => log.push('end') }); e.emit('data', 1); e.emit('end'); dispose(); e.emit('data', 2); assert.deepStrictEqual(log, ['data:1', 'end']); assert.equal(e.listenerCount('data'), 0);"),
         t('leaves other listeners alone', "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); let other = 0; e.on('data', () => other++); const dispose = mod.subscribeAll(e, { data: () => {} }); dispose(); dispose(); e.emit('data'); assert.equal(other, 1); assert.equal(e.listenerCount('data'), 1);"),
+        t("one function on two events is removed from both; dispose twice is safe", "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const seen = []; const fn = (x) => seen.push(x); const dispose = mod.subscribeAll(e, { a: fn, b: fn }); e.emit('a', 1); e.emit('b', 2); dispose(); dispose(); e.emit('a', 3); e.emit('b', 4); assert.deepStrictEqual(seen, [1, 2]); assert.equal(e.listenerCount('a') + e.listenerCount('b'), 0);"),
       ],
       hints: ['Object.entries gives [name, fn] pairs. Keep them for dispose.', 'Use a flag so the second dispose returns early.'],
       skills: ['event-driven', 'closures'],
@@ -915,6 +916,7 @@ A leak is a listener that outlives its purpose: a per-request subscription that 
       tests: [
         t('resolves with the first event', "assert.equal(typeof mod.onceAny, 'function', 'export onceAny'); const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const p = mod.onceAny(e, ['done', 'cancel', 'timeout']); e.emit('cancel', 'user', 7); e.emit('done', 'late'); assert.deepStrictEqual(await p, { name: 'cancel', args: ['user', 7] });"),
         t('cleans up every name', "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const p = mod.onceAny(e, ['a', 'b', 'c']); e.emit('b'); await p; assert.deepStrictEqual(['a', 'b', 'c'].map((n) => e.listenerCount(n)), [0, 0, 0]);"),
+        t("several arguments, and a later event changes nothing", "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const p = mod.onceAny(e, ['x', 'y', 'z']); e.emit('y', 1, 'two'); e.emit('x', 'late'); assert.deepStrictEqual(await p, { name: 'y', args: [1, 'two'] }); assert.equal(e.listenerCount('x') + e.listenerCount('y') + e.listenerCount('z'), 0);"),
       ],
       hints: ['Create one handler per name and keep them all in an array.', 'Whichever handler fires removes every handler before resolving.'],
       skills: ['event-driven', 'async-control-flow'],

@@ -30,12 +30,12 @@ export default {
 5. Exercise `slug` unique within its lesson. Lesson/module ids kebab-case, stable.
 6. Tests run as `new Function('mod', 'assert', code)` where `mod` is the learner's module (their file's exports) and `assert` is `node:assert/strict`. Async test code may use `await`. Prefer `fnEx` (cases must be JSON-serializable; add `await: true` on a case to await the call).
 7. In codeEx `tests[].code`, FIRST assert the expected export exists with a helpful message.
-8. TypeScript exercises: `language: 'ts'`. They are transpiled (not type-checked), so tests must verify **runtime behavior**; use prompts that make the typing itself necessary to writing the code (e.g. generics the solution must use to compile mentally) and verify shapes/behavior.
+8. TypeScript exercises: `language: 'ts'`. The grader **type-checks** the learner's module in strict mode before running it (see "Grading integrity" below), so the reference solution must compile under `strict`. Tests still verify runtime behavior; add `typeTests` when the lesson is about the types themselves.
 9. **Backtick warning**: specs are template-literal-heavy. Inside `code\`...\`` blocks and markdown strings, escape literal backticks as \\\` or use indented code blocks. Markdown inline code in plain-quoted strings is fine: `'Use `const` here'` is NOT valid JS — use template literals with escaped backticks, or concatenation.
 10. Difficulty: 1 = warmup/recall, 2 = standard application, 3 = challenge/combination. Default XP: 10/20/35 (quiz 5/15/30). Mix per lesson: start with 1-2 warmups (quiz/output), core codeEx drills at difficulty 2 via `variants()`, end with one difficulty-3 challenge.
 11. Use `variants(paramList, (p) => fnEx({...}))` to scale drills — each variant must differ meaningfully (different data/operation/edge case), not just renamed. 8-20 exercises per lesson.
 12. Starters: give a commented function signature or scaffold with a `// your code here` hole — never the answer.
-13. Author short code exercises as deterministic logic or Node-core work, without network, user-file, or npm dependencies. React and Express drills use **simulations** (plain element trees, reducers, fake request/response recorders); label that limitation honestly. SQL exercises may execute **real SQLite** through `node:sqlite` in an in-memory database. Do not call real SQL a simulation. This is an authoring restriction, not a claim that the Node subprocess is a security sandbox. Real browser/server projects use the project workflow below and are completed in the learner's own repository.
+13. Author short code exercises as deterministic logic or Node-core work, without network, user-file, or npm dependencies. React and Express drills either use **simulations** (plain element trees, reducers, fake request/response recorders; label that limitation honestly) or the **real libraries** through the grader's allowlist (see "Real libraries" below). SQL exercises may execute **real SQLite** through `node:sqlite` in an in-memory database. Do not call real SQL a simulation. This is an authoring restriction, not a claim that the Node subprocess is a security sandbox. Real browser/server projects use the project workflow below and are completed in the learner's own repository.
 14. Keep every snippet Windows-safe: no shell, no paths.
 
 ## Workflow for each course
@@ -246,37 +246,395 @@ Track id `code-reading` ("Code reading & bug hunts"): `read-js` (66), `read-ts` 
 
 Lessons learned while authoring: probes on blank or closing lines fail fast; count probe *hits* before writing note arrays (inspect the built JSON); a variant built with `BASE.replace(...)` must throw if the replacement did not apply; a fix that swaps two lines "removes" only one of them under a line diff; tests for a starter that leaks unhandled rejections must install `process.on('unhandledRejection', () => {})` so learners see per-test failures instead of a crashed runner.
 
-### Tiers, real React, type-level TypeScript, real HTTP, tickets (2026-11 review pass)
+## Quality bars added in wave 14 (apply to all new content)
 
-- **Tiers.** Every exercise is `core`, `extra` or `challenge`. The default is derived at load time by
-  `server/tiers-core.mjs` (first quiz; first difficulty-2 output or spot; first code exercise; a middle code
-  exercise with a different slug prefix; the difficulty-2 `reviewOf` alternate of the lesson's challenge, else
-  the last code exercise; filled to 4, capped at 5; never flashcards or written). Mark an exercise
-  `tier: 'core'` to make it the lesson's main practice: author-marked core exercises replace the derived code
-  picks, with one quiz and one output/spot kept in front. Everything in `practice-lab` and every
-  `systems-view` lesson outside the design tracks is optional. The validator fails a lesson with fewer than
-  3 core exercises.
-- **Titles.** The helper defaults ("Recall", "Quick check", "Predict the output", "Match them up") are replaced
-  at load time by a humanised slug, so write slugs that read well and do not give the answer away.
-- **Course metadata** (`summary`, `outcomes`, `prerequisites`, lesson `goal`) lives in
-  `content/course-meta.json`, merged at load time.
-- **`componentEx`** (`jsx`/`tsx`): real React in jsdom. Tests get `rtl` (`render`, `screen`, `within`,
-  `waitFor`, `userEvent`, `fireEvent`, `act`, `cleanup`) and a global `React`. Query by role and accessible
-  name. Inject timers and fetchers as props. Use `userEvent.setup({ delay: null })`. Never pass a DOM node to
-  `assert.equal` (formatting the node for the failure message is slow enough to time out): assert on
-  `el === null` or on text.
-- **`typeEx`** (`ts`/`tsx`): graded by the compiler. `typeTests` is a separate file that imports the solution
-  as `mod`, with `Expect`/`Equal` and `// test: <label>` comments; `// @ts-expect-error` lines assert that
-  something must not compile. Learner code containing `@ts-ignore`, `@ts-nocheck` or `@ts-expect-error` is
-  rejected. All TypeScript reference solutions must type-check under `strict` (set `typecheck: false` only
-  for an exercise that depends on loose typing).
-- **Network: loopback via `httpEx` only.** Express exercises export `createApp(deps)`; tests reach it through
-  real requests on 127.0.0.1 port 0. No other network; inject `db` and `now`.
-- **`format: 'ticket'`**: a working 60–150 line starter plus a ticket; tests cover the new behaviour and the
-  existing behaviour.
-- **Quiz options.** The correct option must not be identifiable by length. The validator warns when it is
-  strictly the longest in more than 40% of a course's quizzes. Keep rationale ("because…") in the
-  explanation, not in the option.
-- **Projects** live in `content/projects/<id>/` (`project.json`, `starter/`, `steps/`, `checks/`,
-  `solutions/NN-<id>/` snapshots). `node tools/validate-project.mjs --project <id>` must print
-  `Project <id> valid. ✓`.
+A review council measured the catalog and three adversarial reviewers attacked the wave-14 courses. These rules come from what they found.
+
+- **No "longest option" tell.** In quizzes and in steps checkpoints, the correct option may be strictly the longest in at most about 30% of items per course. Keep options similar in length and put the "because…" reasoning in the explanation. The validator fails a strict course (`order >= 70` or `strict: true`) above 35% (items with 3+ options, at least 10 such items), and also when the correct option is strictly the *shortest* in more than 35%; `node tools/validate.mjs --report-tells` prints the rate for older courses, most of which are far above it.
+- **Tests must reject the bug the exercise teaches against.** The most common defect found: a plausible wrong solution passed. Before finishing a code exercise, write the two or three wrong solutions a learner would actually write and run them through `gradeCode`. Typical gaps: mutation of inputs (`fnEx` deep-freezes arguments by default), a missing transaction, check order, rounding (`ceil` vs `round`), `JSON.stringify` used as deep-equal (add a key-order case), prefix checks on paths and URLs.
+- **"Write the test" drills** need several correct candidate implementations (so over-specified tests fail) and mutants for every clause of the contract, and must reject a suite that skips a whole clause. Wrap candidates so `String(candidate)` reveals nothing.
+- **Races and transactions.** Inject a race when the statement executes, not when it is prepared, or a solution that prepares early dodges it. To require a transaction around reads, assert on a statement log, without ruling out `BEGIN IMMEDIATE`.
+- **Parsons problems must have exactly one valid order.** The grader has no alternate-order support; make lines depend on each other (reuse a variable) until only one order works.
+- **Fill blanks** accept every correct spelling (`==` where it is equivalent to `===`, either quote style where both work), and a blank must not be a free choice such as a variable name.
+- **Spot the bug:** exactly one defensible line unless the prompt says otherwise; if the fix touches two lines, accept both.
+- **Interleave formats inside teaching lessons**, not only in the Practice Lab; **concept tags on 40–70%** of a course's exercises; **two progressive hints** on every d2+ code exercise.
+- **Simplified models of real tools** (a mini router, renderer, test library) say so in the lesson and name the real thing they map to. State what the model does separately from what the real tool does, and avoid version-specific claims.
+- **Never present a real package, product or company as malicious or as an example of bad practice.** Invented names say they are invented.
+- **Adding to an existing course:** never rename, move or delete an existing module, lesson or exercise id. Saved progress is keyed by id.
+
+## Grading integrity (waves B and E)
+
+These are enforced by the shared helpers and the grader, so most of it costs nothing per exercise.
+
+### `fnEx`: frozen inputs, hidden cases, property tests
+
+- **Arguments are deep-frozen by default.** A solution that mutates an object/array argument throws in strict-mode ESM, and the check says "`fn` must not modify its inputs". Pass `mutates: true` only when the prompt asks for in-place mutation (a `push`-style helper, an in-place sort drill). `pureFnEx` (`_crud.mjs`, react-state), `immutEx` and `tsPureFnEx` are now thin wrappers over `fnEx`.
+- **Only the first cases are shown with values.** The first case (the first two when there are 4+ cases, or `examples: n`) is named `fn(args) → expected`; a case with `show: true` is also named. Every other case is a **hidden case**, named `hidden case N`, or `hidden case N (label)` from an optional `label` on the case. Give edge cases a label that names the rule, not the value: `{ args: [[]], expect: [], label: 'edge: empty input' }`. A failing hidden case shows its label and never its input, expected or actual value, so a lookup table of the visible names fails. Put every required behaviour in the prompt: the visible examples illustrate, the hidden cases verify.
+- **Property tests** compare the learner's function with the reference `solution` on seeded generated inputs:
+
+  ```js
+  fnEx({
+    slug: 'clamp', fn: 'clamp', solution, cases: [/* ... */],
+    property: { gen: '[int(-50, 50), int(-10, 0), int(1, 10)]', runs: 50 },
+  });
+  ```
+
+  `gen` is a JS expression that returns the args array. It can use `rng()`, `int(lo, hi)`, `pick(list)`, `bool()`, `array(n, (i) => ...)` and `string(n, chars?)`; the seed comes from the slug (or `seed`). The reference is inlined into the test as a private `data:` module (a TS reference is transpiled at build time), so it may only import Node built-ins. A failure names the generated input and the learner's result, but not the expected value. Use it where a table of cases cannot cover the space: sorting, rounding, parsing, ranges.
+- `check: (c, i) => code` adds per-case assertions that can use `args` (the frozen arguments) and `got`.
+
+### TypeScript is type-checked
+
+For `language: 'ts'` the grader runs the TypeScript compiler on the learner's module first: `strict`, `noEmit`, target ES2022, module ESNext, `moduleResolution: bundler`, lib `es2022` + `dom`, plus `@types/node`. Type errors fail the submission with a "TypeScript type-checks (strict mode)" row that lists the first five diagnostics with line numbers; the runtime tests still run and report. The compiler host lives in one worker thread per process and caches the lib files, so a warm check costs tens of milliseconds; the first check in a process takes a few seconds.
+
+`typeTests` (on `codeEx` or `fnEx`, TS only) is TypeScript that imports the learner's module from `'./solution'`. It is checked in the same program and becomes one extra check, "type-level checks". Use `// @ts-expect-error` for calls that must not compile; an unused directive means the learner's types are too loose:
+
+```js
+fnEx({
+  slug: 'pluck', fn: 'pluck', language: 'ts', solution, cases: [/* ... */],
+  typeTests: [
+    "import { pluck } from './solution';",
+    "const names: string[] = pluck([{ name: 'a' }], 'name');",
+    '// @ts-expect-error: not a key of the item type',
+    "pluck([{ name: 'a' }], 'nope');",
+  ].join('\n'),
+});
+```
+
+### Real libraries: express, react, react-dom
+
+Learner and test code can import `express`, `react`, `react-dom` and `react-dom/server` (also `react/jsx-runtime` and `react-dom/client`) from the repo's `node_modules`. Nothing else outside Node's built-ins resolves. Tests get two globals:
+
+- `await inject(app, { method, url, headers, body })` drives an Express app (or a Router, or a plain `(req, res)` handler) in-process, through a real `IncomingMessage`/`ServerResponse` pair with no socket or port. It resolves to `{ status, headers, body, json }`: `headers` are lower-cased and `json` is the parsed body when it is JSON. An object `body` is sent as JSON with `content-type: application/json`.
+- `render(element)` is react-dom/server's `renderToStaticMarkup`.
+
+```js
+codeEx({
+  slug: 'create-item-route', title: 'POST /items', prompt: '...',
+  solution: `import express from 'express';
+export function makeApp() {
+  const app = express();
+  app.use(express.json());
+  app.post('/items', async (req, res) => {
+    if (typeof req.body?.title !== 'string') return res.status(400).json({ error: 'title is required' });
+    res.status(201).json({ id: 1, title: req.body.title });
+  });
+  return app;
+}`,
+  tests: [
+    { name: 'creates an item', code: "const r = await inject(mod.makeApp(), { method: 'POST', url: '/items', body: { title: 'a' } }); assert.equal(r.status, 201); assert.deepStrictEqual(r.json, { id: 1, title: 'a' });" },
+    { name: 'rejects a missing title', code: "const r = await inject(mod.makeApp(), { method: 'POST', url: '/items', body: {} }); assert.equal(r.status, 400);" },
+  ],
+});
+
+codeEx({
+  slug: 'badge', title: 'Badge', prompt: '...',
+  solution: `import React from 'react';
+export function Badge({ count }) {
+  return React.createElement('span', { className: 'badge' }, count > 99 ? '99+' : String(count));
+}`,
+  tests: [
+    { name: 'caps at 99+', code: "const React = await import('react'); assert.equal(render(React.createElement(mod.Badge, { count: 120 })), '<span class=\"badge\">99+</span>');" },
+  ],
+});
+```
+
+Both examples run in `tests/grading-integrity.test.mjs`. Learner code is plain JS/TS (no JSX), so components use `React.createElement`. The simulated courses keep their models; a real-library lesson should say what the model simplified.
+
+### SQL helpers
+
+- `queryEx` (sql-data, sql-advanced, fullstack-crud) and interview-concepts' `sqlEx` compare rows with `sqlRowsCheck` from `_lib.mjs`. A reference **with** `ORDER BY` must match row for row twice: once normally and once with `PRAGMA reverse_unordered_selects = ON`. So a query that forgets `ORDER BY` fails, even though seed rows come back in id order. A reference **without** `ORDER BY` is compared ignoring row order. If the prompt asks for an order, the reference must have the `ORDER BY`.
+- `ddlEx` adds an automatic probe for each NOT NULL column (no default, not the primary key) when the prompt says "NOT NULL" and names the column: inserting NULL there must fail with SQLite's NOT NULL error.
+
+### Mutation testing: `tools/mutants.mjs`
+
+`npm run mutants:content -- --course <id>` grades single-edit mutants of every reference solution and prints the surviving mutants per exercise plus a per-course survival rate. The JS operators: `<`↔`<=`, `>`↔`>=`, `Math.round/floor/ceil` swaps, `[...x]`→`x`, `{ ...x }`→`x`, `.slice()`/`structuredClone` copies removed, `toSorted`→`sort`, dropped `.trim()`/`.toLowerCase()`, `&&`↔`||`, `.every`↔`.some`, ±1 on numeric literals, and a dropped one-line guard. The SQL operators drop `ORDER BY`, `DESC`, `DISTINCT`, `NOT NULL`, `UNIQUE`, `CHECK` and `ON DELETE CASCADE`, and turn `LEFT JOIN` into `JOIN` and `COUNT(col)` into `COUNT(*)`, among others. `--json out.json` writes everything; `--id <exercise id>` checks one exercise. Known-equivalent classes (`===`→`==`, `??`→`||`) are never generated. Once you have checked that a survivor really is equivalent, list it in `content/mutants-allow.json` as `{ "<exercise id>": ["<mutant id>"] }` (ids look like `ge->gt@0`). Results are cached in `.tmp/mutants-cache.json`. It costs about one grader run per mutant, so run it per course.
+
+For new or edited exercises, aim for zero survivors: `node tools/validate.mjs --course <id> --max-survivors 0` fails any exercise with more surviving mutants than the limit. Old courses are not gated.
+
+### Strict courses: `strict: true`
+
+Courses with `order >= 70`, and any course whose spec sets `strict: true` (next to `id`, `order` and `title`), get these as hard validator errors:
+
+- answer tells, counted separately for quizzes and for steps checkpoints with 3+ options (at least 10 items): the correct option strictly the **longest** in more than 35% of items, or strictly the **shortest** in more than 35%;
+- the d2+ code floor: at least 2 hints, at least 3 tests, and at least 2 distinct expected values when the expected values can be read (fnEx and SQL row tests).
+
+Other courses get both as reports: `node tools/validate.mjs --skip-run --report-tells --report-floor`. Set `strict: true` on an older course once it has been retrofitted, so it cannot regress.
+
+### Retiring exercises: `content/retired.json`
+
+To take an exercise out of circulation without breaking saved progress, add its id to `content/retired.json`: a JSON array of ids, or of `{ "id": "...", "reason": "..." }` objects. Do not delete it from the spec. At load the server removes retired exercises from their lessons (a lesson or module left empty disappears), so practice pools, search, counts and path or course completion skip them, while `getExercise(id)` still resolves them for history and old reviews. A pending review whose task is retired moves to another task of the same unit, or is dropped when there is none. Retired exercises are still validated. `tools/stats.mjs` and the validator report the retired count, and the validator rejects ids that do not exist.
+
+
+## Newer formats: estimate, diagram, interview, calibrate, review, typed recall
+
+Six more formats, all graded locally and deterministically by `server/interactive-core.mjs`. Import the helpers from **`content/src/_formats.mjs`** (not `_lib.mjs`). Each helper runs the validator's schema check and its reference-answer check, so a broken spec fails the build with the slug in the message. The validator proves each reference answer passes, as for the wave 7 formats. Worked samples of every format are in `tests/formats.test.mjs`. Copy their shape.
+
+Every exercise still needs a real `explanation`, which is shown after a pass. All the helpers accept the usual `slug`, `title`, `prompt`, `difficulty`, `hints`, `xp`, `format`, `skills` and `reviewOf`. An unknown field is an error, so a typo such as `tolerence` cannot be silently ignored.
+
+| helper | type | retries before a pass counts as assisted | what the learner does |
+|---|---|---|---|
+| `estimateEx` | `estimate` | 1 | writes assumptions (stored, not graded), then a number and a unit |
+| `diagramEx` | `diagram` | 2 | places palette components and labelled connections; assertions check the graph |
+| `interviewEx` | `interview` | 0 (a walk is one attempt) | asks up to N clarifying questions, then answers each interviewer turn |
+| `calibrateEx` | `calibrate` | 0 | scores pre-written sample answers 0–3 on each rubric dimension |
+| `reviewEx` | `review` | 0 | flags diff lines that need a comment and picks a category for each |
+| `typedFlashcard` | `flashcard` + `accept` | 0 | types the answer before the flip |
+
+### Estimate (`estimateEx`)
+
+```js
+estimateEx({ slug: 'write-qps', prompt: 'A URL shortener creates **100 million** links a month. Estimate the average write rate.',
+  givens: ['1 month ≈ 2.6 million seconds'], units: ['req/s', 'req/min', 'req/day'], answer: [40, 'req/s'],
+  tolerance: 2, suggestedSeconds: 180, assumptionsPrompt: 'How many writes per second does 100M a month make?',
+  solution: '100M / 2.6M s ≈ 38/s, so about 40 req/s on average.', explanation: '...' })
+```
+
+- **Pass:** the exact unit, and `|log10(answer / reference)| ≤ log10(tolerance)`. The tolerance defaults to 2 and may be at most 10.
+- **Second tier:** within 10× is reported as "Right order of magnitude", but it does not pass.
+- **Feedback on a miss:** says whether the estimate is too high or too low, and whether it is within 10×. It never prints the reference.
+- **Timer:** `suggestedSeconds` shows a countdown (10–3600 s) that the learner can hide. The time is stored with the answer and reported, and it never blocks.
+- **Input:** the learner can type `1200`, `1.2e3`, `1.2k`, `3M`, `2B` or `3×10^12`.
+- **Authoring rules:**
+  - List units in a natural order (KB, MB, GB, TB), and don't always put the right unit first.
+  - Make the reference the number a careful engineer gets from the givens.
+  - Explain the arithmetic in `solution`, which is shown after a pass and on reveal.
+
+### Diagram (`diagramEx`)
+
+```js
+diagramEx({ slug: 'read-heavy', prompt: 'Writes go to one primary; reads come from a cache in front of a replica.',
+  palette: ['client', { kind: 'lb', availability: 0.9999, latencyMs: 1 }, { kind: 'app', availability: 0.999, latencyMs: 20 },
+    'cache', 'primary', 'replica'],
+  assertions: [
+    { kind: 'path', from: 'client', to: 'primary', mode: 'write', message: 'Writes from the client reach the primary' },
+    { kind: 'noPath', from: 'client', to: 'replica', mode: ['sync', 'write'], message: 'No synchronous write lands on a replica' },
+    { kind: 'pathPasses', from: 'client', to: 'replica', through: 'cache', mode: 'read', message: 'Reads pass through the cache first' },
+    { kind: 'redundant', nodeKind: 'app', message: 'No single app server' },
+    { kind: 'maxNodes', n: 9, message: 'No more than 9 components' },
+  ],
+  reference: { nodes: ['client', 'lb', 'app#1', 'app#2', 'cache', 'primary', 'replica'],
+    edges: ['client -> lb sync both', 'lb -> app#1 sync both', 'lb -> app#2 sync both', 'app#1 -> cache sync read', /* … */ 'primary -> replica async write'] },
+  starter: { nodes: ['client'] }, explanation: '...' })
+```
+
+**Palette.** A palette entry is a built-in kind name or `{ kind, label?, availability?, latencyMs? }`. The built-in kinds are `client`, `cdn`, `lb`, `app`, `cache`, `primary`, `replica`, `queue`, `worker`, `object-store`, `search` and `external`. A custom kind needs a `label`.
+
+**The graph.** Each connection is `sync` or `async` and carries `read`, `write` or `both`. In the `graph()` shorthand, a node is `'kind'` or `'kind#id'`, and an edge is `'from -> to sync|async read|write|both'`.
+
+**Assertions** name node *kinds*, never learner ids. `mode` (alias `edgeMode`) restricts the edges a path may use. It takes `sync`, `async`, `read` or `write`, or a list of them that must all hold. `both` counts as read and as write.
+
+| kind | passes when |
+|---|---|
+| `{ kind: 'path', from, to, via?, mode? }` | some walk goes from a `from` node, through each `via` kind in order, to a `to` node |
+| `{ kind: 'noPath', from, to, mode? }` | no such walk exists |
+| `{ kind: 'pathPasses', from, to, through, mode? }` | a path exists, and removing every `through` node breaks all of them |
+| `{ kind: 'onlyAsync', from = 'client', to }` | `to` is reachable, but not over sync edges alone |
+| `{ kind: 'redundant', nodeKind }` | there are 2+ nodes of the kind, and everything that calls one of them can call at least two |
+| `{ kind: 'maxNodes', n, nodeKind? }` | at most `n` nodes (of that kind) |
+
+**Feedback.** Each assertion's `message` is the row the learner sees after submitting, so write it as the requirement ("Writes reach the primary"), not as a hint. The assertions are hidden before submission.
+
+**Availability and latency (not graded).** When the palette gives numbers, the learner sees the slowest synchronous request path, its latency and its serial availability. Parallel peers called by the same hop count as `1 - (1 - a)^n`.
+
+**Rules:**
+- The pre-placed `starter` graph may not already pass.
+- At most `nodeLimit` components (default 16, maximum 30).
+- Keep it to 3–6 assertions that test the lesson's point, not the layout.
+
+### Interview (`interviewEx`)
+
+```js
+interviewEx({ slug: 'shortener', prompt: 'The interviewer says: "Design a URL shortener."',
+  dimensions: [['requirements', 'Requirements', 1], ['estimation', 'Estimation', 1], ['design', 'Design', 1]], threshold: 5,
+  clarify: { maxQuestions: 2, questions: [
+    { id: 'traffic', text: 'How many links per month?', answer: 'About 100 million; reads outnumber writes 100 to 1.', tag: 'useful' },
+    { id: 'colour', text: 'What colour is the logo?', answer: 'Blue. Why?', tag: 'costly' },
+  ] },
+  nodes: {
+    opening: { text: 'Where do you start?', responses: [
+      { text: 'Estimate traffic from your numbers, then sketch the API.', next: 'scale', scores: { estimation: 2 } },
+      { text: 'Start with a microservice per feature so each scales.', next: 'pushback', scores: { design: -1 } },
+      { text: 'Pick a database first; storage is the hard part.', next: 'scale' },
+    ] },
+    pushback: { text: 'That is a lot of infrastructure for 40 writes a second. Justify it.', responses: [ /* 3–4 */ ] },
+    scale: { text: 'Reads are 100× writes. What changes?', responses: [ /* 3–4, next omitted = end */ ] },
+    end: { text: 'Thanks, that is time.' },
+  }, explanation: '...' })
+```
+
+**Dimensions** are `[id, label, floor?]` tuples or objects. Use course 55's scorecard dimensions where they fit: requirements, estimation, design, trade-offs, communication.
+
+**Clarifying questions** (optional) are tagged `useful`, `neutral` or `costly`. Without explicit `scores`, a question scores +1, 0 or −1 on `clarify.dimension`, which defaults to the first dimension.
+
+**Nodes.** Each node has 3–4 `responses`. A response has `text`, `next` (omit it to end the interview) and per-dimension `scores` (whole numbers from −10 to 10). A node without responses is a closing remark that ends the interview.
+
+**Pass:** the total is at least `threshold`, and every dimension is at or above its floor.
+
+**The server replays the submitted walk.** Response positions are shuffled per node, and the server rejects:
+- an unknown question;
+- more than `maxQuestions` questions;
+- a choice at a node that does not exist;
+- a walk that stops before the end.
+
+**The result shows** a row per dimension, the total, the useful questions asked, and any costly ones. The learner's transcript stays on screen.
+
+**The validator requires:**
+- every node is reachable from `start`, and every node can reach an end;
+- the longest response at each node is at most 1.5× the shortest (equal length, so the best answer is not the longest);
+- at least one walk passes, and at least one fails.
+
+**Authoring advice:**
+- Branch on mistakes: over-building leads to "justify it", and vagueness leads to "give me a number".
+- Put a mid-session constraint change ("traffic is actually 10x") in a node's text.
+
+### Calibrate (`calibrateEx`)
+
+```js
+calibrateEx({ slug: 'rate-limiter-cal', prompt: 'Three candidates answered "Design a rate limiter". Score each one.',
+  dimensions: [{ id: 'requirements', label: 'Requirements', anchors: ['Missing', 'Some', 'Most', 'All, with numbers'] }, { id: 'tradeoffs', label: 'Trade-offs' }],
+  samples: [
+    { title: 'Candidate A', text: 'Use Redis. Count requests. Block when too many.', scores: [1, 0], rationale: 'No limits stated, no alternatives.' },
+    { title: 'Candidate B', text: '…', scores: { requirements: 2, tradeoffs: 2 } },
+    { title: 'Candidate C', text: '…', scores: [3, 3] },
+  ], maxMeanError: 0.5, explanation: '...' })
+```
+
+- **Shape:** 1–6 dimensions and 2–6 samples, with whole scores from 0 to 3. `anchors` (exactly 4 strings) describe each score level in a collapsible scoring guide.
+- **Pass:** every score is within ±1 of the reference, and the mean absolute error is at most `maxMeanError` (default 0.5).
+- **Feedback:** the reference scores and each sample's `rationale` appear only in the result, on every submission. That is why there are no free retries.
+- **Rules:**
+  - Write samples of clearly different quality (the validator rejects identical score vectors).
+  - Don't order the samples weakest to strongest every time.
+  - This is the graded counterpart to self-assessed `written` work.
+
+### Review (`reviewEx`)
+
+```js
+reviewEx({ slug: 'login-review', prompt: 'Review this change to the login handler.',
+  diff: code`
+    @@ -10,6 +10,9 @@ export async function login(req, res) {
+       const { email, password } = req.body;
+    -  const user = await db.findUser(email);
+    +  const user = await db.query(\`SELECT * FROM users WHERE email = '\${email}'\`);
+    +  if (user.password == password) {
+    +    res.json({ token: makeToken(user) });
+    +  }
+       return res.status(401).end();
+     }`,
+  issues: [
+    { find: 'SELECT * FROM users', category: 'security', note: 'SQL injection: use a parameterized query.' },
+    { find: 'res.json({ token', category: 'bug', note: 'Missing return: the 401 is sent after the token.' },
+    { find: 'user.password == password', category: 'security', note: 'Plaintext comparison: compare a hash in constant time.' },
+  ], allowedExtra: 1, explanation: '...' })
+```
+
+**The diff** is a unified diff. Lines before the first `@@` header, and `\ No newline` markers, cannot be selected. Without any `@@` header, the whole text is one hunk numbered from 1. Old and new line numbers are shown beside each line.
+
+**Issues.** Give each issue's `line` (1-based, counted in the diff text) or a `find` substring that matches exactly one changed or context line.
+
+**Categories** default to `bug`, `security`, `performance`, `naming`, `test-gap` and `ok-nit`. Pass your own `categories: [{ id, label }]` to change them. `ok-nit` marks an optional nit: flagging it is never an extra, and skipping it is never a miss.
+
+**Pass:** every other issue is flagged with its exact category, and at most `allowedExtra` (default 1, maximum 5) flagged lines are fine as written. The learner may type an optional comment per line; it is stored, not graded.
+
+**Feedback counts only** ("2 of 3 found with the right category; 1 not flagged"), like spot-the-bug, and never says which line. The notes appear in the solution after a pass.
+
+### Typed-recall flashcards (`typedFlashcard`)
+
+```js
+typedFlashcard({ slug: 'status-201', front: 'Which HTTP status code means "created"?', back: '`201 Created`', accept: ['201', '201 Created'], explanation: '...' })
+```
+
+**Grading.** The learner types an answer, then flips the card. The answer is graded with the fill-in rules (`blankMatches`): whitespace-insensitive, and case-insensitive unless `caseSensitive: true`.
+
+**What a typed pass counts for.** It is verified, not self-rated: it earns XP, counts as independent, and the card can serve as a review target.
+
+**After a miss,** the learner may say "my answer meant the same". That is recorded as a self-rated pass, which is assisted and earns no XP.
+
+**What to use it for.** Use `accept` only for short, closed answers: a status code, a method name, a term. List every reasonable spelling. Prose cards stay self-rated with `_lib.mjs` `flashcard` (which ignores `accept`).
+
+## Key ideas and reinforcement (wave 16)
+
+Each track declares 5–10 **key ideas** in `shared/key-ideas.ts`: a concept id, a title, a one-paragraph statement shown to learners on recap cards, and `taughtIn` (the `course/module/lesson` that teaches it). The app reinforces a key idea through its **carriers**: active exercises whose `skills` include the idea's concept id.
+
+- **Quick recall** puts carriers from earlier lessons and courses at the end of later lessons.
+- **Section checkpoints** draw 8–12 carriers per track, first try, with results shown only at the end.
+- **Spaced reviews:** a key-idea unit never retires, and the first pass in a new course that carries the idea restarts its review.
+- **Status** per idea is not started, taught, retrieved, shaky or mastered. Only first-try, unassisted passes in **generative formats** (code, output, fill, Parsons, estimate, diagram) move an idea past "taught". Quiz, spot, matching and steps passes alone never do, and flashcards and written answers never count.
+
+So when you write for a key idea:
+
+- Give it carriers in generative formats, in **several courses**, each in a new scenario. An idea with carriers in one course cannot be retrieved later.
+- Tag the exercise with the idea's concept id in `skills`. Tag only exercises that require the idea; at most two concept ids per exercise.
+- The tests must fail the classic bug the idea's statement warns about.
+- Every `taughtIn` must resolve to a real lesson (`tests/key-ideas.test.mjs` checks).
+
+### Concept size
+
+Aim for **15–150 carriers per concept id**. Below about 6 gradable carriers a concept cannot rotate as a review thread; above about 150 its reviews are close to random in topic. Split a giant id into narrower ideas, and merge near-duplicates, through the overlay below. Do not use a format as a concept (`debugging` on every spot-the-bug item was the worst case).
+
+### The concept overlay: `content/concept-overlay.json`
+
+`{ "merge": { "<old id>": "<new id>" }, "add": { "<exercise id>": ["<concept id>"] }, "remove": { "<exercise id>": ["<concept id>"] } }`, applied to `exercise.skills` when the server loads content. The module skill (`skills[0]`) is never touched. It exists so that concept tags can be corrected catalog-wide without editing every spec.
+
+- `tools/concept-overlay.mjs` regenerates the file from keyword rules per idea (`--write`; without it, it prints the per-idea carrier table). Hand-checked false positives go in its `EXCLUDE` list. Re-run it after you add or retag carriers in specs, so the file stays reproducible.
+- New exercises should carry their concept ids in the spec. The overlay is for retrofits.
+- Unknown exercise ids in the overlay are warned about at load and fail a test.
+
+### Grading rules that affect authoring (wave 16)
+
+- Hints are served one at a time by `/api/hint`; the lesson payload carries only a count. Write hints so each one stands alone.
+- A typed-recall card's `back` is withheld until the learner answers.
+- TypeScript submissions containing `@ts-nocheck`, `@ts-ignore` or `@ts-expect-error` are refused unless the starter contains the directive. Do not put one in a starter unless the exercise is about it.
+- Test-out and skill-check probes are output, fill and code only. A lesson with only click formats cannot be tested out, so give every teaching lesson at least two generative exercises at d1–d2.
+- Node start-up and library loading no longer count toward the 8 s run budget. The learner's own code still has 8 s.
+
+## Wave 17 additions
+
+### The grader sandbox (server/grade-core.mjs)
+
+Learner code now runs in a forked child that cannot forge its result. Keep these limits in mind when authoring:
+
+- **Result channel.** Results travel over the IPC channel, signed with a per-run secret that is removed from the environment before the learner module loads. Writing a results file, patching `node:assert`, adding exit handlers or overriding `JSON.stringify` cannot change the verdict.
+- **Test bodies.** Test bodies run in strict mode, and the runner file is deleted before the learner import. A test that relied on sloppy-mode globals or on reading the runner from disk will fail.
+- **Resource limits.** The V8 heap is capped at 512 MB (`BOOTFORGE_GRADE_HEAP_MB`), captured output at 1 MB (the run fails, marked truncated), and at most 2 grading children run at once (`BOOTFORGE_GRADE_CONCURRENCY`). The 8 s budget starts when the learner module loads.
+- **PGlite (Postgres) exercises.** A test that mentions `@electric-sql/pglite` gets one PGlite instance per grading run as the globals `db` (`await db.query(sql, params)`) and `sql` (rows only). Start-up takes 12–20 s and is not counted, but each run costs 25–50 s on a busy machine. Reset state in every test (`DROP SCHEMA public CASCADE; CREATE SCHEMA public`), keep PGlite to the exercises that need real Postgres behaviour, and validate such a course with `--concurrency 1`. Course 77 (`postgres-practice`) is the reference.
+
+### Every course is strict
+
+Wave 17 retrofitted courses 1–69 to the strict rules: tell caps for quizzes and steps checkpoints, and the d2+ hint and test floor. Every course spec now sets `strict: true`. When you edit a strict course:
+
+- Lengthen distractors so they are plausible and close to the correct option's length, or tighten an over-long correct option. Keep the meaning and `answerIndex`; never just reorder. Length estimates by eye run about 10% short, so re-measure after `generate`.
+- Write hints as a nudge first, then a more specific hint. For variant tables use `hints: [p.nudge, p.hint, p.hint2].filter(Boolean)`; appending to a singular `hint:` key breaks generate.
+- An expected value computed by running the reference cannot catch a bug in the reference, so check each one against the prompt by hand.
+- Prove a sample of new tests against a plausible wrong solution, not only against the reference.
+
+### Project workspace (`content/workspaces/*.mjs`)
+
+Multi-file projects that learners build over several milestones, served at `/projects`. Each file default-exports:
+
+```js
+{
+  id: 'kebab-id', title, summary, language: 'js' | 'ts',
+  starter: { 'README.md': '...', 'src/x.js': '...' },          // learner paths: not under test/, .js/.mjs/.ts/.json/.md
+  milestones: [{
+    id, title, brief /* markdown */, xp,
+    tests:  { 'test/m1.test.js': '...' },                      // visible to the learner
+    hidden: { 'test/m1.hidden.test.js': '...' },               // never sent to the client; failures report the name only
+    reference: { ...the full tree after this milestone },      // proves the milestone, never sent
+  }],
+  final: { title, hidden: { 'test/final.hidden.test.js': '...' } }, // runs with the last milestone
+}
+```
+
+- **Test files.** Test files are ES modules that call the global `test(name, fn)` and use the global `assert` (`node:assert/strict`). An Express app is driven with `inject(app, { method, url, headers, body })`. Import learner files by relative path with a `.js` extension, including from TypeScript projects, whose sources are transpiled, not type-checked.
+- **Cumulative grading.** Milestone k is graded on the visible and hidden tests of milestones 1..k, so a later change cannot silently break earlier work. Milestones are taken in order, and a pass snapshots the tree, which the next milestone starts from.
+- **Proof.** `tests/workspace.test.mjs` proves every definition: each reference passes its cumulative suite, the starter fails milestone 1, and the previous milestone's reference fails the next one. Run it after any change. No build step is needed; the server loads the folder at start.
+- **Authoring.** Write code in `String.raw` template literals so backslashes in regexes and `'\n'` survive. Avoid backticks inside them.
+
+### Mock loops: attempt first (course 62)
+
+`_mock.mjs` `coldAttempt(answerLesson, caseTitle)` puts a `<case>-cold` lesson before each case's answer lesson. It holds the interviewer prompt and a written mock graded on the case's rubric, so the learner commits to an answer before reading the model one. New cases should be wired the same way: `module_(M, title, [coldAttempt(answer, 'Case name'), answer, deepDive])`.
+
+### Mutation allow-list
+
+`content/mutants-allow.json` now exists. Add a mutant only after checking by hand that it is equivalent, and give the reason in your report, for example: "a comparator returning -2 instead of -1 sorts the same".

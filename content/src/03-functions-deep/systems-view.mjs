@@ -60,8 +60,8 @@ Line by line: the outer function is a factory, and the returned function closes 
       skills: [SD, 'higher-order-functions'],
       prompt: 'A server runs `pipe(logRequest, authenticate, rateLimit, handler)` on every request, and each step can stop the chain. Why put `logRequest` first?',
       options: [
-        'pipe runs functions right to left, so it actually runs last',
-        'So requests rejected by authenticate or rateLimit are still logged. Otherwise attacks and throttling would be invisible.',
+        'pipe runs functions right to left, so the logger placed first actually runs last, after every other step',
+        'So requests rejected by authenticate or rateLimit are still logged; otherwise attacks would be invisible',
         'Logging must happen before the clock starts',
         'Order does not matter in a pipeline',
       ],
@@ -105,8 +105,8 @@ Line by line: the outer function is a factory, and the returned function closes 
       skills: [SD, 'reliability'],
       prompt: 'A database restarts and 5,000 clients all retry with exactly the same backoff: 100 ms, then 200 ms, then 400 ms. What problem does adding random jitter to each delay solve?',
       options: [
-        'It makes retries finish faster on average',
-        'It spreads the retries out over time, so they do not arrive as synchronized waves that overload the recovering database',
+        'It makes retries finish faster on average, because each client then waits a slightly shorter time before retrying',
+        'It spreads retries out over time, so they do not arrive as synchronized waves that swamp the database',
         'It guarantees every retry succeeds',
         'It removes the need for a retry limit',
       ],

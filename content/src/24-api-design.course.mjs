@@ -7,6 +7,7 @@ import practiceLab from './24-api-design/practice-lab.mjs';
 
 export default {
   id: 'api-design',
+  strict: true,
   order: 24,
   title: 'API Design & Data Contracts',
   description:

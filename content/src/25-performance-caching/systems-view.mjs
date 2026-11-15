@@ -365,8 +365,9 @@ const drillsList = [
     tests: [
       ['keys carry versions', "const c = mod.createVersionedCache(); assert.equal(c.keyFor('product', 7), 'product:v1:7'); c.bump('product'); assert.equal(c.keyFor('product', 7), 'product:v2:7'); assert.equal(c.keyFor('user', 7), 'user:v1:7');"],
       ['bump hides old entries without deleting', "const c = mod.createVersionedCache(); c.set('product', 1, 'old'); c.set('user', 1, 'u'); assert.equal(c.get('product', 1), 'old'); c.bump('product'); assert.equal(c.get('product', 1), undefined); assert.equal(c.get('user', 1), 'u'); c.set('product', 1, 'new'); assert.equal(c.get('product', 1), 'new'); assert.equal(c.size(), 3);"],
+      ['orphaned entries still count in size', "const c = mod.createVersionedCache(); c.set('p', 1, 'a'); c.set('p', 2, 'b'); c.bump('p'); c.bump('p'); assert.equal(c.keyFor('p', 1), 'p:v3:1'); c.set('p', 1, 'c'); assert.equal(c.size(), 3); assert.equal(c.get('p', 1), 'c'); assert.equal(c.get('q', 1), undefined);"],
     ],
-    hints: ['Store versions in their own Map, defaulting to 1.'],
+    hints: ["Keep a version per namespace and put it inside every key. Bumping the version makes old keys unreachable without deleting them.", 'Store versions in their own Map, defaulting to 1.'],
     why: 'Bumping one counter invalidates a whole namespace in O(1), with no scan and no coordination with the nodes holding the data. The orphaned entries are reclaimed by LRU eviction or TTL, which is why `size()` still counts them. In a real system the version itself lives in the shared tier, so every server sees the bump.',
     skills: [SD, 'caching'],
   }),
@@ -399,7 +400,7 @@ const drillsList = [
       ['adding one node to four moves about 80%', "const keys = Array.from({ length: 1000 }, (_, i) => 'user:' + i); assert.equal(mod.movedKeys(keys, 4, 5), 797);"],
       ['doubling moves about half', "const keys = Array.from({ length: 1000 }, (_, i) => 'user:' + i); assert.equal(mod.movedKeys(keys, 4, 8), 498);"],
     ],
-    hints: ['Compute the node index under both cluster sizes and count the disagreements.'],
+    hints: ["A key moves when its node index differs between the two cluster sizes.", 'Compute the node index under both cluster sizes and count the disagreements.'],
     why: 'Going from 4 to 5 nodes moves roughly 4/5 of all keys, so the cache is effectively flushed at the moment you added capacity, and every one of those misses lands on the origin. Consistent hashing (covered in Algorithms and System Design Fundamentals) moves only about 1/n of keys. This drill measures the problem that technique solves.',
     skills: [SD, 'partitioning'],
   }),
@@ -518,8 +519,9 @@ const negativeCache = cx({
   tests: [
     ['not-found results are cached briefly', "let t = 0; const db = { a: 'A' }; const c = mod.createNegativeCache({ now: () => t, load: (k) => db[k] ?? null, ttlMs: 60000, negativeTtlMs: 5000 }); for (let i = 0; i < 100; i++) assert.equal(c.get('ghost'), null); assert.equal(c.loads(), 1); t = 4999; c.get('ghost'); assert.equal(c.loads(), 1); t = 5000; c.get('ghost'); assert.equal(c.loads(), 2);"],
     ['present values use the long TTL, and a created key appears after the negative TTL', "let t = 0; const db = {}; const c = mod.createNegativeCache({ now: () => t, load: (k) => db[k] ?? null, ttlMs: 60000, negativeTtlMs: 1000 }); assert.equal(c.get('new'), null); db.new = 'N'; t = 500; assert.equal(c.get('new'), null, 'still negatively cached'); t = 1000; assert.equal(c.get('new'), 'N'); t = 50000; assert.equal(c.get('new'), 'N'); assert.equal(c.loads(), 2);"],
+    ['a positive entry is reloaded at exactly ttlMs', "let t = 0; const db = { a: 'A' }; const c = mod.createNegativeCache({ now: () => t, load: (k) => db[k] ?? null, ttlMs: 100, negativeTtlMs: 10 }); assert.equal(c.get('a'), 'A'); t = 99; assert.equal(c.get('a'), 'A'); assert.equal(c.loads(), 1); db.a = 'A2'; t = 100; assert.equal(c.get('a'), 'A2'); assert.equal(c.loads(), 2);"],
   ],
-  hints: ['Store `{ value, expiresAt }` for both outcomes and pick the TTL from whether the value is null.'],
+  hints: ["Cache the not-found result as well, just with a shorter expiry than a real value.", 'Store `{ value, expiresAt }` for both outcomes and pick the TTL from whether the value is null.'],
   why: 'A cache that only stores hits gives no protection against a flood of lookups for missing ids, and that flood is a common way to overload a database. A short negative TTL bounds how long a newly created record stays invisible, trading a little freshness for a lot of origin protection. Like the challenge, this keeps the origin load per key bounded no matter how many requests arrive.',
   skills: [SD, 'caching'],
 });

@@ -39,7 +39,7 @@ Card: *A list has 21 rows and the page size is 10. How many pages are there, and
   flashcard({ slug: 'card-bearer-scheme', front: 'Why is `header.split(" ")[1]` not enough to read a bearer token?', back: 'It accepts any scheme, such as `Basic xyz`. Check that the scheme is exactly `Bearer` and that a token is present before using it.', explanation: 'Parsing the header strictly turns a malformed or wrong-scheme header into a clean 401 instead of a confusing lookup.', skills: ['tokens'] }),
   flashcard({ slug: 'card-unsigned-token', front: 'The course token is `base64url(JSON.stringify({ sub, exp }))`. What can an attacker do with it?', back: 'Read it **and forge it**: decode, change `sub` to another user, re-encode. Real JWTs add a cryptographic signature; the parsing and expiry logic stay the same.', explanation: 'Encoding is not encryption and not signing. Only a signature makes a token trustworthy.', skills: ['tokens'] }),
   flashcard({ slug: 'card-inject-clock', front: 'Why does `isExpired(token, nowMs)` take the current time as an argument?', back: 'So tests can pass any instant and get exact answers. A function that calls `Date.now()` inside cannot be tested at the boundary without waiting or faking global time.', explanation: 'The same "inject the clock" rule appears again in the TTL cache and the service factory.', skills: ['tokens'] }),
-  flashcard({ slug: 'card-salted-hash', front: 'Why add a random salt before hashing a password?', back: 'So two users with the same password get different hashes. That defeats precomputed rainbow tables and hides which accounts share a password. Store `salt:hash`, never the password.', explanation: 'Verification recomputes the hash with the stored salt and compares it to the stored hash.', skills: ['hashing'] }),
+  flashcard({ slug: 'card-salted-hash', front: 'Why add a random salt before hashing a password?', back: 'So two users with the same password get different hashes. That defeats precomputed rainbow tables and hides which accounts share a password. Store `salt:hash` from a slow password hash such as scrypt, never the password.', explanation: 'Verification recomputes the hash with the stored salt and compares it to the stored hash with `timingSafeEqual`.', skills: ['hashing'] }),
   flashcard({ slug: 'card-304-no-body', front: 'What does a `304 Not Modified` response contain?', back: 'Headers only (such as the ETag) and **no body**. The client already has the content; the 304 tells it to reuse its cached copy.', explanation: 'Sending the body with a 304 defeats the purpose of the conditional request, which is to save the transfer.', skills: ['http-semantics', 'caching'] }),
   flashcard({ slug: 'card-idempotency-key', front: 'What does the server key its idempotency store on, and why not the request body?', back: 'On the client\'s **`Idempotency-Key`** header. Keying on the body would merge two legitimate identical orders into one. The key identifies one intended action and its retries.', explanation: 'The first response is stored under the key and replayed for retries, so a timeout-and-retry never creates a second order.', skills: ['idempotency'] }),
   flashcard({ slug: 'card-repo-copies', front: 'A repository copies rows on the way **in** and on the way **out**. What does each copy protect against?', back: 'Copy in: the caller later mutating its seed array. Copy out: a caller mutating a returned object. Either way, the store changes only through `insert`, `update`, and `remove`.', explanation: 'Returning the stored object itself turns every caller into a hidden writer. `{ ...row }` is shallow, so rows stay flat.', skills: ['repository-pattern', 'immutability'] }),
@@ -141,10 +141,11 @@ Reasoning: the signature comes first and the final \`}\` last. The guard opens n
   }),
   parsonsEx({
     slug: 'parsons-verify-password', title: 'Verify a salted hash',
-    prompt: 'Arrange the lines into `verifyPassword(password, stored)`. `stored` is `"salt:hexhash"`, made with `sha256(salt + ":" + password)`. Assume `createHash` is imported from `node:crypto`.',
-    lines: ['function verifyPassword(password, stored) {', "  const [salt, hash] = stored.split(':');", "  const candidate = createHash('sha256').update(salt + ':' + password).digest('hex');", '  return candidate === hash;', '}'],
-    hints: ['You need the stored salt before you can recompute anything.'],
-    explanation: 'Verification never decrypts anything. It splits out the stored salt, recomputes the hash of the attempt with that same salt, and compares the result with the stored hash.',
+    prompt: 'Arrange the lines into `verifyPassword(password, stored)`. `stored` is `"salt:hexkey"`, where the key is the hex of `scryptSync(password, salt, 64)`. Assume `scryptSync` and `timingSafeEqual` are imported from `node:crypto`.',
+    lines: ['function verifyPassword(password, stored) {', "  const [salt, hash] = stored.split(':');", "  const expected = Buffer.from(hash, 'hex');", '  const candidate = scryptSync(password, salt, expected.length);', '  return expected.length === 64 && timingSafeEqual(candidate, expected);', '}'],
+    distractors: ["  return candidate.toString('hex') === hash;"],
+    hints: ['You need the stored salt before you can recompute anything.', 'The candidate key is derived with the same length as the stored one, so that length must be known first.'],
+    explanation: 'Verification never decrypts anything. It splits out the stored salt, decodes the stored key, derives a key of the same length from the attempt with that same salt, and compares the bytes with `timingSafeEqual`, which takes the same time wherever the first difference is. The `=== 64` check rejects an empty or truncated stored key (an empty key would otherwise "match" an empty candidate). The distractor compares with `===`, which stops at the first differing character and leaks timing.',
     skills: ['hashing'],
   }),
   parsonsEx({
@@ -292,7 +293,7 @@ Check each answer against a concrete input before moving on. Page 1 with limit 1
     slug: 'fill-bearer-check', title: 'Bearer scheme',
     prompt: 'Complete the check so only `Authorization: Bearer <token>` headers with a non-empty token are accepted.',
     template: "const [scheme, token] = header.split(' ');\nif (scheme ___ 'Bearer' || ___token) return null;\nreturn token;",
-    blanks: [['!=='], ['!']],
+    blanks: [['!==', '!='], ['!']],
     hints: ['Reject when the scheme is anything other than Bearer.', 'Also reject when the token is missing.'],
     explanation: '`scheme !== "Bearer"` rejects `Basic` and other schemes, and `!token` rejects a header such as `"Bearer"` with nothing after it. Both cases return `null`, which the caller turns into a 401.',
     skills: ['tokens'],
@@ -559,12 +560,13 @@ Symptom: with 21 todos and a limit of 10, the UI shows "Page 1 of 2", and the 21
       function verifyPassword(password, stored) {
         const hash = stored.split(':')[1];
         const salt = randomSalt();
-        const candidate = sha256(salt + ':' + password);
-        return candidate === hash;
+        const expected = Buffer.from(hash, 'hex');
+        const candidate = scryptSync(password, salt, 64);
+        return candidate.length === expected.length && timingSafeEqual(candidate, expected);
       }`,
     bugLines: [3],
     hints: ['Where should the salt for verification come from?'],
-    explanation: 'Line 3 generates a fresh random salt, so the recomputed hash never matches. Verification must reuse the salt stored with the hash: `const [salt, hash] = stored.split(":")`.',
+    explanation: 'Line 3 generates a fresh random salt, so the recomputed scrypt key never matches. A new random salt belongs in sign-up (hashing); verification must reuse the salt stored with the hash: `const [salt, hash] = stored.split(":")`. The constant-time comparison on the last line is correct; it just compares against a key derived from the wrong salt.',
     skills: ['debugging', 'hashing'],
   }),
   spotEx({
@@ -914,7 +916,7 @@ How to work each one:
       { text: 'Rows have ids 1 to 7 and `limit` is 3. With no cursor, the first page is ids 1, 2, 3.',
         question: 'The client sends `cursorId = 3`. Which rows form the next page?', options: ['3, 4, 5', '4, 5, 6', '6, 7'], answer: 1 },
       { text: 'The cursor names the last row the client has, so filter with `r.id > cursorId`, then take `limit` rows: 4, 5, 6.',
-        question: 'How do you know whether to return a `nextCursor`?', options: ['Check whether rows remain after this page', 'Return one whenever the page is full (exactly `limit` rows)'], answer: 0 },
+        question: 'How do you know whether to return a `nextCursor`?', options: ['Check whether more matching rows remain after this page', 'Always return the last id'], answer: 0 },
       { text: 'If the filtered list is longer than `limit`, another page exists, so `nextCursor` is the last id on this page (6). After cursor 6 only id 7 remains.',
         question: 'What does the page after cursor 6 return?', options: ['`{ data: [7], nextCursor: 7 }`', '`{ data: [7], nextCursor: null }`'], answer: 1 },
       { text: 'Only one row matches, which is not more than `limit`, so `nextCursor` is `null`. Final version:\n\n```js\nfunction cursorPage(rows, cursorId, limit) {\n  const after = cursorId === null ? rows : rows.filter((r) => r.id > cursorId);\n  const data = after.slice(0, limit);\n  const nextCursor = after.length > limit ? data[data.length - 1].id : null;\n  return { data, nextCursor };\n}\n```\n\nA new row inserted at the front of the list cannot shift these pages, because each page starts after a specific id.' },
@@ -930,7 +932,7 @@ How to work each one:
       { text: 'Parse the header strictly: split into scheme and token, and accept only the `Bearer` scheme with a token present.',
         question: 'What should happen for `Authorization: Basic abc`?', options: ['401 and stop', 'Try to read `abc` as a token'], answer: 0 },
       { text: 'Any other scheme is a 401. Next, decode the token with `readToken`, which returns `null` for bad base64, bad JSON, or the wrong shape.',
-        question: 'A token decodes fine, but `exp` is 1000 and `nowMs` is 1000. Is it accepted?', options: ['Yes, because only `exp < nowMs` counts as expired', 'No, `exp <= nowMs` means expired'], answer: 1 },
+        question: 'A token decodes fine, but `exp` is 1000 and `nowMs` is 1000. Is it accepted?', options: ['Yes, it expires after 1000', 'No, `exp <= nowMs` means expired'], answer: 1 },
       { text: 'At the boundary the token is already expired, so it is a 401 too. Unreadable and expired tokens get the same status, but the server can log them differently.',
         question: 'Why does the factory take `nowMs` instead of calling `Date.now()`?', options: ['So tests can check the exact boundary', 'Because `Date.now()` is slow'], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction requireAuth(nowMs) {\n  return (req, res, next) => {\n    const token = parseBearer(req.headers.authorization);\n    const payload = token ? readToken(token) : null;\n    if (!payload || payload.exp <= nowMs) {\n      res.status(401).json({ error: \'unauthorized\' });\n      return;\n    }\n    req.user = payload.sub;\n    next();\n  };\n}\n```' },
@@ -958,7 +960,7 @@ How to work each one:
     prompt: 'Goal: `store.execute(key, fn)` runs `fn` once per idempotency key and replays the stored result for repeats. Trace a mobile client on a flaky network.',
     steps: [
       { text: 'The client sends `POST /orders` with `Idempotency-Key: k-1`. The store has no entry for `k-1`, so it runs `fn`, which creates order 501, and stores `{ status: 201, body: order 501 }` under `k-1`.',
-        question: 'The response is lost in a timeout, so the client retries with the same key. What happens?', options: ['A second order, 502, is created', 'The stored 201 is replayed'], answer: 1 },
+        question: 'The response is lost in a timeout, so the client retries with the same key. What happens?', options: ['A second order, 502, is created', 'The stored response for order 501 is replayed'], answer: 1 },
       { text: 'The key is already stored, so `fn` does not run again. The client gets the original 201 with order 501, and the customer is charged once.',
         question: 'Later, the customer orders the same item again with a new key, `k-2`. What happens?', options: ['The order is replayed, because the body is identical', 'A new order is created, because the key is new'], answer: 1 },
       { text: 'A new key means a new intended action, so a new order is created even though the body matches. That is why the store keys on the client header, not the body.',
@@ -974,7 +976,7 @@ How to work each one:
     prompt: 'Goal: `transfer(db, from, to, cents)` moves money between accounts. It returns `{ ok: false }` for insufficient funds and never leaves half a transfer behind.',
     steps: [
       { text: 'A transfer is two UPDATEs: debit `from`, credit `to`. If the process crashes between them, money disappears.',
-        question: 'Where should the balance check go?', options: ['Before `BEGIN`, to fail fast', 'Inside the transaction'], answer: 1 },
+        question: 'Where should the balance check go?', options: ['Before `BEGIN`, to fail fast', 'After `BEGIN`, inside the transaction'], answer: 1 },
       { text: 'A check before `BEGIN` leaves a gap where a concurrent transfer can spend the same money. Inside the transaction, the check and both writes are one unit.',
         question: 'The balance is too low. What must happen before returning `{ ok: false }`?', options: ['`ROLLBACK`', 'Nothing; no writes happened yet'], answer: 0 },
       { text: 'Even with no writes yet, the transaction is open. Returning without `ROLLBACK` leaves it dangling, and the next `BEGIN` on that connection fails.',
@@ -994,7 +996,7 @@ How to work each one:
       { text: 'One row changed and the version is now 4. Ben saves next, also sending version 3, because that is what he loaded.',
         question: 'What happens to Ben\'s update?', options: ['It matches and overwrites Ana\'s title', 'It matches no row, so `changes` is 0'], answer: 1 },
       { text: 'The row is at version 4, so `version = 3` matches nothing. The API turns `changes === 0` into **409 Conflict**.',
-        question: 'What should Ben\'s client do with the 409?', options: ['Retry the same request until it succeeds', 'Re-fetch version 4 and let Ben decide'], answer: 1 },
+        question: 'What should Ben\'s client do with the 409?', options: ['Retry the same request until it succeeds', 'Re-fetch the doc (version 4), show Ana\'s change, and let Ben decide'], answer: 1 },
       { text: 'Retrying with version 3 can never succeed. Re-fetching gives Ben version 4 and Ana\'s title; if he still wants his title, he saves with version 4. No locks were held while either person was typing.' },
     ],
     hints: ['The version in the `WHERE` is the version the editor read.'],
@@ -1008,7 +1010,7 @@ How to work each one:
       { text: 'The database keeps a ledger: `_migrations(id)`. On startup, read the applied ids into a `Set` and skip those migrations.',
         question: 'For each pending migration, which order is right?', options: ['Run the SQL, then record the id', 'Record the id, then run the SQL'], answer: 0 },
       { text: 'Recording first would mark a failing migration as done, so it would never run again. Run, then record.',
-        question: 'The process crashes after the SQL ran but before the id was recorded. What happens on the next start?', options: ['The migration is skipped, because its SQL already ran', 'The migration runs again and may fail'], answer: 1 },
+        question: 'The process crashes after the SQL ran but before the id was recorded. What happens on the next start?', options: ['The migration is skipped', 'The migration runs again and may fail, for example "table already exists"'], answer: 1 },
       { text: 'Without a transaction, the schema changed but the ledger did not, so the runner repeats a half-applied migration. Wrap each migration\'s SQL and its ledger insert in one transaction (SQLite supports transactional DDL).',
         question: 'Migration 0002 has a typo, but it already ran in production. How do you fix it?', options: ['Edit the 0002 file', 'Add a new migration, 0003, that corrects it'], answer: 1 },
       { text: 'Applied migrations never re-run, so editing 0002 would leave production on the old text and new databases on the new one. Final core:\n\n```js\nfor (const m of migrations) {\n  if (applied.has(m.id)) continue;\n  db.exec(\'BEGIN\');\n  try {\n    db.exec(m.sql);\n    record.run(m.id);\n    db.exec(\'COMMIT\');\n  } catch (err) {\n    db.exec(\'ROLLBACK\');\n    throw err;\n  }\n}\n```' },
@@ -1042,7 +1044,7 @@ How to work each one:
       { text: 'The projection replays the pending add over `serverItems`, so both items appear instantly, even though the request is still in flight.',
         question: 'The server responds 400 (title too short in this app). How does the client roll back?', options: ['Find "Call Bo" in the displayed list and delete it', 'Remove op-1 from `pending`'], answer: 1 },
       { text: 'Removing the op is the whole rollback. The next projection replays nothing over `serverItems`, so "Call Bo" disappears. A failure note can be shown separately.',
-        question: 'If the server had accepted it with id 42, what would replace `tmp-1`?', options: ['The client edits the pending op, renaming `tmp-1` to 42 in place', 'The item with id 42 from the new `serverItems`'], answer: 1 },
+        question: 'If the server had accepted it with id 42, what would replace `tmp-1`?', options: ['The client renames `tmp-1` to 42 in place', 'The op leaves `pending`, and the next `serverItems` contains the item with id 42'], answer: 1 },
       { text: 'On success the confirmed state arrives from the server, carrying the real id, and the op leaves `pending`. In both outcomes the client only edits `pending` and `serverItems`; the visible list is always derived.' },
     ],
     hints: ['Derived state cannot drift from its sources.'],
@@ -1056,7 +1058,7 @@ How to work each one:
       { text: 'Request 1, `POST /todos`, goes to instance A. A stores todo 1 in its own `Map` and returns 201.',
         question: 'Request 2, `GET /todos/1`, goes to instance B. What does it return?', options: ['200 with todo 1', '404, because B\'s Map is empty'], answer: 1 },
       { text: 'Each instance has its own memory, so B has never seen todo 1. The user sees their new todo vanish and reappear depending on which instance answers.',
-        question: 'What is the fix?', options: ['Sticky sessions so each user always hits the same instance', 'Move the state to a shared store, such as the database'], answer: 1 },
+        question: 'What is the fix?', options: ['Sticky sessions so each user always hits the same instance', 'Move the state to a shared store, such as the database, so instances hold no data'], answer: 1 },
       { text: 'Sticky sessions hide the problem until an instance restarts or is removed, and then that user\'s data is gone. A shared store makes the instances interchangeable.',
         question: 'Which other capstone state has the same problem?', options: ['A rate-limit counter in a module-level variable', 'The route table'], answer: 0 },
       { text: 'Per-user counters, sessions, and idempotency keys all need a shared store. The route table is fine: it is the same code on every instance and never changes per request. Rule of thumb: configuration may live in memory; data a later request needs may not.' },
@@ -1074,7 +1076,7 @@ How to work each one:
       { text: 'The commit is durable, but the publish never ran, so the email is lost. Second attempt: publish first, then commit.',
         question: 'The publish succeeds, then the stock check fails and the transaction rolls back. What happens?', options: ['Nothing is sent', 'The customer gets an email about an order that does not exist'], answer: 1 },
       { text: 'Neither order works, because the database and the queue cannot commit together. The outbox fixes this: inside the same transaction, `INSERT INTO outbox (topic, payload) VALUES (?, ?)`.',
-        question: 'A relay publishes outbox rows and marks them sent. It crashes after publishing but before marking. What happens on restart?', options: ['The relay skips it, since the queue already has the message', 'The message is published again'], answer: 1 },
+        question: 'A relay publishes outbox rows and marks them sent. It crashes after publishing but before marking. What happens on restart?', options: ['The message is lost', 'The message is published again, so the email worker must be idempotent'], answer: 1 },
       { text: 'The outbox gives at-least-once delivery: the message exists if and only if the order committed, but it may be delivered twice. The consumer dedupes by message id, using the idempotency store pattern from earlier in the course.\n\n```js\ndb.exec(\'BEGIN\');\n// ... guarded stock decrement and order insert ...\ndb.prepare(\'INSERT INTO outbox (topic, payload) VALUES (?, ?)\').run(\'order-placed\', JSON.stringify({ orderId }));\ndb.exec(\'COMMIT\');\n```' },
     ],
     hints: ['A database commit and a queue publish cannot be made atomic directly.'],

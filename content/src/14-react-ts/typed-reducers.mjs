@@ -54,8 +54,8 @@ default: {
       slug: 'quiz-narrowing',
       prompt: "Inside `case 'add':` of a reducer over the union above, what is the type of `action`?",
       options: [
-        'The full TodoAction union, until `action.text` is checked',
-        "`{ type: 'add'; text: string }`",
+        'The full TodoAction union',
+        "Exactly `{ type: 'add'; text: string }`, narrowed by the switch",
         '`{ type: string }`',
         '`any` — switch disables checking',
       ],
@@ -67,10 +67,10 @@ default: {
       slug: 'quiz-never-trick',
       prompt: 'What does `const _x: never = action;` in the default arm of a reducer switch accomplish?',
       options: [
-        'It throws a TypeError at runtime when an unknown action reaches the default arm',
-        'A compile error when a new action member has no case',
+        'It throws on unknown actions at runtime, so tests can catch every missing case',
+        'A new action without a case makes this assignment a type error',
         'It removes the need for a return',
-        'It lets the compiler turn the switch into a lookup table with no default arm',
+        'It improves switch performance',
       ],
       answer: 1,
       explanation:
@@ -245,7 +245,7 @@ default: {
           difficulty: 1,
           starter: `export function ${p.fn}(/* ... */) {\n  // return the action object\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -522,9 +522,9 @@ default: {
       prompt: 'withHistory is typed `<S, A extends { type: string }>`. What does the constraint on A buy?',
       options: [
         'It makes actions serializable',
-        'The wrapper can read `action.type`, while A keeps the full action union',
-        'It widens A to `{ type: string }`, so inner reducers lose their payload types',
-        'It is required for switch statements',
+        'The wrapper can read `action.type`, and A keeps each reducer\'s full union',
+        'It forbids extra fields on actions',
+        'It is required for switch statements over action types in any typed reducer at all',
       ],
       answer: 1,
       explanation:
@@ -535,7 +535,7 @@ default: {
       prompt: 'Which payload for a "rename todo" action is best typed?',
       options: [
         "`{ type: 'rename'; todo: Todo }` — the whole updated todo",
-        "`{ type: 'rename'; id: number; text: string }`",
+        "`{ type: 'rename'; id: number; text: string }` — identity plus the new fact",
         "`{ type: 'rename'; nextState: Todo[] }`",
         "`{ type: 'rename'; payload: any }`",
       ],
@@ -656,6 +656,8 @@ default: {
           args: [2, 'x'.repeat(100)],
           expect: { type: 'push', id: 2, text: 'x'.repeat(80), truncated: true },
         },
+        { args: [7, '  ' + 'a'.repeat(80) + '  '], expect: {"type":"push","id":7,"text":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","truncated":false}, label: "exactly 80 after trimming is not truncated" },
+        { args: [8, 'b'.repeat(81)], expect: {"type":"push","id":8,"text":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb","truncated":true}, label: "81 characters are cut to 80" },
       ],
       difficulty: 2,
       starter: 'export function pushNotif(id: number, text: string) {\n  // your code here\n}\n',
@@ -666,7 +668,7 @@ default: {
           return { type: 'push' as const, id, text: cut, truncated: cut.length < trimmed.length };
         }
       `,
-      hints: ['trim, slice(0, 80), and compare lengths for the flag.'],
+      hints: ['trim, slice(0, 80), and compare lengths for the flag.', "const t = text.trim(); const cut = t.slice(0, 80); return { type: 'push', id, text: cut, truncated: cut.length < t.length };"],
       explanation:
         'Creators may NORMALIZE payloads (trim, cap) — that is still "describing the event", just hygienically. What they must not do is compute next state. The truncated flag travels with the action so the reducer/UI can show "(shortened)" without re-deriving it.',
     }),
@@ -675,8 +677,8 @@ default: {
       prompt: "For action types, why do TS codebases prefer string-literal unions ('add' | 'remove') over `enum ActionType { Add, Remove }`?",
       options: [
         'Enums are deprecated',
-        'Literal unions leave no runtime object and match plain `{ type: "add" }` data',
-        'Enum members do not narrow in a `switch`, so exhaustiveness checks fail',
+        'Unions erase to plain strings and still narrow in switches',
+        'Enums cannot be used in switch statements, so reducers have to use if/else chains',
         'Unions are faster at runtime',
       ],
       answer: 1,
@@ -732,6 +734,7 @@ default: {
               expect: { past: [3, 4], present: 5, future: [] },
             },
             { args: [{ past: [1], present: 2, future: [3] }, 5], expect: { past: [1], present: 2, future: [3] } },
+            { args: [{ past: [1, 2, 3, 4, 5], present: 6, future: [7] }, 1], expect: {"past":[5],"present":6,"future":[7]}, label: "keeps only the newest past entry" },
           ],
           sol: code`
             export function squashHistory<S>(
@@ -743,6 +746,7 @@ default: {
             }
           `,
           hint: 'slice(-maxPast) keeps the tail; bail out with h itself when within budget.',
+          hint2: "if (h.past.length <= maxPast) return h; return { ...h, past: h.past.slice(-maxPast) };",
           why: 'Unbounded undo history is a slow memory leak in long sessions. slice(-n) keeps the RECENT past (what users actually undo), and the within-budget bail-out returns the same reference so callers can run this after every action for free.',
           d: 2,
         },
@@ -757,7 +761,7 @@ default: {
           difficulty: p.d,
           starter: `export function ${p.fn}(/* typed params */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

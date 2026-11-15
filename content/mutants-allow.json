@@ -1,0 +1,8 @@
+{
+  "ts-advanced/generic-design/typed-builders/query-builder": ["literal+1@0", "literal+1@1", "spread-array-alias@0"],
+  "observability/structured-logging/structured-logs/create-logger": ["literal-1@0", "literal-1@1", "literal+1@0", "literal+1@1"],
+  "observability/metrics/percentiles/histogram-quantile": ["lt->le@0"],
+  "observability/tracing/span-trees/slowest-path": ["gt->ge@1"],
+  "observability/slos-alerting/burn-rate-alerts/hours-to-exhaustion": ["drop-guard@1"],
+  "observability/slos-alerting/health-and-dashboards/health-endpoints": ["literal-1@1", "literal+1@1"]
+}

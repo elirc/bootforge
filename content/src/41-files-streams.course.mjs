@@ -8,6 +8,7 @@ import practiceLab from './41-files-streams/practice-lab.mjs';
 export default {
   id: 'files-streams',
   order: 41,
+  strict: true,
   track: 'backend',
   title: 'Files, Uploads & Streams',
   description:

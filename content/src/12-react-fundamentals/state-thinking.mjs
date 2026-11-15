@@ -35,21 +35,21 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-what-is-state',
       prompt: 'A todo app stores: the todos array, the filter choice, AND a `remainingCount` number it updates on every change. What is wrong?',
       options: [
-        'remainingCount can be derived from todos, so compute it at render instead of storing it',
-        'The filter choice should also be derived',
-        'Nothing: counts kept in state are required for performance, since recounting on every render is slow',
+        'remainingCount can be derived from todos, so storing it can drift',
+        'The filter choice should also be derived from the todos instead of being stored',
+        'Nothing — caching counts in state is required for performance',
         'Todos should be stored as a string for efficiency',
       ],
       answer: 0,
       explanation:
-        'Storing remainingCount creates a second truth that can drift from the first. Counting a few hundred todos is nanoseconds — the "optimization" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.',
+        'Counting a few hundred todos is nanoseconds — the "optimization" buys nothing and costs a synchronization invariant that every future code path must maintain by hand. todos and filter are genuine state (nothing can recompute them); the count never was.',
     }),
     quiz({
       slug: 'quiz-selected-id',
       prompt: 'A list with a detail pane: the user clicks a row and you show its details. What goes in state?',
       options: [
-        "The selected item's id",
-        'A deep copy of the selected object, so it is safe from changes',
+        "The selected item's id; the object is found in the list",
+        'A deep copy of the selected object, so it is safe from any later changes to the list',
         'Both the id and a copy of the object',
         'The index of the clicked row',
       ],
@@ -61,10 +61,10 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-props-to-state',
       prompt: 'A component receives `user` as a prop and copies it into its own state "so it can use it". Why is this an anti-pattern?',
       options: [
-        'The copy is taken once, so later updates to the user prop never reach it',
+        'The copy is taken once, so a later updated user is ignored',
         'Props are too slow to read on every render',
         'It crashes — props cannot be read inside components',
-        'It is fine: useState re-reads its initial value whenever the prop changes, so the copy stays in sync',
+        'It is fine; React keeps the copy synchronized with the prop automatically on update',
       ],
       answer: 0,
       explanation:
@@ -74,14 +74,14 @@ This lesson is pure derivation practice: given state, compute view data. No elem
       slug: 'quiz-raw-vs-formatted',
       prompt: 'For a price the user can edit and the app must total, which belongs in state?',
       options: [
-        'The raw integer cents',
+        "The raw integer cents — '$19.99', the sum, and validity are all derived from it",
         "The display string '$19.99', since that is what the user sees",
         'Both the cents and the formatted string',
         'The formatted string plus a parsed copy for math',
       ],
       answer: 0,
       explanation:
-        'Store the canonical form, derive every presentation: the "$19.99" display, the sum, and validity all come from the cents. A stored "$19.99" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.',
+        'Store the canonical form, derive every presentation. A stored "$19.99" must be re-parsed for arithmetic (fragile) or accompanied by a cents copy (drift). One raw value → formatted string, totals, comparisons, all recomputed and all guaranteed consistent.',
     }),
     ...variants(
       [
@@ -110,6 +110,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ cents: 500, qty: 2 }, { cents: 100, qty: 3 }]], expect: 5 },
             { args: [[]], expect: 0 },
+            { args: [[{"cents":105,"qty":9},{"cents":504,"qty":7}]], expect: 16, label: 'another input' },
           ],
           sol: code`
             export function cartCount(items) {
@@ -117,6 +118,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'reduce with a 0 seed — or a loop.',
+          hint2: "return items.reduce((sum, it) => sum + it.qty, 0);",
           why: 'Same source array, different fold. When one array can answer five questions, the design is right; when five stored numbers try to stay in step with one array, it is not.',
         },
         {
@@ -126,6 +128,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ text: 'a', done: false }, { text: 'b', done: true }, { text: 'c', done: false }]], expect: 2 },
             { args: [[]], expect: 0 },
+            { args: [[{"text":"c","done":true},{"text":"b2","done":false},{"text":"a","done":true}]], expect: 1, label: 'another input' },
           ],
           sol: code`
             export function remainingCount(todos) {
@@ -133,6 +136,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'filter + length.',
+          hint2: "return todos.filter((t) => !t.done).length;",
           why: 'The exact counter from the quiz, implemented the right way: recomputed from todos on demand. It is impossible for this number to disagree with the list it summarizes.',
         },
         {
@@ -152,6 +156,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Guard the empty list first — 0/0 is NaN, not an error.',
+          hint2: "if (!todos.length) return 0; return Math.round((todos.filter((t) => t.done).length / todos.length) * 100);",
           why: 'Derivations still need edge-case care: the empty-list guard keeps NaN out of your progress bar. 2/3 → 66.67 → 67 via Math.round, computed fresh every render.',
         },
         {
@@ -180,6 +185,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Branch on the filter string; two filters and a copy.',
+          hint2: "filter === 'active' ? todos.filter((t) => !t.done) : filter === 'completed' ? todos.filter((t) => t.done) : [...todos]",
           why: 'THE two-piece state design: the full todos array plus a tiny filter string. The visible list is derived by combining them — storing a separate visibleTodos array would desynchronize on the very first toggle.',
         },
         {
@@ -189,6 +195,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [{ first: 'Ada', last: 'Lovelace' }], expect: 'Ada Lovelace' },
             { args: [{ first: 'Cher', last: '' }], expect: 'Cher' },
+            { args: [{"first":"Grace","last":"Grace"}], expect: "Grace Grace", label: 'another input' },
           ],
           sol: code`
             export function fullName(user) {
@@ -196,6 +203,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Concatenate then trim.',
+          hint2: "return (user.first + ' ' + user.last).trim();",
           why: 'The textbook derived field. Apps that STORE fullName alongside first/last inevitably ship the bug where renaming updates two of the three. Derive it and the bug is unrepresentable.',
         },
         {
@@ -213,6 +221,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'find, with ?? null to normalize undefined.',
+          hint2: "return items.find((it) => it.id === selectedId) ?? null;",
           why: 'The quiz answer as code: state keeps only the id; this derivation produces the current object every render. Delete the item and it yields null — the detail pane empties itself with zero cleanup code.',
         },
         {
@@ -230,6 +239,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
               return items.slice(start, start + pageSize);
             }
           `,
+          nudge: "Page 1 starts at index 0, so page p starts at (p - 1) * pageSize.",
           hint: 'start = (page - 1) * pageSize; slice(start, start + pageSize).',
           why: 'Client-side pagination state is just `page` — one number. The visible window derives from it, mirroring exactly what LIMIT/OFFSET did in SQL; past-the-end pages come back [] for free.',
         },
@@ -240,6 +250,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ done: false }, { done: true }, { done: false }]], expect: { active: 2, completed: 1 } },
             { args: [[]], expect: { active: 0, completed: 0 } },
+            { args: [[{"done":true},{"done":false},{"done":true}]], expect: {"active":1,"completed":2}, label: 'another input' },
           ],
           sol: code`
             export function statusCounts(todos) {
@@ -252,6 +263,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'One loop, two counters in an object.',
+          hint2: "const out = { active: 0, completed: 0 }; for (const t of todos) t.done ? out.completed++ : out.active++; return out;",
           why: 'Tab badges ("Active (2) / Completed (1)") read one derived object. A single pass beats two filters when you need both numbers — derivations can still be written well.',
         },
         {
@@ -261,6 +273,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ id: 1, name: 'Keyboard' }, { id: 2, name: 'Mouse' }], 'key'], expect: [{ id: 1, name: 'Keyboard' }] },
             { args: [[{ id: 1, name: 'Keyboard' }], 'zzz'], expect: [] },
+            { args: [[{"id":2,"name":"Alan"},{"id":1,"name":"Margaret"}],"key2"], expect: [], label: 'another input' },
           ],
           sol: code`
             export function searchItems(items, query) {
@@ -269,6 +282,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Lowercase both sides, filter with includes.',
+          hint2: "const q = query.toLowerCase(); return items.filter((it) => it.name.toLowerCase().includes(q));",
           why: 'State: the query string the user typed. Derived: the matches. Type a character → state changes → the same derivation reruns on new input. The search "feature" is one stored string and one pure function.',
         },
         {
@@ -278,6 +292,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ id: 3 }, { id: 7 }, { id: 2 }]], expect: 8 },
             { args: [[]], expect: 1 },
+            { args: [[{"id":2},{"id":7},{"id":3}]], expect: 8, label: 'another input' },
           ],
           sol: code`
             export function nextId(items) {
@@ -286,6 +301,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Math.max over the mapped ids, plus one; special-case empty.',
+          hint2: "return items.length ? Math.max(...items.map((it) => it.id)) + 1 : 1;",
           why: 'Even id generation can be a derivation in client-side state: max + 1 cannot collide with existing items and cannot drift the way a separately stored counter can. (Server data uses real database ids — this is for local-only lists.)',
         },
         {
@@ -303,6 +319,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Array.prototype.every.',
+          hint2: "return todos.every((t) => t.done);",
           why: 'Drives the "toggle all" checkbox state. The empty-list-is-true convention (vacuous truth) matches both `every`\'s semantics and the UI intuition — with no todos, there is nothing outstanding.',
         },
         {
@@ -312,6 +329,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [{ name: 'Ada', bio: 'x' }, { name: 'Ada', bio: 'x' }], expect: false },
             { args: [{ name: 'Ada', bio: 'y' }, { name: 'Ada', bio: 'x' }], expect: true },
+            { args: [{"name":"Grace","bio":"x2"},{"name":"Linus","bio":"x"}], expect: true, label: 'another input' },
           ],
           sol: code`
             export function isDirty(draft, saved) {
@@ -319,6 +337,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Stringify both and compare.',
+          hint2: "return JSON.stringify(draft) !== JSON.stringify(saved);",
           why: 'The "unsaved changes" indicator and the disabled Save button both derive from draft-vs-saved — no storedIsDirty flag to forget to reset. State: two snapshots. Everything else: comparison.',
         },
         {
@@ -328,6 +347,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ cents: 1000, qty: 2 }], 0.08], expect: { subtotal: 2000, tax: 160, total: 2160 } },
             { args: [[], 0.08], expect: { subtotal: 0, tax: 0, total: 0 } },
+            { args: [[{"cents":1004,"qty":7}],0.16], expect: {"subtotal":7028,"tax":1124,"total":8152}, label: 'another input' },
           ],
           sol: code`
             export function orderSummary(items, taxRate) {
@@ -338,6 +358,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Sum first; tax and total build on the subtotal.',
+          hint2: "subtotal = sum of cents * qty; tax = Math.round(subtotal * taxRate); total = subtotal + tax.",
           why: 'A chain of derivations: subtotal from items, tax from subtotal, total from both — computed in order, returned together. The checkout screen re-derives all three from the cart on every render, so no step can go stale.',
         },
         {
@@ -355,6 +376,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Two conditions: non-empty, and every qty positive.',
+          hint2: "return items.length > 0 && items.every((it) => it.qty > 0);",
           why: 'Button disabled-ness is derived truth, not stored truth — a `canCheckout` flag in state would need updating from every code path that touches the cart. This recomputes from the cart itself, so it is simply always right.',
         },
         {
@@ -374,6 +396,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'floor-divide for minutes, remainder for seconds, padStart(2, "0").',
+          hint2: "Math.floor(total / 60) + ':' + String(total % 60).padStart(2, '0')",
           why: 'A timer stores ONE number (elapsed seconds); the pretty string is derived at render. Storing the formatted string would mean re-parsing it to add a second — raw data in state, formatting at the edge, always.',
         },
         {
@@ -383,6 +406,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ read: true }, { read: true }]], expect: '' },
             { args: [[{ read: false }, { read: true }, { read: false }]], expect: '2' },
+            { args: [[{"read":false},{"read":false}]], expect: "2", label: 'another input' },
           ],
           sol: code`
             export function unreadBadge(messages) {
@@ -391,6 +415,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
               return n > 99 ? '99+' : String(n);
             }
           `,
+          nudge: "Three display forms: nothing unread, a small count, and a capped count; read the prompt for the cap.",
           hint: 'Count first, then map the count to its display form.',
           why: 'Two derivation layers: a count from the data, then a display policy (hide zero, cap at 99+) from the count. Both recompute from messages — mark-all-as-read updates the badge with no badge-specific code.',
         },
@@ -401,6 +426,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           cases: [
             { args: [[{ done: true }, { done: false }, { done: true }]], expect: '2 of 3 done' },
             { args: [[]], expect: '0 of 0 done' },
+            { args: [[{"done":false},{"done":true},{"done":false}]], expect: "1 of 3 done", label: 'another input' },
           ],
           sol: code`
             export function progressLabel(todos) {
@@ -409,6 +435,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
             }
           `,
           hint: 'Count the done ones; the total is just length.',
+          hint2: "todos.filter((t) => t.done).length + ' of ' + todos.length + ' done'",
           why: 'Both numbers in the label derive from one array, so they can never contradict each other — unlike the apps where the header says 2/5 and the list shows 3 items because someone cached a count.',
         },
         {
@@ -424,6 +451,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
               args: [[{ id: 1, name: 'b', cents: 2 }, { id: 2, name: 'a', cents: 1 }], '', 'name'],
               expect: [{ id: 2, name: 'a', cents: 1 }, { id: 1, name: 'b', cents: 2 }],
             },
+            { args: [[{"id":3,"name":"Linus","cents":508},{"id":2,"name":"Grace","cents":107},{"id":1,"name":"Barbara","cents":906}],"d2","cents"], expect: [], label: 'another input' },
           ],
           sol: code`
             export function visibleSorted(items, query, sortBy) {
@@ -436,6 +464,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
               return matching;
             }
           `,
+          nudge: "Filter by the query first; then sort the filtered copy by the field sortBy names.",
           hint: 'filter returns a NEW array — sorting that copy is safe. Branch inside the comparator.',
           why: 'State is three small values (items, query, sortBy); the on-screen list is one pipeline over them. Note the trick: filter() already produced a fresh array, so sorting it in place mutates nothing the caller owns.',
         },
@@ -450,7 +479,7 @@ This lesson is pure derivation practice: given state, compute view data. No elem
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

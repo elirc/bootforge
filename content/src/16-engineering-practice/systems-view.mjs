@@ -75,7 +75,7 @@ Patterns** matter: redundancy is the only way to be more available than your par
     title: 'How long is 99.9%?',
     skills: [SD, 'reliability'],
     prompt: 'A service has a 99.9% availability SLO over a 30-day window. About how much total downtime does the error budget allow?',
-    options: ['About 4 minutes', 'About 43 minutes', 'About 7 hours', 'About 3 days'],
+    options: ['About 4.3 minutes', 'About 43 minutes', 'About 7 hours', 'About 3 days'],
     answer: 1,
     hints: ['30 days x 24 hours x 60 minutes x 0.001.'],
     explanation:
@@ -87,7 +87,7 @@ Patterns** matter: redundancy is the only way to be more available than your par
     skills: [SD, 'observability'],
     prompt: 'Over the last hour, 1% of requests failed. The SLO is 99.9% over 30 days. What is the burn rate, and what does it mean?',
     options: [
-      '0.01: the budget is barely being used',
+      '0.01: only a hundredth of the allowed errors is being spent, so the budget is safe',
       '1: exactly on budget',
       '10: at this rate the whole 30-day budget would be gone in 3 days',
       '99: the service is down',

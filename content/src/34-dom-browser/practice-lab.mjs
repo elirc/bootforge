@@ -531,7 +531,7 @@ The examples here combine ideas from several lessons, the way real browser featu
     prompt: 'Build a todo list that renders safely, handles clicks with one listener, and survives reloads.',
     steps: [
       { text: 'Start with data, not DOM: `todos = [{ id, title, done }]`. Rendering is a function of this array.',
-        question: 'How should each todo title be put on the page?', options: ['`li.innerHTML = todo.title`', '`li.textContent = todo.title`', '`li.outerHTML = todo.title`'], answer: 1 },
+        question: 'How should each todo title be put on the page?', options: ['`li.innerHTML = todo.title`', '`li.textContent = todo.title`', '`li.outerHTML = todo.title` after appending'], answer: 1 },
       { text: 'Use `textContent` so titles are never parsed. Give each row `data-id` and a button with `data-action="toggle"` or `"delete"`.',
         question: 'How many click listeners does the list need?', options: ['One per button', 'One on the list, using delegation', 'One per row'], answer: 1 },
       { text: 'One listener on the `<ul>`: `const btn = e.target.closest("[data-action]")`, then look up the todo by `btn.closest("li").dataset.id` and update the array.',
@@ -583,7 +583,7 @@ The examples here combine ideas from several lessons, the way real browser featu
       { text: 'The server session is cleared by the logout request. Other tabs still show private data until they notice.',
         question: 'Which browser mechanism lets other tabs learn about a change made in this tab?', options: ['The `storage` event', 'The `popstate` event', '`sessionStorage`'], answer: 0 },
       { text: 'Writing to `localStorage` fires a `storage` event in every other same-origin tab. The logging-out tab writes a marker such as `localStorage.setItem("logout", String(timestamp))`.',
-        question: 'Why write a fresh timestamp instead of a fixed value like `"1"`?', options: ['Timestamps are smaller', 'Writing the same value again fires no event', 'Storage only accepts numbers'], answer: 1 },
+        question: 'Why write a fresh timestamp instead of a fixed value like `"1"`?', options: ['Timestamps are smaller', 'Writing the same value again fires no event', 'Storage events only fire for numeric values'], answer: 1 },
       { text: 'Same-value writes are silent, so a changing value guarantees the event fires every time. Other tabs listen with `addEventListener("storage", e => ...)`.',
         question: 'What should the listener check before reacting?', options: ['`e.key === "logout"`', '`e.target === window`', 'Nothing, react to every event'], answer: 0 },
       { text: 'Final version:\n\n```js\n// in the tab that logs out\nlocalStorage.setItem(\'logout\', String(Date.now()));\n// in every tab\nwindow.addEventListener(\'storage\', (e) => {\n  if (e.key === \'logout\') showLoggedOut();\n});\n```\n\nThe token itself stays in an HttpOnly cookie; only the harmless marker goes in storage.' },

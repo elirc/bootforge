@@ -40,7 +40,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       slug: 'quiz-zero-and',
       prompt: 'With `count = 0`, what does `<div>{count && <p>new!</p>}</div>` render inside the div?',
       options: [
-        'The number 0, as a text node in the div',
+        'The number 0: `0 && x` is 0, and React renders 0',
         'Nothing — falsy children never render',
         'The paragraph — && renders the right side regardless',
         'It throws at render time',
@@ -53,21 +53,21 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       slug: 'quiz-ternary-vs-and',
       prompt: 'When should you prefer a ternary (`cond ? <A/> : <B/>`) over `&&`?',
       options: [
-        'Whenever there is an either/or choice between two things to render',
+        'Whenever there is an either/or; && only means "this or nothing"',
         'Never — && is strictly more powerful',
         'Only when rendering lists',
-        'Ternaries are required when the result is a string, && when the result is an element',
+        'Ternaries are required for strings, while && is required for elements and lists',
       ],
       answer: 0,
       explanation:
-        '`&&` can only express "render or nothing", and only safely with a boolean left side. It is the "maybe render" operator; the ternary is the "choose between" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of "maybe render" too. Use the construct that says what you mean.',
+        '`&&` is the "maybe render" operator; the ternary is the "choose between" operator — and `cond ? <A/> : null` is the explicit, 0-proof spelling of "maybe render" too. Use the construct that says what you mean.',
     }),
     quiz({
       slug: 'quiz-return-null',
       prompt: 'What does returning `null` from a component mean?',
       options: [
-        '"Render nothing" for these props: a legal, deliberate result',
-        'An error: a component must return an element, and null makes React throw at render time',
+        '"Render nothing": a legal way to produce no output',
+        'An error — components must always return an element, at least an empty div',
         'It renders the text "null"',
         'It unmounts the entire app',
       ],
@@ -79,8 +79,8 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
       slug: 'quiz-early-return',
       prompt: 'A component shows a spinner while loading, an error box on failure, else the data. The cleanest structure?',
       options: [
-        'Guard clauses: `if (loading) return <Spinner/>; if (error) return <ErrorBox/>; return <Data/>;`',
-        'One nested expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>`, one level per case',
+        'Guard clauses: return early for loading, then for error',
+        'One expression: `loading ? <Spinner/> : error ? <ErrorBox/> : <Data/>` nested forever',
         'Render all three and hide two with CSS',
         'Throw an exception for the error case',
       ],
@@ -98,6 +98,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ online: true }], expect: el('span', { className: 'status on' }, ['Online']) },
             { args: [{ online: false }], expect: el('span', { className: 'status off' }, ['Offline']) },
+            { args: [{ online: false, since: 5 }], expect: { type: 'span', props: { className: 'status off' }, children: ['Offline'] }, label: 'other props are ignored' },
           ],
           sol: code`
             export function Status({ online }) {
@@ -109,6 +110,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'Two ternaries off the same boolean — one for the class, one for the text.',
+          hint2: "className: online ? 'status on' : 'status off', children: [online ? 'Online' : 'Offline']",
           why: 'The same condition can steer several spots in one tree. Both ternaries read from one source boolean, so class and text can never disagree.',
         },
         {
@@ -118,6 +120,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ kind: 'error', message: 'Nope' }], expect: el('div', { className: 'alert alert-error', role: 'alert' }, ['Nope']) },
             { args: [{ kind: 'info', message: 'FYI' }], expect: el('div', { className: 'alert alert-info', role: 'status' }, ['FYI']) },
+            { args: [{"kind":"error","message":"Alan"}], expect: {"type":"div","props":{"className":"alert alert-error","role":"alert"},"children":["Alan"]}, label: 'another input' },
           ],
           sol: code`
             export function Alert({ kind, message }) {
@@ -128,6 +131,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               };
             }
           `,
+          nudge: "The class is built from kind; one extra prop depends on whether the kind is an error.",
           hint: 'Computed class from kind; ternary for the role.',
           why: 'Variant props drive both styling and semantics. The role ternary matters beyond looks: screen readers interrupt for role="alert" but not role="status" — conditional rendering is also conditional accessibility.',
         },
@@ -147,6 +151,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'Guard clause first: if (count <= 0) return null.',
+          hint2: "if (count <= 0) return null; return the badge element with the count as its child.",
           why: 'The 0-badge problem solved at the source: the component itself decides that zero means nothing to show. Callers can then render `<CountBadge count={n}/>` unconditionally — the condition lives in exactly one place.',
         },
         {
@@ -156,6 +161,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ user: { name: 'Ada' } }], expect: el('span', { className: 'who' }, ['Ada']) },
             { args: [{ user: null }], expect: el('a', { href: '/login' }, ['Log in']) },
+            { args: [{"user":{"name":"Grace"}}], expect: {"type":"span","props":{"className":"who"},"children":["Grace"]}, label: 'another input' },
           ],
           sol: code`
             export function AccountMenu({ user }) {
@@ -166,6 +172,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'Early return for the logged-out branch; the main path then uses user safely.',
+          hint2: "if (!user) return the logged-out element; otherwise return the span with user.name.",
           why: 'The guard does double duty: it renders the alternate branch AND guarantees `user` is non-null below it, so `user.name` cannot crash. Conditional rendering and null-safety are the same move here.',
         },
         {
@@ -184,6 +191,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               return { type: 'p', props: { className: 'data' }, children: [data] };
             }
           `,
+          nudge: "Check the states in the order the prompt lists them; the first that applies decides what renders.",
           hint: 'Three returns, checked in the stated priority order.',
           why: 'The async-UI trinity. Order encodes policy: while loading, even a stale error stays hidden. Every data-fetching component you ever write will have this spine.',
         },
@@ -197,6 +205,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               args: [{ cents: 2000, saleCents: 1500 }],
               expect: el('span', { className: 'price sale' }, [el('s', {}, ['$20.00']), '$15.00']),
             },
+            { args: [{"cents":2004,"saleCents":null}], expect: {"type":"span","props":{"className":"price"},"children":["$20.04"]}, label: 'another input' },
           ],
           sol: code`
             function fmt(c) {
@@ -213,6 +222,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               };
             }
           `,
+          nudge: "Without a sale price render one formatted price; with one render both, old and new.",
           hint: 'Branch on saleCents === null; a tiny fmt helper avoids writing the format twice.',
           why: 'The two branches return trees of different *shapes* (one child vs two) — perfectly normal. The explicit null check beats truthiness: a hypothetical saleCents of 0 ("free!") would be falsy but is a real sale.',
         },
@@ -223,6 +233,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ unread: 0 }], expect: el('div', { className: 'inbox' }, ['Inbox']) },
             { args: [{ unread: 5 }], expect: el('div', { className: 'inbox' }, ['Inbox', el('span', { className: 'pill' }, [5])]) },
+            { args: [{"unread":4}], expect: {"type":"div","props":{"className":"inbox"},"children":["Inbox",{"type":"span","props":{"className":"pill"},"children":[4]}]}, label: 'another input' },
           ],
           sol: code`
             export function InboxLine({ unread }) {
@@ -233,6 +244,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               return { type: 'div', props: { className: 'inbox' }, children };
             }
           `,
+          nudge: "`unread && pill` renders 0 when unread is 0; compare with > 0 to get a real boolean.",
           hint: 'Build the children array, conditionally push the pill — the comparison unread > 0 is the fix.',
           why: 'This is `{unread > 0 && <span/>}` in object form: the pill joins the children only behind a real boolean. With bare `unread &&`, zero would land in the array and render — the exact bug from the quiz, now structurally impossible.',
         },
@@ -243,6 +255,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ when: true, children: [el('p', {}, ['secret'])] }], expect: el('div', {}, [el('p', {}, ['secret'])]) },
             { args: [{ when: false, children: [el('p', {}, ['secret'])] }], expect: null },
+            { args: [{"when":false,"children":[{"type":"p","props":{},"children":["secret2"]}]}], expect: null, label: 'another input' },
           ],
           sol: code`
             export function Show({ when, children }) {
@@ -251,6 +264,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'Guard on !when, else wrap the children.',
+          hint2: "return when ? { type: 'div', props: {}, children } : null;",
           why: 'Conditions can be packaged: `<Show when={isAdmin}>…</Show>` reads like prose at call sites. Note the children were still *built* by the caller before Show discarded them — exactly how JSX behaves, and why expensive subtrees sometimes hide behind && instead.',
         },
         {
@@ -269,6 +283,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'One ternary on count === 1 builds the string.',
+          hint2: "count + ' ' + (count === 1 ? singular : plural)",
           why: '"1 items" is the small bug users notice instantly. Computing the text before the return keeps the tree simple — conditional *content* does not always need conditional *structure*.',
         },
         {
@@ -281,6 +296,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               args: [{ title: 'Docs', subtitle: 'v2 API' }],
               expect: el('header', {}, [el('h1', {}, ['Docs']), el('p', { className: 'sub' }, ['v2 API'])]),
             },
+            { args: [{"title":"Ken","subtitle":"x"}], expect: {"type":"header","props":{},"children":[{"type":"h1","props":{},"children":["Ken"]},{"type":"p","props":{"className":"sub"},"children":["x"]}]}, label: 'another input' },
           ],
           sol: code`
             export function PageTitle({ title, subtitle }) {
@@ -291,6 +307,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               return { type: 'header', props: {}, children };
             }
           `,
+          nudge: "The h1 is always there; the subtitle element exists only when a subtitle is given.",
           hint: 'Start the children array with the h1; push the subtitle element only when there is one.',
           why: 'Optional *elements* (not just optional text) are the conditional-push pattern again. The empty-string check is explicit — an && with "" on the left would leave an empty string child in the array, subtly changing the tree.',
         },
@@ -310,6 +327,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               return { type: 'span', props: { className: 'tag' }, children: [trimmed] };
             }
           `,
+          nudge: "A tag of only spaces counts as empty, and the rendered text is the trimmed one.",
           hint: 'Trim once, guard on the trimmed value, render the trimmed value.',
           why: 'Garbage-in guards belong in the leaf component: whatever sloppy data arrives, no empty chip ever renders. Trimming once and using the result for both the test and the output keeps the two consistent.',
         },
@@ -320,6 +338,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ percent: 20 }], expect: el('div', { className: 'discount' }, ['Save 20%']) },
             { args: [{ percent: 0 }], expect: null },
+            { args: [{"percent":24}], expect: {"type":"div","props":{"className":"discount"},"children":["Save 24%"]}, label: 'another input' },
           ],
           sol: code`
             export function Discount({ percent }) {
@@ -328,6 +347,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'Guard on percent <= 0, else build the banner text.',
+          hint2: "if (percent <= 0) return null; children: ['Save ' + percent + '%']",
           why: 'A "0% off" banner is worse than none — the guard encodes the marketing rule. Numeric gates should be explicit comparisons; a truthiness check would behave the same here but says less.',
         },
         {
@@ -337,6 +357,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           cases: [
             { args: [{ value: true }], expect: el('span', { className: 'yes' }, ['Yes']) },
             { args: [{ value: false }], expect: el('span', { className: 'no' }, ['No']) },
+            { args: [{ value: false, label: 'x' }], expect: { type: 'span', props: { className: 'no' }, children: ['No'] }, label: 'other props are ignored' },
           ],
           sol: code`
             export function YesNo({ value }) {
@@ -346,6 +367,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
             }
           `,
           hint: 'One ternary over two complete elements.',
+          hint2: "return value ? { type: 'span', props: { className: 'yes' }, children: ['Yes'] } : { ...className 'no', children ['No'] };",
           why: 'When both branches are tiny, a ternary over whole elements reads perfectly — compare the earlier pattern of one element with two ternaries inside. Both are idiomatic; pick whichever keeps the duplication smaller.',
         },
         {
@@ -361,6 +383,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               args: [{ label: 'Alerts', enabled: false }],
               expect: el('div', { className: 'setting' }, [el('span', {}, ['Alerts']), el('button', { className: 'toggle' }, ['OFF'])]),
             },
+            { args: [{"label":"Dark mode b","enabled":false}], expect: {"type":"div","props":{"className":"setting"},"children":[{"type":"span","props":{},"children":["Dark mode b"]},{"type":"button","props":{"className":"toggle"},"children":["OFF"]}]}, label: 'another input' },
           ],
           sol: code`
             export function SettingRow({ label, enabled }) {
@@ -374,6 +397,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
               };
             }
           `,
+          nudge: "One boolean decides two things in the row; compute both from enabled.",
           hint: 'Both the className and the text key off the same boolean.',
           why: 'A classic settings row: one boolean prop, three visual consequences (class, text, and eventually behavior). Deriving all of them from the single prop means no render can show ON while styled off.',
         },
@@ -388,7 +412,7 @@ And here lives React's most famous footgun: \`{count && <Pill/>}\` when count is
           difficulty: 2,
           starter: `export function ${p.fn}(/* props */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

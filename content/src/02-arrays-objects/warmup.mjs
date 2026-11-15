@@ -196,6 +196,7 @@ Line by line: the accumulator starts at 0, the loop visits each item, \`??\` sup
           name: 'tallies are independent',
           code: 'const a = mod.makeTally(); const b = mod.makeTally(); a(10); assert.equal(b(1), 1); assert.equal(a(0), 10);',
         },
+        { name: "adding 0 and negative totals", code: "const add = mod.makeTally(); assert.equal(add(0), 0); assert.equal(add(-3), -3); assert.equal(add(3), 0);" },
       ],
       hints: ['Declare the total inside makeTally, not at the top of the module.', 'Return an arrow function that updates and returns that total.'],
       explanation:

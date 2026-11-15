@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, code } from '../_lib.mjs';
 import { suiteEx } from './_suite.mjs';
+import { stringSuitesExtras, arraySuitesExtras, validatorSuitesExtras, cartSuitesExtras } from './w16-key-ideas.mjs';
 
 const ref = (lessonId, slug) => `testing-quality/test-writing/${lessonId}/${slug}`;
 
@@ -118,6 +119,7 @@ Line 1 imports strict assert — your assertions are what throw. The first asser
       explanation:
         "This is boundary design applied to a suite: 'abcd' with max 4 sits exactly on the length boundary, where the < vs <= confusion lives, and the explicit .length assertion makes the keep-max-chars bug fail even for someone skimming the ellipsis. The unchanged short string and the empty string cover the classes where truncation must NOT happen.",
     }),
+    ...stringSuitesExtras,
     suiteEx({
       slug: 'tw-slugify',
       title: 'Challenge: write the slugify suite',
@@ -194,7 +196,7 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       prompt: 'Which test design detects that a "sortedCopy" function secretly mutates its input array?',
       options: [
         'Assert that the result is sorted',
-        'Assert that the result has the same length as the input',
+        'Assert that the result has the same length as the input, which proves nothing was changed in place',
         'Copy the input before the call, then deepStrictEqual the input against the copy after the call',
         'Call the function twice and compare the two results',
       ],
@@ -273,6 +275,7 @@ The fixture starts with 'b' deliberately: the expected output ['b', 'a'] differs
       explanation:
         "The fixture is engineered so every candidate separates: 10 vs 2 defeats lexicographic sorting ('10' < '2' as strings), a negative defeats naive assumptions, and the in-place candidate returns a perfectly sorted result that only assert.notStrictEqual and the snapshot comparison can distinguish from the contract. Sorting is the canonical example of a function whose VALUE can be right while its BEHAVIOR is wrong.",
     }),
+    ...arraySuitesExtras,
     suiteEx({
       slug: 'tw-chunk',
       title: 'Challenge: write the chunk suite',
@@ -430,6 +433,7 @@ For validators returning structured verdicts like { valid, reason }, assert with
       explanation:
         "The exactly-10 valid password does double duty: it anchors acceptance and defeats the strict-inequality candidate in one assertion. 'abcdefghij' (letters only) and '1234567890' (digits only) each isolate one missing requirement, and the length-only candidate fails both. Note what is NOT asserted: nothing in the contract forbids spaces, so 'pass word 1' must pass — suites must not invent rules the contract does not state.",
     }),
+    ...validatorSuitesExtras,
     suiteEx({
       slug: 'tw-validate-age',
       skills: ['testing', 'test-design', 'crud-validation'],
@@ -577,6 +581,7 @@ Hand-compute every expected value. If the suite computes 150 * 2 the same way th
       explanation:
         'Percent 0 catches the returns-the-discount candidate (which gives 0) and percent 100 catches subtract-as-cents (which gives 900 instead of 0). The 150/33 case is the rounding probe: 100.5 rounds to 101 but floors to 100, an off-by-one cent that is invisible at every percent where the division comes out even. Rounding rules are contract, and only a half-cent input tests them.',
     }),
+    ...cartSuitesExtras,
     suiteEx({
       slug: 'tw-receipt',
       title: 'Challenge: write the receipt suite',

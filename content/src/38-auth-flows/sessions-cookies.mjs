@@ -82,7 +82,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
       { text: 'A piece with no `=` or with `=` at index 0 has no name, so we skip it. Headers in the wild are messy, and a parser that throws turns one bad cookie into a 500 for every request.',
         question: '`a` appears twice. Which value wins?', options: ['The first, "1"', 'The last, "2"', 'Both, as an array'], answer: 0 },
       { text: 'Keep the first occurrence. Browsers order cookies with the longest matching path first, so the first one is the most specific. Now decode values: `x%20y` becomes `x y`.',
-        question: 'What should happen if a value is `%E0%A4%A` (broken percent-encoding)?', options: ['Keep the raw value instead of throwing', 'Throw URIError', 'Drop the whole header'], answer: 0 },
+        question: 'What should happen if a value is `%E0%A4%A` (broken percent-encoding)?', options: ['Keep the raw value instead of throwing', 'Throw URIError', 'Drop the whole header and every cookie in it'], answer: 0 },
       { text: 'Wrap `decodeURIComponent` in try/catch and fall back to the raw text. Result: `{ a: "1", b: "x y", token: "e30=" }`. Splitting at the first `=` kept the trailing `=` of `e30=`.' },
     ],
     hints: ['A parser of untrusted input should skip garbage, not crash on it.'],
@@ -278,7 +278,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
         return cookiePath.endsWith('/') || requestPath[cookiePath.length] === '/';
       }
     `,
-    hints: ['A plain `startsWith` would match `/app` against `/application`.'],
+    hints: ['A plain `startsWith` would match `/app` against `/application`.', "Equal paths match. Otherwise require `requestPath.startsWith(cookiePath)` and then either `cookiePath.endsWith('/')` or `requestPath[cookiePath.length] === '/'`."],
     explanation: 'Path matching works on whole segments, not raw prefixes, so `/app` does not leak into `/application`. Path is a scoping convenience, not a security boundary: any page on the same origin can still reach the cookie by other means.',
     skills: ['http-semantics'],
   }),
@@ -432,7 +432,7 @@ Split on \`;\`. For each piece, split at the **first** \`=\` only, because value
           .join('; ');
       }
     `,
-    hints: ['Keep each cookie\'s original index so the sort can fall back to array order.'],
+    hints: ['Keep each cookie\'s original index so the sort can fall back to array order.', "Filter with all four rules, sort by `b.path.length - a.path.length` and then the saved index, and join the `name=value` pairs with `'; '`."],
     explanation: 'Four independent filters decide visibility, and a two-key sort decides order. The `fromScript` case shows exactly what HttpOnly buys you: an XSS payload reading `document.cookie` never sees the session id.',
     skills: ['http-semantics', 'data-transformation'],
   }),
@@ -501,7 +501,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
       { text: 'Requests arrive at 09:10, 09:35, and 10:00. Each one is within 30 minutes of the previous, so each lookup succeeds and sets `lastSeenAt` to the request time.',
         question: 'The next request comes at 10:45. What happens?', options: ['Rejected: 45 minutes idle exceeds 30', 'Accepted: under 8 hours since creation', 'Accepted and createdAt resets'], answer: 0 },
       { text: 'Idle time is measured from `lastSeenAt` (10:00), so 10:45 is 45 minutes idle. The session is deleted and the user logs in again at 10:46, getting a **new** session created at 10:46.',
-        question: 'The user stays busy (a request every 10 min) all day. When does that session end?', options: ['18:46, eight hours after 10:46', 'Never, while active', '11:16'], answer: 0 },
+        question: 'The user stays busy (a request every 10 min) all day. When does that session end?', options: ['18:46, eight hours after 10:46', 'Never, while the session stays active', '11:16'], answer: 0 },
       { text: 'The absolute timeout counts from `createdAt` = 10:46, so at 18:46 the session ends even though the user was active a moment ago. That inconvenience is the price of bounding a stolen cookie\'s lifetime.',
         question: 'At 14:00 the user changes their role to admin, and the session id is rotated. What should the new session\'s createdAt be?', options: ['10:46, kept from the old session', '14:00', 'Unset'], answer: 0 },
       { text: 'Rotation changes the **id**, not the session\'s age. Keeping `createdAt` means rotation cannot be used to extend a session past its absolute limit.' },
@@ -578,7 +578,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
         return 'active';
       }
     `,
-    hints: ['Order matters when a session fails several checks at once (see the last case).'],
+    hints: ['Order matters when a session fails several checks at once (see the last case).', "Return at the first failing check: null, then `revoked`, then `now - createdAt >= absoluteMs`, then `now - lastSeenAt >= idleMs`."],
     explanation: 'A precise status is useful for logs and metrics, even though the user only ever sees "please log in again." Checking the absolute limit before the idle one gives the more fundamental reason when both apply.',
     skills: ['authentication'],
   }),
@@ -716,7 +716,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
         return sessions.filter((s) => s.userId !== userId || s.key === keepKey);
       }
     `,
-    hints: ['Keep a session if it belongs to someone else OR it is the current one.'],
+    hints: ['Keep a session if it belongs to someone else OR it is the current one.', "`sessions.filter((s) => s.userId !== userId || s.key === keepKey)` keeps the order and returns a new array."],
     explanation: 'This runs after a password change or a "sign out everywhere" click. Passing `null` as `keepKey` revokes all of the user\'s sessions, which is right after a password reset done while logged out.',
     skills: ['authentication', 'data-transformation'],
   }),
@@ -737,7 +737,7 @@ Hash first, so the raw id never touches storage. Check the absolute limit agains
         return mine.slice(0, Math.max(0, mine.length - max)).map((s) => s.key);
       }
     `,
-    hints: ['Filter to the user, sort by lastSeenAt ascending, take the excess from the front.'],
+    hints: ['Filter to the user, sort by lastSeenAt ascending, take the excess from the front.', "If the user has `n > max` sessions, sort a copy of theirs by `lastSeenAt` and return the keys of the first `n - max`."],
     explanation: 'Evicting by least recent activity keeps the devices the user actually uses. Session limits bound how many stolen sessions can coexist and keep per-user storage predictable.',
     skills: ['authentication', 'data-transformation'],
   }),
@@ -1099,7 +1099,7 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
         return next;
       }
     `,
-    hints: ['Copy with spread first, then change only the copy.'],
+    hints: ['Copy with spread first, then change only the copy.', "Start from `const next = { ...state }`. On success `delete next[key]`; on failure assign a new entry object instead of changing `failures` on the old one."],
     explanation: 'A fixed window forgets old failures, so a user who mistyped yesterday starts fresh today. Returning a new object keeps the function pure and easy to test; in production the same logic sits on top of Redis or a database row.',
     skills: ['rate-limiting', 'immutability'],
   }),
@@ -1138,7 +1138,7 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
         mod.logout({ destroySession: (s) => destroyed.push(s) }, { headers: { cookie: 'x__Host-sid=evil; __Host-sidx=nope' } });
         assert.deepStrictEqual(destroyed, []);`),
     ],
-    hints: ['Compare the cookie name exactly, not with `includes`.'],
+    hints: ['Compare the cookie name exactly, not with `includes`.', "Split the cookie header on `;`, trim each part, split at the first `=`, and compare the name with `=== '__Host-sid'`. Return the same clearing response either way."],
     explanation: 'Destroying the server record is what actually logs the user out; the clearing cookie just tidies the browser. Matching the name exactly avoids acting on a lookalike cookie such as `x__Host-sid`.',
     skills: ['authentication', 'http-semantics'],
   }),
@@ -1173,7 +1173,7 @@ The email is normalized before lookup. \`verify\` always runs, against the real 
         }
       }
     `,
-    hints: ['A `switch` on `outcome.type` keeps each response in one place.'],
+    hints: ['A `switch` on `outcome.type` keeps each response in one place.', "Each case returns a brand-new object; build the `set-cookie` value by putting the session id into the fixed attribute string."],
     explanation: 'Separating "what happened" from "how to say it over HTTP" keeps the login logic testable and the wire format consistent. `Retry-After` tells well-behaved clients exactly when to try again.',
     skills: ['http-semantics', 'error-contracts'],
   }),

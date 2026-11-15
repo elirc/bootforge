@@ -1,5 +1,6 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { t, has, ref, S, CLOCK, hmacHex } from './_api.mjs';
+import { timingSafeSpy } from '../_timing.mjs';
 
 const M = 'webhooks';
 
@@ -70,7 +71,7 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
     options: [
       'Re-serializing can change whitespace, key order, or number formatting, so the bytes differ from what the provider signed',
       'JSON.stringify is too slow for webhooks',
-      'The raw body is encrypted and must be decrypted first',
+      'The raw body is encrypted with the webhook secret, and it must be decrypted first before the parsed JSON can match the signed bytes',
       'Parsed bodies lose the event id',
     ],
     answer: 0,
@@ -108,7 +109,7 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
       { text: 'This scheme signs the timestamp and the raw body joined by a dot, which binds the timestamp to the body so it cannot be swapped.',
         question: 'How should you compare your HMAC with the `v1` value?', options: ['Length check, then `timingSafeEqual` on the two buffers', '`expected === v1`', '`expected.includes(v1)`'], answer: 0 },
       { text: 'Compute `createHmac("sha256", secret).update(signedString).digest("hex")`, check both strings have the same length, then compare with `timingSafeEqual`.',
-        question: 'The header has two `v1` values because the provider is rotating secrets. What should you do?', options: ['Accept the delivery if any `v1` matches', 'Require both to match', 'Reject it as malformed'], answer: 0 },
+        question: 'The header has two `v1` values because the provider is rotating secrets. What should you do?', options: ['Accept the delivery if any `v1` matches', 'Require both to match', 'Reject it as malformed with a 400 response'], answer: 0 },
       { text: 'During a rotation, the provider signs with the old and the new secret. Accepting any match lets you switch secrets without dropping deliveries. Only after a match do you `JSON.parse` the body and act on it.' },
     ],
     hints: ['Verification happens before parsing, on exact bytes.'],
@@ -132,7 +133,7 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
         return createHmac('sha256', secret).update(timestamp + '.' + rawBody).digest('hex');
       }
     `,
-    hints: ['`createHmac(algorithm, key).update(data).digest("hex")`.'],
+    hints: ['`createHmac(algorithm, key).update(data).digest("hex")`.', "Sign the exact string `timestamp + '.' + rawBody`, so the timestamp is covered by the signature too."],
     explanation: 'This is the computation both sides run. The provider signs; you recompute and compare. Including the timestamp in the signed string means an attacker cannot reuse a signature with a fresher timestamp.',
     skills: ['webhook-security'],
   }),
@@ -193,7 +194,7 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
         return timingSafeEqual(x, y);
       }
     `,
-    hints: ['`timingSafeEqual` throws when the lengths differ, so check first.'],
+    hints: ['`timingSafeEqual` throws when the lengths differ, so check first.', "Compare `Buffer.byteLength(a)` with `Buffer.byteLength(b)`, not `.length`: `'é'` is one character but two bytes."],
     explanation: '`timingSafeEqual` always examines every byte, so its running time does not reveal how many leading characters matched. Checking the length first is safe because signature lengths are public anyway.',
     skills: ['webhook-security'],
   }),
@@ -219,7 +220,7 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
         return null;
       }
     `,
-    hints: ['Lowercase both sides before comparing.'],
+    hints: ['Lowercase both sides before comparing.', "Find the key with `Object.keys(headers).find((k) => k.toLowerCase() === name.toLowerCase())`. Return `null` if there is none, join an array value with `', '`, else return the value."],
     explanation: 'HTTP header names are case-insensitive, but JavaScript object keys are not. A verifier that reads `headers["webhook-signature"]` works in Node and then breaks behind a proxy or framework that preserves the original case.',
     skills: ['http-semantics'],
   }),
@@ -311,6 +312,8 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
         for (const header of [undefined, '', 'v1=${SIG}', 't=${TS}', 't=${TS},v1=abc', 'garbage']) {
           assert.equal(mod.verifyWebhook({ rawBody: body, header, secret: ${JSON.stringify(SECRET)} }), false, String(header));
         }`),
+      t('compares signatures with crypto.timingSafeEqual', `${has('verifyWebhook')}
+        ${timingSafeSpy(`mod.verifyWebhook({ rawBody: ${JSON.stringify(BODY)}, header: ${JSON.stringify(HEADER)}, secret: ${JSON.stringify(SECRET)} })`, 'true', 'the signature comparison')}`),
     ],
     hints: ['Parse the header, compute one expected signature, then test each candidate.', 'A short candidate must return false, not throw.'],
     explanation: 'Signing the timestamp together with the body means neither can be altered on its own. Checking lengths before `timingSafeEqual` turns short or garbage signatures into a clean `false` instead of an exception that becomes a 500.',
@@ -397,8 +400,9 @@ The signed string joins the timestamp and the raw body with a dot. The length ch
         const d = mod.buildSignedDelivery({ event: JSON.parse(${JSON.stringify(BODY)}), secret: ${JSON.stringify(SECRET)}, timestamp: ${TS} });
         assert.equal(d.body, ${JSON.stringify(BODY)});
         assert.equal(d.headers['webhook-signature'], ${JSON.stringify(HEADER)});`),
+      { name: "unicode bodies are signed exactly as sent", code: "assert.equal(typeof mod.buildSignedDelivery, 'function', 'export a function named buildSignedDelivery');\nconst { createHmac } = await import('node:crypto');\nconst event = { id: 'evt_9', type: 'note', data: { text: 'na\\u00efve \"quotes\" & \\u2713', z: 1, a: 2 } };\nconst d = mod.buildSignedDelivery({ event, secret: 's3cr3t', timestamp: 1700000000 });\nassert.equal(d.body, JSON.stringify(event));\nassert.equal(d.headers['content-type'], 'application/json');\nconst [t, v1] = d.headers['webhook-signature'].split(',');\nassert.equal(t, 't=1700000000');\nassert.equal(v1, 'v1=' + createHmac('sha256', 's3cr3t').update('1700000000.' + d.body).digest('hex'));" },
     ],
-    hints: ['Serialize once, then sign exactly the string you return.'],
+    hints: ['Serialize once, then sign exactly the string you return.', "`const body = JSON.stringify(event)`; sign `timestamp + '.' + body` with `createHmac('sha256', secret)` and put `'t=' + timestamp + ',v1=' + hex` in the header."],
     explanation: 'A signing helper lets your tests send genuine, tampered, and stale deliveries to your receiver on demand. Signing the exact string you return as the body is the same raw-bytes rule, seen from the provider\'s side.',
     skills: ['webhook-security', 'testing'],
   }),
@@ -452,7 +456,7 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
     options: [
       'Rejecting signed timestamps older than a few minutes, plus remembering processed event ids',
       'Verifying the HMAC signature',
-      'Checking that the content-type is application/json',
+      'Checking that the content-type is application/json and that the body parses before doing anything else',
       'Requiring HTTPS',
     ],
     answer: 0,
@@ -471,9 +475,9 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
     prompt: 'Your endpoint has tolerance 300 s and remembers event ids for 24 h. Follow three deliveries of event `evt_7` (signed with `t = 1000`).',
     steps: [
       { text: 'Delivery A arrives at clock time 1005 s. The signature verifies, the timestamp is 5 s old, and `evt_7` is new.',
-        question: 'What does the endpoint do?', options: ['Enqueue it, record `evt_7`, return 200', 'Return 400 stale', 'Return 200 without enqueueing'], answer: 0 },
+        question: 'What does the endpoint do?', options: ['Enqueue it, record `evt_7`, return 200', 'Return 400 stale', 'Return 200 without enqueueing the event again'], answer: 0 },
       { text: 'A is enqueued and recorded. The provider did not see the response (a network blip) and retries: delivery B, identical bytes, arrives at 1065 s.',
-        question: 'What happens to B?', options: ['200, marked as duplicate, not enqueued again', '400 bad signature', 'Enqueued a second time'], answer: 0 },
+        question: 'What happens to B?', options: ['200, marked as duplicate, not enqueued again', '400 bad signature', 'Enqueued a second time and processed with a new id'], answer: 0 },
       { text: 'B is inside the tolerance (65 s) but `evt_7` is already recorded, so it is acknowledged without being processed again. A week later an attacker replays the same bytes as delivery C at 605 000 s.',
         question: 'Which check rejects C?', options: ['The timestamp check: it is about 604 000 s old', 'The event-id check', 'The signature check'], answer: 0 },
       { text: 'C fails the timestamp check before the id store is even consulted, which is why the id store only needs to remember ids a bit longer than the tolerance window. Signature, timestamp, and dedupe each cover a gap the others leave.' },
@@ -500,7 +504,7 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
         return Math.abs(nowMs / 1000 - timestampSec) <= toleranceSec;
       }
     `,
-    hints: ['Convert the clock to seconds, then use `Math.abs`.'],
+    hints: ['Convert the clock to seconds, then use `Math.abs`.', "`Math.abs(nowMs / 1000 - timestampSec) <= toleranceSec` covers both a late and an early timestamp."],
     explanation: 'Timestamps from the future are as suspicious as old ones beyond a small skew, so the check is symmetric. Mixing seconds (header) and milliseconds (clock) is the classic bug here.',
     skills: ['webhook-security', 'timestamps'],
   }),
@@ -550,6 +554,7 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
         assert.equal(d.size(), 1, 'a expired at exactly 1000 ms');
         assert.equal(d.firstTime('a'), true);
         assert.equal(d.firstTime('b'), false);`),
+      { name: "expiry at exactly ttlMs; repeats do not refresh", code: "assert.equal(typeof mod.createDeduper, 'function', 'export a function named createDeduper');\nlet now = 0;\nconst d = mod.createDeduper({ clock: { now: () => now }, ttlMs: 100 });\nassert.equal(d.firstTime('a'), true);\nnow = 50;\nassert.equal(d.firstTime('b'), true);\nnow = 99;\nassert.equal(d.firstTime('a'), false);\nnow = 100;\nassert.equal(d.size(), 1, 'a expired at exactly ttlMs');\nassert.equal(d.firstTime('a'), true);\nnow = 149;\nassert.equal(d.firstTime('b'), false);\nassert.equal(d.size(), 2);" },
     ],
     hints: ['Store the time each id was first seen in a `Map`.', 'Prune at the start of every method.'],
     explanation: 'Dedupe memory only needs to cover the window in which a repeat can still pass the timestamp check (plus the provider\'s retry period). Pruning keeps memory bounded. In production this is usually a database table with a unique index or a cache key with a TTL.',
@@ -711,7 +716,7 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
         return current;
       }
     `,
-    hints: ['Compare versions, not arrival order.'],
+    hints: ['Compare versions, not arrival order.', "Return `event.data.object` when `current === null` or its `updated` is greater than `current.updated`; an equal `updated` keeps `current`."],
     explanation: 'The late `subscription.created` event carries an older snapshot, so applying it would roll the status back from `active` to `trialing`. Comparing the object\'s own `updated` value makes the result independent of delivery order. Equal timestamps keep the current copy, so a duplicate changes nothing.',
     skills: ['consistency', 'idempotency'],
   }),
@@ -910,8 +915,9 @@ Each check is cheap, and the order matters. Duplicates still get a 200, because 
         assert.equal(await h({ type: 'customer.deleted', data: { id: 'cus_2' } }), 'deleted');
         assert.equal(db.has('cus_2'), false);
         assert.deepStrictEqual(fetched, ['cus_2']);`),
+      { name: "equal versions are stale; fetches use the event id", code: "assert.equal(typeof mod.createThinEventHandler, 'function', 'export a function named createThinEventHandler');\nconst db = new Map([['c1', { id: 'c1', updated: 5, v: 'old' }]]);\nconst store = { get: (id) => db.get(id), set: (id, o) => db.set(id, o), delete: (id) => db.delete(id) };\nconst asked = [];\nlet remote = { id: 'c1', updated: 5, v: 'same-version' };\nconst h = mod.createThinEventHandler({ fetchObject: async (id) => { asked.push(id); return remote; }, store });\nassert.equal(await h({ type: 'x', data: { id: 'c1' } }), 'stale', 'equal versions are not newer');\nassert.equal(db.get('c1').v, 'old');\nremote = { id: 'c2', updated: 0, v: 'new' };\nassert.equal(await h({ type: 'x', data: { id: 'c2' } }), 'applied');\nassert.deepStrictEqual(db.get('c2'), { id: 'c2', updated: 0, v: 'new' });\nassert.deepStrictEqual(asked, ['c1', 'c2']);" },
     ],
-    hints: ['Fetch first, then compare with what you have.'],
+    hints: ['Fetch first, then compare with what you have.', "`const obj = await fetchObject(event.data.id)`; `null` means delete. Otherwise apply when `store.get(id)` is missing or `obj.updated > stored.updated`, else return `'stale'`."],
     explanation: 'Refetching turns every event into "something about this object changed; go look". Out-of-order and duplicate deliveries become harmless, and a forged event can at worst trigger a read from the real API. The cost is one API call per event, which counts against your rate limit.',
     skills: ['consistency', 'idempotency'],
   }),

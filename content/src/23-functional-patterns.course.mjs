@@ -7,6 +7,7 @@ import practiceLab from './23-functional-patterns/practice-lab.mjs';
 
 export default {
   id: 'functional-patterns',
+  strict: true,
   order: 23,
   title: 'Iterators, Generators & Functional Patterns',
   description:

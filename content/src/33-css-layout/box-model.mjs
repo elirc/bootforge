@@ -250,7 +250,7 @@ The exercises below compute these numbers with plain JavaScript box objects. A r
       export function percentPadding(containerWidth, percents) {
         return percents.map((p) => (containerWidth * p) / 100);
       }`,
-    hints: ['Top and bottom padding percentages do not use the height.'],
+    hints: ['Top and bottom padding percentages do not use the height.', 'All four values resolve against `containerWidth`, so one `map` over `percents` computing `containerWidth * p / 100` covers every side.'],
     explanation: 'Every padding percentage resolves against the containing block\'s width, so a single `map` handles all four sides. A 56.25% top padding on a 1000px-wide box gives 562.5px, a 16:9 ratio, which is why that trick predates the `aspect-ratio` property.',
     skills: ['css-layout'],
   }),
@@ -554,7 +554,7 @@ In a container with 10px of padding, \`h2\` sits at 10. Its bottom edge is at 40
         const rendered = box.boxSizing === 'border-box' ? Math.max(width, extra) : width + extra;
         return Math.max(0, rendered - containerWidth);
       }`,
-    hints: ['Resolve the percentage first, then find the rendered border-box width.'],
+    hints: ['Resolve the percentage first, then find the rendered border-box width.', 'Only the left and right sides count: `padding[1] + padding[3] + border[1] + border[3]`. Content-box adds that to the width; border-box renders the larger of the width and that sum. Overflow is never negative.'],
     explanation: 'The percentage resolves against the container, then box-sizing decides whether padding and border are added. With content-box, `width: 100%` plus any horizontal padding always overflows, by exactly the padding plus border. The 90% case fits exactly at 300px, so it reports 0.',
     skills: ['css-layout'],
   }),
@@ -635,7 +635,7 @@ In a container with 10px of padding, \`h2\` sits at 10. Its bottom edge is at 40
         }
         return total;
       }`,
-    hints: ['Start with the first block\'s height; each later block adds one collapsed gap and its height.'],
+    hints: ['Each gap between two neighbours is ONE collapsed margin, not the sum of two margins. Call `collapseMargins` once per neighbouring pair.', 'Start with the first block\'s height; each later block adds one collapsed gap and its height.'],
     explanation: 'This is the core of block layout without the container edge rules: heights add, and each pair of neighbors contributes one collapsed gap. In the last case the gaps are collapse(20, -5) = 15 and collapse(0, 8) = 8.',
     skills: ['css-layout'],
   }),

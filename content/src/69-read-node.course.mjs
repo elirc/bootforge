@@ -6,6 +6,7 @@ import crudOps from './69-read-node/crud-ops.mjs';
 export default {
   id: 'read-node',
   order: 69,
+  strict: true,
   track: 'code-reading',
   title: 'Reading Node.js: Events, Streams & Handlers',
   description:

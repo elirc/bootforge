@@ -1,4 +1,5 @@
 import { lesson, module_, quiz, parsonsEx, fillEx, spotEx, stepsEx, code } from '../_lib.mjs';
+import { draftsQueueExtras } from './w16-key-ideas.mjs';
 import { ref, S, drill, tested, FORMAT_USD, ELEMENTS } from './_kit.mjs';
 
 const M = 'offline-sync';
@@ -163,7 +164,7 @@ export function saveDraft(text, draft) {
       [['garbage', { clientId: 'c-9', updatedAt: 1, values: {} }], '[{"clientId":"c-9","updatedAt":1,"values":{}}]'],
       [[JSON.stringify(Array.from({ length: 20 }, (_, i) => ({ clientId: 'd' + i, updatedAt: i + 1, values: {} }))), { clientId: 'new', updatedAt: 100, values: {} }], JSON.stringify([{ clientId: 'new', updatedAt: 100, values: {} }, ...Array.from({ length: 19 }, (_, i) => ({ clientId: 'd' + (19 - i), updatedAt: 20 - i, values: {} }))])],
     ],
-    hints: ['Filter out the old copy, push the new one, then sort and cut.'],
+    hints: ['Filter out the old copy, push the new one, then sort and cut.', "`loadDrafts(text)` handles null or bad JSON; drop the old copy by `clientId`, push the new draft, sort by `updatedAt` descending, `slice(0, 20)`, and `JSON.stringify` the result."],
     explanation: 'Upserting by client id means each form has one draft, however often it autosaves. Capping the list keeps storage bounded; storage quotas are small and shared with the rest of the app.',
   }),
   parsonsEx({
@@ -262,7 +263,7 @@ export function saveDraft(text, draft) {
       [[[{ id: 'e1', amountCents: 100, note: 'a' }, { id: 'e2', amountCents: 200 }], [{ op: 'update', id: 'e1', data: { note: 'b' } }, { op: 'delete', id: 'e2' }, { op: 'create', id: 'c-1', data: { amountCents: 450 } }]], [{ id: 'e1', amountCents: 100, note: 'b', pending: true }, { id: 'c-1', amountCents: 450, pending: true }]],
       [[[{ id: 'e1', amountCents: 100 }], [{ op: 'update', id: 'zz', data: { amountCents: 1 } }]], [{ id: 'e1', amountCents: 100 }]],
     ],
-    hints: ['Replace `list` with a new array for each op.'],
+    hints: ['Replace `list` with a new array for each op.', "`create` appends `{ id, ...data, pending: true }`, `update` maps the matching item to `{ ...item, ...data, pending: true }`, and `delete` filters it out."],
     explanation: 'The UI shows the server state with the user\'s unconfirmed changes layered on top, and marks them so a small "pending" badge can appear. Because it is derived, it updates automatically as the outbox drains or the server list refreshes.',
     skills: ['state-management', 'immutability'],
   }),
@@ -280,9 +281,10 @@ export function saveDraft(text, draft) {
       [[[], 'c-1', 'e1'], []],
       [[[{ op: 'delete', id: 'c-10' }], 'c-1', 'e1'], [{ op: 'delete', id: 'c-10' }]],
     ],
-    hints: ['Compare the whole id, so `c-10` is not touched when remapping `c-1`.'],
+    hints: ['Compare the whole id, so `c-10` is not touched when remapping `c-1`.', "`outbox.map((op) => (op.id === clientId ? { ...op, id: serverId } : op))` copies only the ops that change."],
     explanation: 'After a create is confirmed, any queued work for that expense must target the server id. Comparing whole ids avoids accidental prefix matches such as `c-1` and `c-10`.',
   }),
+  ...draftsQueueExtras,
   tested({
     slug: 'flush-outbox',
     title: 'Challenge: flush the outbox',
@@ -355,7 +357,7 @@ const makeApi = (plan = {}) => { const log = []; let n = 90; const answer = (kin
       [[{ op: 'delete', id: 'e1', attempts: 3 }, { ok: false, error: { code: 'network', message: 'x' } }, 5000], { op: 'delete', id: 'e1', attempts: 4, nextAt: 13000 }],
       [[{ op: 'delete', id: 'e1', attempts: 10 }, { ok: false, error: { code: 'network', message: 'x' } }, 0], { op: 'delete', id: 'e1', attempts: 11, nextAt: 60000 }],
     ],
-    hints: ['The delay doubles with each previous attempt and is capped at a minute.'],
+    hints: ['The delay doubles with each previous attempt and is capped at a minute.', "`const prev = op.attempts ?? 0`; return `{ ...op, attempts: prev + 1, nextAt: now + Math.min(1000 * 2 ** prev, 60000) }` for a network error."],
     explanation: 'Exponential backoff stops a phone with a flaky connection from hammering the server, and the cap keeps the wait reasonable. Only network failures are rescheduled, matching the flush rules: permanent errors are dropped, not retried.',
     skills: ['reliability'],
     reviewOf: ref(M, 'drafts-queue', 'flush-outbox'),
@@ -428,7 +430,7 @@ Take base \`{ amountCents: 1200, note: 'Lunch' }\`, mine \`{ 1200, 'Lunch with S
       { text: 'Field `amountCents`: base 1200, mine 1200, theirs 1250.',
         question: 'What does the merged copy hold?', options: ['1250, because only theirs changed it', '1200, because mine wins', 'A conflict'], answer: 0 },
       { text: 'Only the server changed the amount, so the merged copy keeps 1250. Field `category`: base `food`, mine `fun`, theirs `food`.',
-        question: 'What does the merged copy hold?', options: ['`fun`, because only mine changed it', '`food`, because theirs is newer', 'A conflict'], answer: 0 },
+        question: 'What does the merged copy hold?', options: ['`fun`, because only mine changed it', '`food`, because theirs has the newer version', 'A conflict'], answer: 0 },
       { text: 'Only I changed the category, so mine wins. Field `note`: base `Lunch`, mine `Lunch with Sam`, theirs `Team lunch`.',
         question: 'What does the merge report?', options: ['A conflict on `note`', '`Lunch with Sam`, because mine wins', '`Team lunch`, because theirs wins silently'], answer: 0 },
       { text: 'Both sides changed the note to different text, so `conflicts` is `["note"]`. The merged copy holds theirs for now, and the app asks the user which note to keep. The other two fields merged automatically.' },
@@ -471,7 +473,7 @@ Take base \`{ amountCents: 1200, note: 'Lunch' }\`, mine \`{ 1200, 'Lunch with S
       [[X('e1', 1200, 'food', 'Lunch', '2026-10-16', 3), X('e1', 1250, 'food', 'Lunch!', '2026-10-16', 3)], ['amountCents', 'note']],
       [[X('e1', 1200, 'food', 'Lunch', '2026-10-16', 3), X('e1', 1200, 'fun', 'Lunch', '2026-10-15', 9)], ['category', 'spentOn']],
     ],
-    hints: ['Ignore `id`, `currency` and `version`.'],
+    hints: ['Ignore `id`, `currency` and `version`.', "`['amountCents', 'category', 'note', 'spentOn'].filter((f) => base[f] !== next[f])` keeps the fixed order."],
     explanation: 'The diff is what goes into a minimal PATCH. Sending only changed fields means a save cannot overwrite fields the user never touched, which shrinks the chance of conflicts in the first place.',
   }),
   parsonsEx({
@@ -502,7 +504,7 @@ Take base \`{ amountCents: 1200, note: 'Lunch' }\`, mine \`{ 1200, 'Lunch with S
       [[X('e1', 1200, 'food', 'Lunch', '2026-10-16', 3), X('e1', 1200, 'fun', 'Lunch with Sam', '2026-10-16', 3), X('e1', 1250, 'food', 'Team lunch', '2026-10-16', 4)], { merged: X('e1', 1250, 'fun', 'Team lunch', '2026-10-16', 4), conflicts: ['note'] }],
       [[X('e1', 1200, 'food', 'Lunch', '2026-10-16', 3), X('e1', 1300, 'food', 'Lunch', '2026-10-15', 3), X('e1', 1300, 'food', 'Lunch', '2026-10-14', 5)], { merged: X('e1', 1300, 'food', 'Lunch', '2026-10-14', 5), conflicts: ['spentOn'] }],
     ],
-    hints: ['Compare each side with the base to learn who changed the field.'],
+    hints: ['Compare each side with the base to learn who changed the field.', "For each field: if `mine === theirs` or `mine === base` keep theirs; else if `theirs === base` set `merged[f] = mine`; otherwise push `f` to `conflicts`."],
     explanation: 'The base makes intent visible: a field equal to the base was not touched on that side. Matching changes (both set 1300) are not conflicts, and the merged copy carries the server\'s version so the follow-up PATCH can succeed.',
     skills: ['consistency'],
   }),
@@ -552,7 +554,7 @@ Take base \`{ amountCents: 1200, note: 'Lunch' }\`, mine \`{ 1200, 'Lunch with S
       [[X('e1', 1250, 'fun', 'Team lunch', '2026-10-14', 4), X('e1', 1200, 'fun', 'Lunch with Sam', '2026-10-15', 3), ['note', 'spentOn'], { note: 'mine' }], null],
       [[X('e1', 1, 'fun', '', '2026-10-14', 4), X('e1', 1, 'fun', 'x', '2026-10-14', 3), ['note'], { note: 'both' }], null],
     ],
-    hints: ['Check every conflict has a choice before building the result.'],
+    hints: ['Check every conflict has a choice before building the result.', "Return `null` unless every conflict field has `'mine'` or `'theirs'`; then copy `merged` and overwrite each `'mine'` field from `mine`."],
     explanation: 'The save button stays disabled until every conflict has an explicit answer, so nothing is resolved by accident. The resolved copy still carries the server\'s version, ready for the next PATCH.',
     skills: ['consistency'],
   }),
@@ -609,8 +611,9 @@ export function ConflictDialog({ conflicts, mine, theirs }) {
           { type: 'button', props: { type: 'button', 'data-field': 'spentOn', 'data-choice': 'theirs' }, children: ['Theirs: 2026-10-14'] },
         ] },
       ] }],
+      [[{"conflicts":["category","spentOn"],"mine":{"id":"e1","amountCents":100,"currency":"USD","category":"fun","note":"","spentOn":"2026-10-01","version":3},"theirs":{"id":"e1","amountCents":100,"currency":"USD","category":"food","note":"","spentOn":"2026-10-02","version":4}}], {"type":"div","props":{"role":"dialog","className":"conflicts"},"children":[{"type":"div","props":{"key":"category","className":"conflict-row"},"children":[{"type":"strong","props":{},"children":["Category"]},{"type":"button","props":{"type":"button","data-field":"category","data-choice":"mine"},"children":["Mine: fun"]},{"type":"button","props":{"type":"button","data-field":"category","data-choice":"theirs"},"children":["Theirs: food"]}]},{"type":"div","props":{"key":"spentOn","className":"conflict-row"},"children":[{"type":"strong","props":{},"children":["Date"]},{"type":"button","props":{"type":"button","data-field":"spentOn","data-choice":"mine"},"children":["Mine: 2026-10-01"]},{"type":"button","props":{"type":"button","data-field":"spentOn","data-choice":"theirs"},"children":["Theirs: 2026-10-02"]}]}]}],
     ],
-    hints: ['Write a small `show(field, value)` helper for the display text.'],
+    hints: ['Write a small `show(field, value)` helper for the display text.', "`show('amountCents', v)` formats USD, `show('note', '')` gives `'(empty)'`, and every other field is shown as it is; build each row from the label and two buttons."],
     explanation: 'The dialog shows both values side by side in human terms (formatted money, a visible placeholder for an empty note), and each button carries the field and choice a click handler would feed into `resolveConflicts`.',
     skills: ['react-rendering'],
   }),

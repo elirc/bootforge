@@ -1,16 +1,15 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { Link, useNavigate, useNavigationType, useParams, useSearchParams } from 'react-router-dom';
-import { api, errMsg, type GradeResult, type LessonPayload, type LearningOverview, type PublicExercise, type Tier } from '../api';
+import { api, addDismissals, errMsg, type LessonLocation, type LessonPayload, type LearningOverview, type PathOverview, type PublicExercise } from '../api';
+import { lessonComplete } from '../../../shared/paths';
 import { Markdown } from '../md';
 import { ExercisePanel } from '../components/ExercisePanel';
 import { LessonNotes } from '../components/LessonNotes';
-import { prefersReducedMotion } from '../components/Settings';
-import { Icon, MethodIcon } from '../icons';
+import { KeyIdeaCard } from '../components/KeyIdeas';
 import { useTitle } from '../title';
 import './lesson.css';
 
 type LessonView = 'lesson' | 'exercises';
-type Exercise = PublicExercise;
 
 /**
  * The view last shown in this history entry, so Back returns to it instead of re-deriving it. Keyed by the
@@ -25,128 +24,71 @@ function storeView(view: LessonView): void {
   try { sessionStorage.setItem(viewKey(), view); } catch { /* Storage unavailable; Back falls back to the derived view. */ }
 }
 
-/** Width of the lesson column as a percentage of the two columns. */
-const SPLIT_KEY = 'bootforge:lesson-split';
-const SPLIT_DEFAULT = 42, SPLIT_MIN = 25, SPLIT_MAX = 68;
-const clampSplit = (value: number) => Math.min(SPLIT_MAX, Math.max(SPLIT_MIN, Math.round(value)));
-function readSplit(): number {
-  try { const value = Number(localStorage.getItem(SPLIT_KEY)); return value >= SPLIT_MIN && value <= SPLIT_MAX ? value : SPLIT_DEFAULT; }
-  catch { return SPLIT_DEFAULT; }
-}
-function storeSplit(value: number): void {
-  try { localStorage.setItem(SPLIT_KEY, String(value)); } catch { /* Storage unavailable; the split resets next visit. */ }
-}
-
-/** Step names: `short` numbers an unsolved step ("Quiz 2") without leaking its title; `action` says what the step asks for. */
-const STEP: Record<Exercise['type'], { short: string; action: string }> = {
-  code: { short: 'Code', action: 'Write code' }, quiz: { short: 'Quiz', action: 'Quiz' },
-  output: { short: 'Predict', action: 'Predict the output' }, flashcard: { short: 'Flashcard', action: 'Flashcard' },
-  parsons: { short: 'Ordering', action: 'Arrange the lines' }, fill: { short: 'Fill-in', action: 'Fill in the blanks' },
-  spot: { short: 'Bug hunt', action: 'Spot the bug' }, match: { short: 'Matching', action: 'Match them up' },
-  steps: { short: 'Walkthrough', action: 'Worked example' }, written: { short: 'Written', action: 'Written review' },
-};
-const TIER_LABEL: Record<Tier, string> = { core: 'Core', challenge: 'Challenge', extra: 'Extra practice' };
-/** The server always sends a tier; an older payload without one keeps the old "everything counts" behaviour. */
-const tierOf = (exercise: Exercise): Tier => exercise.tier ?? 'core';
-const isOpen = (exercise: Exercise) => exercise.status !== 'solved';
-
-/** Rail order: core steps in lesson order, then challenges, then extra practice. */
-function railOf(list: Exercise[]): Exercise[] {
-  return [...list.filter((e) => tierOf(e) === 'core'), ...list.filter((e) => tierOf(e) === 'challenge'), ...list.filter((e) => tierOf(e) === 'extra')];
-}
-/** The step a visit starts on: the first unsolved core step, else (no core set) the first unsolved drill, else the first step. */
-function defaultExercise(rail: Exercise[]): Exercise | undefined {
-  const core = rail.filter((e) => tierOf(e) === 'core');
-  return core.find(isOpen) ?? (core.length ? undefined : rail.find(isOpen)) ?? rail[0];
-}
-
 export function LessonPage() {
   const { courseId, moduleId, lessonId } = useParams();
-  if (!courseId || !moduleId || !lessonId) return <p className="error" role="alert">This lesson address is incomplete. <Link to="/courses">Browse the path</Link>.</p>;
+  if (!courseId || !moduleId || !lessonId) return <p className="error" role="alert">This lesson address is incomplete. <Link to="/courses">Browse courses</Link>.</p>;
   return <LessonContent key={`${courseId}/${moduleId}/${lessonId}`} courseId={courseId} moduleId={moduleId} lessonId={lessonId} />;
 }
 
 /**
  * Narrow screens open on the lesson text unless the visit was clearly about the exercises: an old
  * "#lesson-exercises" anchor, or a ?exercise= link into a lesson whose exercises the learner has already
- * touched (reviews, practice, reloads) or that names an exercise other than the default step.
+ * touched (reviews, practice, reloads) or that names an exercise other than the default first unsolved one.
  * A resume link into a lesson that was only read so far still opens on the lesson.
  */
 function initialView(value: LessonPayload, requested: string | null): LessonView {
   if (window.location.hash === '#lesson-exercises') return 'exercises';
   const list = value.lesson.exercises;
-  if (!list.some((e) => e.id === requested)) return 'lesson';
-  return requested !== defaultExercise(railOf(list))?.id || list.some((e) => e.status !== 'new') ? 'exercises' : 'lesson';
+  const requestedIdx = list.findIndex((e) => e.id === requested);
+  if (requestedIdx < 0) return 'lesson';
+  const defaultIdx = Math.max(0, list.findIndex((e) => e.status !== 'solved'));
+  return requestedIdx !== defaultIdx || list.some((e) => e.status !== 'new') ? 'exercises' : 'lesson';
 }
-
-/** True while the keyboard is typing into something, so single-key shortcuts stay out of the way. */
-function isTyping(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false;
-  if (target.isContentEditable || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT') return true;
-  return target instanceof HTMLInputElement && !['radio', 'checkbox', 'button', 'submit', 'range'].includes(target.type);
-}
-
-const SHORTCUTS: [string, string][] = [
-  ['Ctrl + Enter', 'Submit your answer'],
-  ['Ctrl + Shift + Enter', 'Run your code'],
-  ['Alt + → / Alt + ←', 'Next or previous step'],
-  ['1 to 9', 'Pick a quiz option (focus in the quiz)'],
-  ['← / →', 'Move along the step rail (focus on a step)'],
-  ['F', 'Focus mode: hide the lesson text and the top bar'],
-  ['?', 'Show or hide this list'],
-];
 
 function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; moduleId: string; lessonId: string }) {
   const [data, setData] = useState<LessonPayload | null>(null);
   const [error, setError] = useState('');
-  const [notFound, setNotFound] = useState(false);
   const [retry, setRetry] = useState(0);
   const [resumeError, setResumeError] = useState('');
   const [resumeRetry, setResumeRetry] = useState(0);
   const [bookmarkError, setBookmarkError] = useState('');
   const [bookmarkBusy, setBookmarkBusy] = useState(false);
+  const bookmarkedRef = useRef(false);
+  const [shortcuts, setShortcuts] = useState(false);
+  // The server hides dismissed pre-tests (data.pretestDismissed); this only hides one the learner skips right now.
+  const [pretestSkipped, setPretestSkipped] = useState('');
+  const pretestDismissed = pretestSkipped === `${courseId}/${moduleId}/${lessonId}`;
   const [reviews, setReviews] = useState<LearningOverview['reviews']>([]);
+  // Course progress and the path-aware recommendation, fetched only on a course's last lesson. `at` is the
+  // solved count it was fetched for, so a stale answer is never shown after another exercise is solved.
+  const [pathInfo, setPathInfo] = useState<{ at: number; info: PathOverview } | null>(null);
   const [params, setParams] = useSearchParams();
   const requestedExercise = params.get('exercise');
-  const exercises = data?.lesson.exercises ?? [];
-  const rail = railOf(exercises);
-  const core = rail.filter((e) => tierOf(e) === 'core');
-  const challenge = rail.filter((e) => tierOf(e) === 'challenge');
-  const extra = rail.filter((e) => tierOf(e) === 'extra');
-  const active = rail.find((e) => e.id === requestedExercise) ?? defaultExercise(rail);
-  const activeIdx = active ? rail.indexOf(active) : -1;
-  const [extraOpen, setExtraOpen] = useState(false);
-  const [unknownExercise, setUnknownExercise] = useState(false);
-  const [split, setSplit] = useState(readSplit);
-  const [dragging, setDragging] = useState(false);
-  const [focusMode, setFocusMode] = useState(false);
-  const [shortcutsOpen, setShortcutsOpen] = useState(false);
-  // Set by the submission that finished the core set during this visit; drives the lesson-complete card.
-  const [completedNow, setCompletedNow] = useState<{ badges: NonNullable<GradeResult['newAchievements']> } | null>(null);
-  // XP from submissions made during this visit (the lesson payload carries no per-exercise XP history).
-  const [visitXp, setVisitXp] = useState(0);
+  // The lesson's own exercises, then (courses 1–32) 2–3 Practice Lab items as "Quick recall" (C6). They keep their
+  // lab ids, so progress is shared with the lab; counts and completion use the lesson's own exercises only.
+  const lessonExercises = data?.lesson.exercises ?? [];
+  const recall = data?.lesson.recall ?? [];
+  const exercises = recall.length ? [...lessonExercises, ...recall] : lessonExercises;
+  const requestedIdx = exercises.findIndex((e) => e.id === requestedExercise);
+  const firstUnsolved = lessonExercises.findIndex((e) => e.status !== 'solved');
+  const activeIdx = requestedIdx >= 0 ? requestedIdx : Math.max(0, firstUnsolved);
+  const active = exercises[activeIdx];
   const panelRef = useRef<HTMLDivElement>(null);
   const pendingPanelFocus = useRef(false);
-  const stepRefs = useRef(new Map<string, HTMLButtonElement>());
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   // ≤1000px the lesson text and the exercises are two views behind a switcher; above that both columns always show.
   const [view, setView] = useState<LessonView | null>(null);
   const shownView: LessonView = view ?? 'lesson';
   const initialExercise = useRef(requestedExercise);
   const pageRef = useRef<HTMLDivElement>(null);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const rightRef = useRef<HTMLDivElement>(null);
-  const completeCardRef = useRef<HTMLDivElement>(null);
-  const shortcutsButtonRef = useRef<HTMLButtonElement>(null);
   const exercisesButtonRef = useRef<HTMLButtonElement>(null);
   const viewScroll = useRef<Partial<Record<LessonView, number>>>({});
   const pendingView = useRef<{ focus: boolean } | null>(null);
-  // Page-level shortcuts call through this ref so the listener never holds stale lesson state.
-  const keyActions = useRef<{ step: (delta: number) => void }>({ step: () => {} });
   const navigate = useNavigate();
   const navigationType = useNavigationType();
   // Back/Forward into this lesson restores the view last shown in that history entry (see readStoredView).
   const cameBack = useRef(navigationType === 'POP');
-  useTitle(data ? `${data.lesson.title} · ${data.courseTitle}` : notFound ? 'Lesson not found' : undefined);
+  useTitle(data ? `${data.lesson.title} · ${data.courseTitle}` : undefined);
 
   useEffect(() => {
     let cancelled = false;
@@ -155,24 +97,27 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
       .then((value) => {
         if (cancelled) return;
         setData(value);
-        const requested = initialExercise.current;
-        if (requested && !value.lesson.exercises.some((e) => e.id === requested)) setUnknownExercise(true);
-        setView((previous) => previous ?? (cameBack.current ? readStoredView() : null) ?? initialView(value, requested));
+        // Due reviews on this page come with the lesson (wave 16; this used to be a full /api/learning fetch).
+        setReviews(value.reviews ?? []);
+        bookmarkedRef.current = value.bookmarked;
+        setView((previous) => previous ?? (cameBack.current ? readStoredView() : null) ?? initialView(value, initialExercise.current));
       })
-      .catch((e) => {
-        if (cancelled) return;
-        if (e instanceof Error && /^404\b/.test(e.message)) setNotFound(true);
-        else setError(errMsg(e));
-      });
+      .catch((e) => { if (!cancelled) setError(errMsg(e)); });
     return () => { cancelled = true; };
   }, [courseId, moduleId, lessonId, retry]);
 
+  useEffect(() => { void api.lessonOpened(courseId, moduleId, lessonId).catch(() => { /* optional */ }); }, [courseId, moduleId, lessonId]);
+
+  // The next lesson (by catalog order) belongs to another course, or there is none: this lesson ends its course.
+  const endsCourse = Boolean(data) && (!data!.nextLesson || data!.nextLesson.courseId !== courseId);
+  const solvedNow = lessonExercises.filter((e) => e.status === 'solved').length;
   useEffect(() => {
+    if (!endsCourse) return;
     let cancelled = false;
-    api.learning().then((value) => { if (!cancelled) setReviews(value.reviews); })
-      .catch(() => { /* The review banner is optional context; skip it if the fetch fails. */ });
+    api.path({ courseId }).then((info) => { if (!cancelled) setPathInfo({ at: solvedNow, info }); })
+      .catch(() => { /* Optional: the links fall back to the course overview. */ });
     return () => { cancelled = true; };
-  }, []);
+  }, [endsCourse, courseId, solvedNow]);
 
   useEffect(() => {
     if (!active || requestedExercise === active.id) return;
@@ -181,13 +126,23 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
 
   useEffect(() => { if (view) storeView(view); }, [view]);
 
-  // A new step starts at the top of the exercise column (desktop: the column scrolls, not the page).
   useEffect(() => {
-    if (rightRef.current) rightRef.current.scrollTop = 0;
     if (!pendingPanelFocus.current) return;
     pendingPanelFocus.current = false;
-    panelRef.current?.focus({ preventScroll: true });
+    panelRef.current?.focus();
   }, [active?.id]);
+
+  const keysRef = useRef<(key: string) => void>(() => {});
+  useEffect(() => {
+    const onKey = (event: globalThis.KeyboardEvent) => {
+      if (event.ctrlKey || event.metaKey || event.altKey || event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target && (target.closest('input, textarea, select, [contenteditable="true"], .cm-editor') || target.isContentEditable)) return;
+      if (['j', 'k', '?', 'escape'].includes(event.key.toLowerCase())) keysRef.current(event.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
 
   // Old "#lesson-exercises" links keep working: the anchor opens the Exercises view on narrow screens.
   useEffect(() => {
@@ -211,54 +166,15 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     if (pending.focus) exercisesButtonRef.current?.focus({ preventScroll: true });
   }, [shownView]);
 
-  // Desktop: the page fills the viewport below the top bar and each column scrolls on its own. The offset is
-  // measured rather than assumed so a taller header never causes a second, document-level scrollbar.
-  const loaded = Boolean(data);
-  // Focus mode also hides the top bar: a class on <html> that the shell CSS answers to (desktop only), removed on leaving the lesson.
-  const focusOn = focusMode && exercises.length > 0;
-  useLayoutEffect(() => {
-    if (!focusOn) return;
-    document.documentElement.classList.add('lesson-focus');
-    return () => document.documentElement.classList.remove('lesson-focus');
-  }, [focusOn]);
-  useLayoutEffect(() => {
-    const page = pageRef.current;
-    if (!page) return;
-    const measure = () => page.style.setProperty('--lesson-top', `${Math.round(page.getBoundingClientRect().top + window.scrollY)}px`);
-    measure();
-    window.addEventListener('resize', measure);
-    return () => window.removeEventListener('resize', measure);
-  }, [loaded, focusOn]);
-
-  useEffect(() => { if (!dragging) storeSplit(split); }, [split, dragging]);
-
-  // The lesson-complete card appears above the panel; bring it into view once.
+  // On phones the exercise tabs scroll sideways; keep the active one in view without moving the page.
   useEffect(() => {
-    if (!completedNow) return;
-    const card = completeCardRef.current;
-    card?.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
-    // The action bar drops its own Next while the card shows it, so keyboard focus continues on the card.
-    card?.querySelector<HTMLElement>('.lesson-complete-actions .btn')?.focus({ preventScroll: true });
-  }, [completedNow]);
-
-  useEffect(() => {
-    if (!loaded) return;
-    const onKey = (event: globalThis.KeyboardEvent) => {
-      if (event.defaultPrevented) return;
-      if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey && (event.key === 'ArrowRight' || event.key === 'ArrowLeft')) {
-        // Alt+Arrow is also the browser's Back/Forward; inside a lesson it moves between steps instead.
-        event.preventDefault();
-        keyActions.current.step(event.key === 'ArrowRight' ? 1 : -1);
-        return;
-      }
-      if (event.key === 'Escape') { setShortcutsOpen((open) => { if (open) shortcutsButtonRef.current?.focus(); return false; }); return; }
-      if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
-      if (event.key === '?') { event.preventDefault(); setShortcutsOpen((open) => !open); }
-      else if (event.key === 'f' || event.key === 'F') { event.preventDefault(); setFocusMode((on) => !on); }
-    };
-    window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [loaded]);
+    const tab = tabRefs.current[activeIdx];
+    const strip = tab?.parentElement;
+    if (!tab || !strip || strip.scrollWidth <= strip.clientWidth) return;
+    const s = strip.getBoundingClientRect(), t = tab.getBoundingClientRect();
+    if (t.left < s.left) strip.scrollLeft -= s.left - t.left + 8;
+    else if (t.right > s.right) strip.scrollLeft += t.right - s.right + 8;
+  }, [activeIdx, shownView, exercises.length]);
 
   useEffect(() => {
     if (!data) return;
@@ -271,70 +187,56 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     return () => { cancelled = true; window.clearTimeout(timeout); };
   }, [courseId, moduleId, lessonId, active?.id, Boolean(data), resumeRetry]);
 
-  if (notFound) return <div className="lesson-missing route-error">
-    <h1>Lesson not found</h1>
-    <p className="muted">This lesson does not exist. It may have moved after a content update.</p>
-    <p><Link className="btn primary inline-button" to="/courses">Browse the path</Link></p>
-  </div>;
-  if (error) return <p className="error" role="alert">Unable to load lesson: {error} <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button> <Link to="/courses">Browse the path</Link></p>;
+  if (error) return <p className="error" role="alert">Unable to load lesson: {error} <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button> <Link to="/courses">Browse courses</Link></p>;
   if (!data) return <p className="muted" role="status">Loading lesson…</p>;
   const { lesson } = data;
-  // A lesson is complete when its core set is solved. A lesson without a core set is optional practice and never "complete".
-  const optionalLesson = core.length === 0;
-  const coreSolved = core.filter((e) => !isOpen(e)).length;
-  const complete = !optionalLesson && coreSolved === core.length;
-  const solvedAll = exercises.filter((e) => !isOpen(e));
-  const activeReview = active && isOpen(active) ? reviews.find((review) => review.exerciseId === active.id) : undefined;
-  const activeTier = active ? tierOf(active) : 'core';
-  const showExtra = extraOpen || optionalLesson || activeTier === 'extra';
-  const visibleRail = showExtra ? rail : rail.filter((e) => tierOf(e) !== 'extra');
-  // "Quiz 2": numbered per method in lesson order, so the label never depends on the grouping.
-  const typeNumber = new Map<string, number>();
-  { const seen = new Map<string, number>(); for (const e of exercises) { const n = (seen.get(e.type) ?? 0) + 1; seen.set(e.type, n); typeNumber.set(e.id, n); } }
-  const stepName = (e: Exercise) => (isOpen(e) ? `${STEP[e.type].short} ${typeNumber.get(e.id)}` : e.title);
+  // C4: learned = ≥80% of the lesson's exercises with any d3 challenge solved, or tested out.
+  const complete = lessonComplete({
+    total: lessonExercises.length, solved: solvedNow,
+    challenges: lessonExercises.filter((e) => e.difficulty === 3).length,
+    challengesSolved: lessonExercises.filter((e) => e.difficulty === 3 && e.status === 'solved').length,
+    testedOut: data.testedOut,
+  });
+  const allSolved = lessonExercises.length > 0 && lessonExercises.every((exercise) => exercise.status === 'solved');
+  const isRecall = (index: number) => index >= lessonExercises.length;
+  // Review targets are often exercises already solved; the banner shows until a pass here clears or retargets the review.
+  const activeReview = active ? reviews.find((review) => review.exerciseId === active.id) : undefined;
 
-  const selectExercise = (exercise: Exercise | undefined, focusPanel = true) => {
+  const selectExercise = (index: number, focusPanel = true) => {
+    const exercise = exercises[index];
     if (!exercise) return;
     pendingPanelFocus.current = focusPanel;
-    setUnknownExercise(false);
     setParams((previous) => { const next = new URLSearchParams(previous); next.set('exercise', exercise.id); return next; }, { replace: true });
   };
-  keyActions.current.step = (delta) => {
-    const target = rail[activeIdx + delta];
-    if (!target) return;
-    // On narrow screens the step only exists in the Exercises view.
-    if (shownView !== 'exercises') { pendingView.current = { focus: false }; setView('exercises'); }
-    selectExercise(target);
-  };
 
-  const onStepKeyDown = (event: KeyboardEvent<HTMLButtonElement>, exercise: Exercise) => {
-    const index = visibleRail.indexOf(exercise), last = visibleRail.length - 1;
-    if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
+    const last = exercises.length - 1;
     const next = event.key === 'ArrowRight' ? (index === last ? 0 : index + 1)
       : event.key === 'ArrowLeft' ? (index === 0 ? last : index - 1)
       : event.key === 'Home' ? 0 : event.key === 'End' ? last : -1;
-    const target = visibleRail[next];
-    if (!target) return;
+    if (next < 0) return;
     event.preventDefault();
-    selectExercise(target, false);
-    stepRefs.current.get(target.id)?.focus();
+    selectExercise(next, false);
+    tabRefs.current[next]?.focus();
   };
 
-  const patchExercise = (id: string, patch: (exercise: Exercise) => Exercise) => {
+  const markSolved = (id: string, mastery?: string) => {
+    const update = (list?: PublicExercise[]) => list?.map((exercise) => exercise.id === id ? { ...exercise, status: 'solved' as const, ...(mastery ? { mastery } : {}) } : exercise);
     setData((previous) => previous ? {
       ...previous,
-      lesson: { ...previous.lesson, exercises: previous.lesson.exercises.map((exercise) => exercise.id === id ? patch(exercise) : exercise) },
+      lesson: { ...previous.lesson, exercises: update(previous.lesson.exercises)!, recall: update(previous.lesson.recall), pretest: update(previous.lesson.pretest) },
     } : previous);
   };
-  const markSolved = (id: string, mastery?: string, grade?: GradeResult) => {
-    patchExercise(id, (exercise) => ({ ...exercise, status: 'solved', ...(mastery ? { mastery } : {}) }));
-    if (grade?.xpAwarded) setVisitXp((xp) => xp + grade.xpAwarded);
-    // The server flags the moment only when the solve earned XP; a last core step solved after a reveal
-    // still finishes the lesson, so the card also follows the core set itself.
-    const finishesCore = !complete && core.length > 0 && core.every((exercise) => exercise.id === id || !isOpen(exercise));
-    if (grade?.lessonCompleted || finishesCore) setCompletedNow({ badges: grade?.newAchievements ?? [] });
+
+  keysRef.current = (key: string) => {
+    if (key === '?') setShortcuts((v) => !v);
+    else if (key === 'escape') setShortcuts(false);
+    else if (key === 'j' && activeIdx < exercises.length - 1) { switchView('exercises'); selectExercise(activeIdx + 1); }
+    else if (key === 'k' && activeIdx > 0) { switchView('exercises'); selectExercise(activeIdx - 1); }
   };
-  const markAttempted = (id: string) => patchExercise(id, (exercise) => (exercise.status === 'new' ? { ...exercise, status: 'attempted' } : exercise));
+  const pretest = (data.lesson.pretest ?? []);
+  const showPretest = pretest.length > 0 && !pretestDismissed;
+  const dismissPretest = () => { const key = `${courseId}/${moduleId}/${lessonId}`; setPretestSkipped(key); void addDismissals({ pretest: [key] }).catch(() => { /* shown again next visit */ }); };
 
   const switchView = (next: LessonView, focusSwitcher = false) => {
     if (next === shownView) return;
@@ -342,192 +244,196 @@ function LessonContent({ courseId, moduleId, lessonId }: { courseId: string; mod
     pendingView.current = { focus: focusSwitcher };
     setView(next);
   };
-
-  // The in-panel Next button. Core steps lead to the next open core step and then to the next lesson, with the
-  // optional pool as a quieter second choice; optional steps lead through the optional pool.
-  const afterActive = (list: Exercise[]) => {
-    const index = active ? list.indexOf(active) : -1;
-    return [...list.slice(index + 1), ...list.slice(0, Math.max(index, 0))].find(isOpen);
-  };
-  const optionalPool = [...challenge, ...extra];
-  const optionalOpen = optionalPool.filter((e) => isOpen(e) && e !== active);
-  // "Next lesson" follows the path (the next unfinished lesson that was not tested out), not the table of contents.
-  const pathNext = data.pathNext;
-  const toNextLesson: { action: () => void; label: string } = pathNext
-    ? { action: () => navigate(pathNext.url), label: 'Next lesson →' }
-    : { action: () => navigate('/progress'), label: 'See your progress →' };
-  let next: { action: () => void; label?: string };
-  let secondaryNext: { action: () => void; label: string } | undefined;
-  const nextCore = afterActive(core), nextOptional = afterActive(optionalPool);
-  if (activeTier === 'core' && nextCore) next = { action: () => selectExercise(nextCore) };
-  else if (activeTier !== 'core' && nextOptional) next = { action: () => selectExercise(nextOptional) };
-  else if (activeTier !== 'core' && nextCore) next = { action: () => selectExercise(nextCore), label: 'Back to the core steps →' };
-  else {
-    next = toNextLesson;
-    if (optionalOpen.length) secondaryNext = { action: () => selectExercise(optionalOpen[0]), label: `Keep practising (${optionalOpen.length} extra)` };
-  }
-  // The fresh lesson-complete card carries "Next lesson" and "Keep practising" itself; the action bar then shows neither.
-  const cardHasActions = complete && !!completedNow;
-  const barNext = cardHasActions && next === toNextLesson ? undefined : next;
+  const solvedCount = solvedNow;
+  // On a course's last lesson the way forward is never a silent hop into the next course by catalog order:
+  // it is what is still open in this course, else the recommended next course (see CourseEnd).
+  const endInfo = endsCourse && pathInfo?.at === solvedCount ? pathInfo.info : null;
+  const courseInfo = endInfo?.course?.id === courseId ? endInfo.course : null;
+  const openElsewhere = (courseInfo?.remainingLessons ?? []).filter((l) => !(l.moduleId === moduleId && l.lessonId === lessonId));
+  const recommendation = endInfo?.recommendation ?? null;
+  const forward: { url: string; label: string } = !courseInfo ? { url: `/course/${courseId}`, label: 'Course overview →' }
+    : !courseInfo.complete ? (openElsewhere[0] ? { url: openElsewhere[0].url, label: `Finish the course: ${openElsewhere[0].title} →` } : { url: `/course/${courseId}`, label: 'Course overview →' })
+    : recommendation ? { url: recommendation.lesson?.url ?? recommendation.course.url, label: `Course complete ✓ Next: ${recommendation.course.title} →` }
+    : { url: '/progress/learning', label: 'Review your skill progress →' };
+  // The in-panel Next button: the following exercise, else the first one still open, else the next lesson,
+  // so finishing the last exercise always leaves a visible way forward right next to the feedback.
+  const otherUnsolved = lessonExercises.findIndex((e, i) => i !== activeIdx && e.status !== 'solved');
+  const next: { action: () => void; label?: string } = activeIdx < exercises.length - 1 ? { action: () => selectExercise(activeIdx + 1) }
+    : otherUnsolved >= 0 ? { action: () => selectExercise(otherUnsolved), label: 'Next open exercise →' }
+    : endsCourse ? { action: () => navigate(forward.url), label: forward.label }
+    : { action: () => navigate(data.nextLesson!.url), label: 'Next lesson →' };
 
   const toggleBookmark = async () => {
+    if (bookmarkBusy) return;
+    // P3-2: decide from the latest state (a ref), not the value captured when this render's handler was made.
+    const nextValue = !bookmarkedRef.current;
     setBookmarkBusy(true);
     setBookmarkError('');
     try {
-      await api.bookmark({ courseId, moduleId, lessonId, bookmarked: !data.bookmarked });
-      setData((previous) => previous ? { ...previous, bookmarked: !previous.bookmarked } : previous);
+      await api.bookmark({ courseId, moduleId, lessonId, bookmarked: nextValue });
+      bookmarkedRef.current = nextValue;
+      setData((previous) => previous ? { ...previous, bookmarked: nextValue } : previous);
     } catch (e) { setBookmarkError(errMsg(e)); }
     finally { setBookmarkBusy(false); }
   };
 
-  // Split handle: drag with the pointer, or adjust with the arrow keys while it has focus.
-  const onSplitPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.setPointerCapture(event.pointerId);
-    event.currentTarget.focus();
-    setDragging(true);
-  };
-  const onSplitPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const layout = layoutRef.current;
-    if (!dragging || !layout) return;
-    const box = layout.getBoundingClientRect();
-    if (box.width > 0) setSplit(clampSplit(((event.clientX - box.left) / box.width) * 100));
-  };
-  const onSplitKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const value = event.key === 'ArrowLeft' ? split - 2 : event.key === 'ArrowRight' ? split + 2
-      : event.key === 'Home' ? SPLIT_MIN : event.key === 'End' ? SPLIT_MAX : event.key === 'Enter' ? SPLIT_DEFAULT : null;
-    if (value === null || event.altKey) return;
-    event.preventDefault();
-    setSplit(clampSplit(value));
-  };
-
-  const countLabel = optionalLesson ? `${solvedAll.length}/${exercises.length}` : `${coreSolved}/${core.length}`;
-  // "Step 3 of 5 · Write code": counted within the active step's own group.
-  const activeGroup = optionalLesson ? rail : activeTier === 'core' ? core : activeTier === 'challenge' ? challenge : extra;
-  const position = !active ? 'No exercises in this lesson'
-    : `${optionalLesson ? 'Optional drill' : activeTier === 'core' ? 'Step' : TIER_LABEL[activeTier]} ${activeGroup.indexOf(active) + 1} of ${activeGroup.length} · ${STEP[active.type].action}`;
-
-  const step = (exercise: Exercise, number: number) => {
-    const state = exercise.status === 'solved' ? 'solved' : exercise.status === 'new' ? 'new' : 'attempted';
-    const name = stepName(exercise);
-    const selected = exercise === active;
-    return <button key={exercise.id} type="button" role="tab" id={`ex-tab-${exercise.id}`}
-      ref={(el) => { if (el) stepRefs.current.set(exercise.id, el); else stepRefs.current.delete(exercise.id); }}
-      className={`ex-step ${state}${selected ? ' active' : ''}`}
-      onClick={() => selectExercise(exercise)} onKeyDown={(event) => onStepKeyDown(event, exercise)}
-      title={`${number}. ${name}`} aria-selected={selected} tabIndex={selected ? 0 : -1}
-      aria-label={`${number}. ${name}, ${state === 'new' ? 'not started' : state}`}>
-      <MethodIcon type={exercise.type} size={15} className="ex-step-icon" />
-      <span className="ex-step-num" aria-hidden="true">{number}</span>
-      <span className="ex-step-state" aria-hidden="true">{state === 'solved' && <Icon name="check" size={10} />}</span>
-    </button>;
-  };
-  const group = (tier: Tier, list: Exercise[], label: string) => list.length > 0 && <div className={`rail-group rail-${tier}`} role="presentation">
-    <span className="rail-label" aria-hidden="true">{label}</span>{list.map((exercise, index) => step(exercise, index + 1))}
-  </div>;
-
-  // The card is about finishing the lesson, so its counts cover the core set only (extra practice is not part of that).
-  const coreDone = core.filter((e) => !isOpen(e));
-  const independent = coreDone.filter((e) => e.mastery === 'independent').length;
-  const nextLessonLink = (className: string) => pathNext
-    ? <Link className={className} to={pathNext.url}>Next lesson: {pathNext.title} →</Link>
-    : <Link className={className} to="/progress">See your progress →</Link>;
-  const completeCard = complete && <div ref={completeCardRef} className={`lesson-complete-card${completedNow ? ' fresh' : ''}`} role="status">
-    <h2>Lesson complete</h2>
-    <p className="lesson-complete-stats">
-      {visitXp > 0 && <span><strong>+{visitXp.toLocaleString()} XP</strong> earned in this lesson this visit</span>}
-      <span><strong>{independent}</strong> of {core.length} core solved independently</span>
-      <span><strong>{coreDone.length - independent}</strong> with assistance</span>
-    </p>
-    {!!completedNow?.badges.length && <ul className="lesson-complete-badges" aria-label="Badges earned">
-      {completedNow.badges.map((badge) => <li key={badge.id}><span aria-hidden="true">{badge.icon}</span> {badge.title}</li>)}
-    </ul>}
-    {/* Revisiting a finished lesson: the action bar has Next, so the card below the panel is a summary only. */}
-    {cardHasActions && <div className="lesson-complete-actions">
-      {nextLessonLink('btn primary')}
-      {optionalOpen.length > 0 && <button type="button" className="btn ghost" onClick={() => selectExercise(optionalOpen[0])}>Keep practising ({optionalOpen.length} extra)</button>}
-    </div>}
-  </div>;
-
-  const pageStyle = { '--lesson-left': `${split}fr`, '--lesson-right': `${100 - split}fr` } as CSSProperties;
-  return <div className={`lesson-page${dragging ? ' dragging' : ''}`} ref={pageRef} style={pageStyle}
-    data-view={exercises.length ? shownView : undefined} data-focus={focusOn ? 'on' : undefined}>
+  return <>
     {resumeError && <p className="error" role="alert">Your resume position could not be saved: {resumeError} <button className="btn secondary" onClick={() => setResumeRetry((n) => n + 1)}>Try again</button></p>}
+    <div className="lesson-page" ref={pageRef} data-view={exercises.length ? shownView : undefined}>
     {exercises.length > 0 && <div className="lesson-view-switch" role="group" aria-label="Lesson view">
       <button type="button" className={`lesson-view-btn${shownView === 'lesson' ? ' active' : ''}`} aria-pressed={shownView === 'lesson'}
         aria-controls="lesson-content" onClick={() => switchView('lesson')}>Lesson</button>
       <button type="button" ref={exercisesButtonRef} className={`lesson-view-btn${shownView === 'exercises' ? ' active' : ''}`} aria-pressed={shownView === 'exercises'}
-        aria-controls="lesson-exercises" aria-label={optionalLesson ? `Exercises, ${solvedAll.length} of ${exercises.length} solved` : `Exercises, ${coreSolved} of ${core.length} core steps solved`} onClick={() => switchView('exercises')}>
-        Exercises <span className="lesson-view-count">· {countLabel}</span></button>
+        aria-controls="lesson-exercises" aria-label={`Exercises, ${solvedCount} of ${lessonExercises.length} completed`} onClick={() => switchView('exercises')}>
+        Exercises <span className="lesson-view-count">· {solvedCount}/{lessonExercises.length}</span></button>
     </div>}
-    <div className="lesson-layout" ref={layoutRef}>
+    <div className="lesson-layout">
       <div className="lesson-left" id="lesson-content">
-        <p className="breadcrumb"><Link to="/courses">Path</Link> / <Link to={`/course/${courseId}`}>{data.courseTitle}</Link> / {data.moduleTitle}</p>
+        <p className="breadcrumb"><Link to="/courses">Courses</Link> / <Link to={`/course/${courseId}`}>{data.courseTitle}</Link> / {data.moduleTitle}</p>
         <h1>{lesson.title}</h1>
-        {lesson.goal && <p className="lesson-goal">{lesson.goal}</p>}
-        {data.known && <p className="lesson-known small"><span className="lesson-known-tag">Tested out</span> A skill check showed you already know this. The exercises are here if you want them.</p>}
-        {optionalLesson && exercises.length > 0 && <p className="lesson-optional small muted">Optional drills. This lesson does not count toward finishing the course.</p>}
         <div className="lesson-toolbar">
-          <button className={`btn lesson-bookmark ${data.bookmarked ? 'bookmarked' : 'secondary'}`} aria-pressed={data.bookmarked} aria-disabled={bookmarkBusy || undefined} onClick={() => { if (!bookmarkBusy) void toggleBookmark(); }}>
-            <Icon name="bookmark" size={16} /> {bookmarkBusy ? 'Saving…' : data.bookmarked ? 'Bookmarked' : 'Bookmark lesson'}
+          <button className={`btn ${data.bookmarked ? 'bookmarked' : 'secondary'}`} aria-pressed={data.bookmarked} onClick={toggleBookmark} disabled={bookmarkBusy}>
+            {bookmarkBusy ? 'Saving…' : data.bookmarked ? '★ Bookmarked' : '☆ Bookmark lesson'}
           </button>
-          <Link className="small" to="/progress?tab=skills">Skill progress &amp; reviews</Link>
+          <Link className="small" to="/progress/learning">Skill progress &amp; reviews</Link>
+          <button type="button" className="link-button small" onClick={() => setShortcuts((v) => !v)} aria-expanded={shortcuts}>Keyboard shortcuts (?)</button>
+          {data.testedOut && <span className="tested-out-badge small">Tested out ✓</span>}
         </div>
+        {shortcuts && <div className="surface-card shortcut-sheet" role="region" aria-label="Keyboard shortcuts">
+          <ul className="compact-list">
+            <li><kbd>J</kbd> / <kbd>K</kbd> next / previous exercise</li>
+            <li><kbd>H</kbd> show the next hint (counts as assistance)</li>
+            <li><kbd>N</kbd> next exercise once this one is solved</li>
+            <li><kbd>Ctrl</kbd>+<kbd>Enter</kbd> submit</li>
+            <li><kbd>Ctrl</kbd>+<kbd>K</kbd> search and commands</li>
+            <li><kbd>?</kbd> show or hide this sheet · <kbd>Esc</kbd> close it</li>
+          </ul>
+          <p className="muted small">Shortcuts are off while you type in an answer field or the editor.</p>
+        </div>}
         {bookmarkError && <p className="error" role="alert">Bookmark could not be saved: {bookmarkError}. Try the bookmark button again.</p>}
+        {showPretest && <section className="surface-card pretest" aria-labelledby="pretest-title">
+          <div className="pretest-head">
+            <h2 id="pretest-title">Try first</h2>
+            <button type="button" className="btn ghost" onClick={dismissPretest}>Skip, read the lesson</button>
+          </div>
+          <p className="muted small">Guessing before you read makes the explanation stick. One try each. A miss schedules no review, but a guessed multiple-choice answer won't count as independent later.</p>
+          {pretest.map((exercise) => <div key={exercise.id} className="pretest-item">
+            <ExercisePanel exercise={exercise} oneShot gradeContext="pretest" onSolved={(mastery?: string) => markSolved(exercise.id, mastery)} />
+          </div>)}
+          <p><button type="button" className="btn secondary" onClick={dismissPretest}>Done — read the lesson ↓</button></p>
+        </section>}
         <Markdown source={lesson.explanation} className="lesson-md" />
         {exercises.length > 0 && (complete ? <>
-          {/* Once the core set is done the next step is the next lesson; more practice is secondary. */}
-          {nextLessonLink('btn primary lesson-to-exercises')}
+          {/* Once every exercise is done the next step is the next lesson; reviewing the exercises is secondary. */}
+          {endsCourse ? <Link className="btn primary lesson-to-exercises" to={forward.url}>{forward.label}</Link>
+            : <Link className="btn primary lesson-to-exercises" to={data.nextLesson!.url}>Next lesson: {data.nextLesson!.title} →</Link>}
           <button type="button" className="btn secondary lesson-to-exercises lesson-review-exercises" onClick={() => switchView('exercises', true)}>Review the exercises</button>
         </> : <button type="button" className="btn primary lesson-to-exercises" onClick={() => switchView('exercises', true)}>
-          {optionalLesson ? `Open the drills (${exercises.length}) →` : coreSolved ? `Continue the exercises (${countLabel}) →` : `Start the exercises (${core.length}) →`}</button>)}
+          {solvedCount ? `Continue the exercises (${solvedCount}/${lessonExercises.length}) →` : `Start the exercises (${lessonExercises.length}) →`}</button>)}
+        {complete && !allSolved && <p className="muted small">Lesson done: the remaining exercises are optional extras for mastery.</p>}
+        {(data.recap?.length ?? 0) > 0 && <ModuleRecap recap={data.recap!} probes={data.recapProbes ?? []} moduleTitle={data.moduleTitle} lessonKey={`${courseId}/${moduleId}/${lessonId}`} onSolved={markSolved} />}
         {courseId && moduleId && lessonId && <LessonNotes key={`${courseId}/${moduleId}/${lessonId}`} courseId={courseId} moduleId={moduleId} lessonId={lessonId} />}
         <nav className="lesson-navigation" aria-label="Lesson navigation">
           {data.previousLesson ? <Link to={data.previousLesson.url} className="lesson-navigation-link"><span className="muted small">← Previous lesson</span><strong>{data.previousLesson.title}</strong>{data.previousLesson.courseId !== courseId && <span className="muted small">{data.previousLesson.courseTitle}</span>}</Link> : <span />}
-          {data.nextLesson ? <Link to={data.nextLesson.url} className="lesson-navigation-link next"><span className="muted small">Next lesson →</span><strong>{data.nextLesson.title}</strong>{data.nextLesson.courseId !== courseId && <span className="muted small">{data.nextLesson.courseTitle}</span>}</Link> : <Link className="lesson-navigation-link next" to="/progress"><span className="muted small">End of curriculum</span><strong>See your progress →</strong></Link>}
+          {data.nextLesson ? <Link to={data.nextLesson.url} className="lesson-navigation-link next"><span className="muted small">{data.nextLesson.courseId !== courseId ? 'Next course in order →' : 'Next lesson →'}</span><strong>{data.nextLesson.title}</strong>{data.nextLesson.courseId !== courseId && <span className="muted small">{data.nextLesson.courseTitle}</span>}</Link> : <Link className="lesson-navigation-link next" to="/progress/learning"><span className="muted small">End of curriculum</span><strong>Review your skill progress →</strong></Link>}
         </nav>
       </div>
-      <div className="lesson-split" role="separator" aria-orientation="vertical" tabIndex={0}
-        aria-label="Resize the lesson and exercise columns" aria-valuemin={SPLIT_MIN} aria-valuemax={SPLIT_MAX} aria-valuenow={split}
-        title="Drag to resize. Arrow keys adjust, Enter resets."
-        onPointerDown={onSplitPointerDown} onPointerMove={onSplitPointerMove}
-        onPointerUp={() => setDragging(false)} onPointerCancel={() => setDragging(false)}
-        onDoubleClick={() => setSplit(SPLIT_DEFAULT)} onKeyDown={onSplitKeyDown} />
-      <div className="lesson-right" id="lesson-exercises" ref={rightRef}>
-        <div className="lesson-rail-head">
-          <p className="muted small exercise-position" aria-live="polite">{position}{!optionalLesson && active ? ` · ${coreSolved} of ${core.length} core solved` : ''}</p>
-          <button type="button" className={`lesson-tool lesson-focus-toggle${focusMode ? ' on' : ''}`} aria-pressed={focusMode} title={focusMode ? 'Leave focus mode: show the lesson text and the top bar (F)' : 'Focus mode: hide the lesson text and the top bar (F)'}
-            onClick={() => setFocusMode((on) => !on)}>{focusMode ? 'Exit focus' : 'Focus'}</button>
-          <button type="button" ref={shortcutsButtonRef} className="lesson-tool lesson-shortcuts-toggle" aria-expanded={shortcutsOpen} aria-controls="lesson-shortcuts"
-            aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)" onClick={() => setShortcutsOpen((open) => !open)}>?</button>
-          {shortcutsOpen && <div className="lesson-shortcuts" id="lesson-shortcuts" role="dialog" aria-label="Keyboard shortcuts">
-            <div className="lesson-shortcuts-head"><strong>Keyboard shortcuts</strong>
-              <button type="button" className="lesson-tool" aria-label="Close keyboard shortcuts" onClick={() => { setShortcutsOpen(false); shortcutsButtonRef.current?.focus(); }}>×</button></div>
-            <dl>{SHORTCUTS.map(([keys, what]) => <div key={keys}><dt><kbd>{keys}</kbd></dt><dd>{what}</dd></div>)}</dl>
-          </div>}
+      <div className="lesson-right" id="lesson-exercises">
+        <p className="muted small exercise-position" aria-live="polite">{active ? (isRecall(activeIdx) ? `Quick recall ${activeIdx - lessonExercises.length + 1} of ${recall.length}` : `Exercise ${activeIdx + 1} of ${lessonExercises.length} · ${solvedCount} completed`) : 'No exercises in this lesson'}</p>
+        <div className="exercise-tabs" role="tablist" aria-label="Choose an exercise">
+          {exercises.map((exercise, index) => <button key={exercise.id} role="tab" id={`ex-tab-${exercise.id}`}
+            ref={(el) => { tabRefs.current[index] = el; }}
+            className={`ex-tab ${index === activeIdx ? 'active' : ''} ${exercise.status === 'solved' ? 'solved' : ''}${isRecall(index) ? ' recall' : ''}${index === lessonExercises.length ? ' recall-first' : ''}`}
+            onClick={() => selectExercise(index)} onKeyDown={(event) => onTabKeyDown(event, index)}
+            title={isRecall(index) ? `Quick recall: ${exercise.title}` : exercise.title} aria-selected={index === activeIdx} tabIndex={index === activeIdx ? 0 : -1}
+            aria-label={isRecall(index) ? `Quick recall ${index - lessonExercises.length + 1}: ${exercise.title}${exercise.status === 'solved' ? ', completed' : ''}` : `Exercise ${index + 1}: ${exercise.title}${exercise.status === 'solved' ? ', completed' : ''}`}>
+            {exercise.status === 'solved' ? '✓' : isRecall(index) ? `R${index - lessonExercises.length + 1}` : index + 1}
+          </button>)}
         </div>
-        {exercises.length > 0 && <div className="lesson-rail">
-          <div className="exercise-tabs" role="tablist" aria-label="Choose an exercise">
-            {group('core', core, 'Core')}
-            {group('challenge', challenge, 'Challenge')}
-            {showExtra && group('extra', extra, optionalLesson ? 'Drills' : 'Extra')}
-          </div>
-          {extra.length > 0 && !optionalLesson && <button type="button" className="rail-toggle" aria-expanded={showExtra}
-            onClick={() => setExtraOpen(!showExtra)} disabled={showExtra && activeTier === 'extra'}
-            title={showExtra && activeTier === 'extra' ? 'Open while an extra exercise is selected' : undefined}>
-            {showExtra ? 'Hide extra practice' : `Extra practice (${extra.length})`}</button>}
-        </div>}
-        {unknownExercise && <p className="lesson-notice small" role="status">That exercise link does not match this lesson, so the next open step is shown instead.</p>}
-        {completedNow && completeCard}
-        {active && <div ref={panelRef} tabIndex={-1} role="tabpanel" aria-labelledby={`ex-tab-${active.id}`} className="lesson-panel">
+        {active && <div ref={panelRef} tabIndex={-1} role="tabpanel" aria-labelledby={`ex-tab-${active.id}`}>
           {activeReview && <div className="review-banner" role="note"><strong>Review: {activeReview.skillTitle}.</strong> Solve this exercise without hints to clear it from your review queue.</div>}
-          <ExercisePanel key={active.id} exercise={active} onSolved={(mastery, grade) => markSolved(active.id, mastery, grade)}
-            onAttempted={() => markAttempted(active.id)} onNext={barNext?.action} nextLabel={barNext?.label} secondaryNext={barNext ? secondaryNext : undefined}
-            neutralTitle={`${STEP[active.type].short} ${typeNumber.get(active.id) ?? ''}`.trim()} lessonMoments />
+          {isRecall(activeIdx) && (recall[activeIdx - lessonExercises.length]?.recallOf
+            ? <div className="review-banner refresh" role="note"><strong>Key idea recall: <span className="recall-of">{recall[activeIdx - lessonExercises.length].recallOf!.title}</span>.</strong> An exercise from a lesson you finished earlier, mixed in so the idea stays retrievable. Solving it here counts as ordinary progress; it is not needed to complete this lesson.</div>
+            : <div className="review-banner refresh" role="note"><strong>Quick recall.</strong> A Practice Lab item on this lesson's ideas, mixed in for retrieval practice. Your progress is shared with the lab; it is not needed to complete the lesson.</div>)}
+          <ExercisePanel key={active.id} exercise={active} hotkeys onSolved={(mastery?: string) => { markSolved(active.id, mastery); setReviews((list) => list.filter((review) => review.exerciseId !== active.id)); }}
+            onNext={next.action} nextLabel={next.label}
+            {...(isRecall(activeIdx) ? { gradeContext: 'recall' as const, lessonKey: `${courseId}/${moduleId}/${lessonId}` } : {})} />
         </div>}
-        {!completedNow && completeCard}
+        {complete && !endsCourse && <div className="completion-banner lesson-completion" role="status"><strong>Lesson completed.</strong> <Link to={data.nextLesson!.url}>Continue to {data.nextLesson!.title} →</Link></div>}
+        {complete && endsCourse && <CourseEnd courseId={courseId} courseTitle={data.courseTitle} info={endInfo} open={openElsewhere} nextInOrder={data.nextLesson} />}
       </div>
     </div>
+    </div>
+  </>;
+}
+
+/**
+ * End-of-module recap (wave 16): the module's key ideas with the learner's status, plus up to three one-try probes
+ * (one per idea, from other lessons). A missed probe is an ordinary miss, so it schedules that idea's review.
+ */
+function ModuleRecap({ recap, probes, moduleTitle, lessonKey, onSolved }: { recap: NonNullable<LessonPayload['recap']>; probes: NonNullable<LessonPayload['recapProbes']>; moduleTitle: string; lessonKey: string; onSolved: (id: string, mastery?: string) => void }) {
+  return <section className="surface-card recap-card" aria-labelledby="recap-title">
+    <h2 id="recap-title">Key ideas from this module</h2>
+    <p className="muted small">{moduleTitle}: the ideas to keep. Each one comes back later in Quick recall, reviews and the section checkpoint.</p>
+    {recap.map((idea) => <KeyIdeaCard key={idea.id} idea={idea} />)}
+    {probes.length > 0 && <div className="recap-probes">
+      <h3>Check yourself: one try each</h3>
+      <p className="muted small">No hints. A miss puts the idea in your review queue, which is the point.</p>
+      {probes.map((probe) => <div key={probe.id}>
+        {probe.recallOf && <p className="recap-probe-label small"><strong>{probe.recallOf.title}</strong></p>}
+        <ExercisePanel exercise={probe} oneShot gradeContext="recap" lessonKey={lessonKey} onSolved={(mastery?: string) => onSolved(probe.id, mastery)} />
+      </div>)}
+    </div>}
+  </section>;
+}
+
+/**
+ * Shown when the last lesson of a course is finished. It only says "course complete" when every exercise in
+ * the course is solved; otherwise it lists what is still open. The way forward is the path-aware
+ * recommendation, with the next course by catalog order as a secondary link.
+ */
+function CourseEnd({ courseId, courseTitle, info, open, nextInOrder }: {
+  courseId: string; courseTitle: string; info: PathOverview | null;
+  open: (LessonLocation & { left: number })[]; nextInOrder: LessonLocation | null;
+}) {
+  const course = info?.course?.id === courseId ? info.course : null;
+  const overviewLink = <Link to={`/course/${courseId}`}>Course overview</Link>;
+  if (!info || !course) return <div className="completion-banner lesson-completion course-end" role="status">
+    <strong>Lesson completed.</strong> This was the last lesson of {courseTitle}.
+    <p className="small course-end-links">{overviewLink}</p>
+  </div>;
+
+  const count = `${course.solved.toLocaleString()}/${course.total.toLocaleString()} exercises solved`;
+  if (!course.complete) {
+    const left = course.total - course.solved;
+    return <div className="completion-banner lesson-completion course-end" role="status">
+      <strong>Lesson completed: the last lesson of {courseTitle}.</strong>
+      <p>{count}. The course is not complete yet: {left.toLocaleString()} {left === 1 ? 'exercise is' : 'exercises are'} still open in {course.lessonsLeft} {course.lessonsLeft === 1 ? 'lesson' : 'lessons'}.</p>
+      <ul className="course-end-open">
+        {open.slice(0, 3).map((lesson) => <li key={lesson.url}><Link to={lesson.url}>{lesson.title}</Link> <span className="muted small">{lesson.left} left</span></li>)}
+      </ul>
+      <p className="small course-end-links">
+        {course.lessonsLeft > Math.min(open.length, 3) ? <Link to={`/course/${courseId}`}>See everything still open →</Link> : overviewLink}
+        {nextInOrder && <Link to={nextInOrder.url}>Skip ahead to the next course in order: {nextInOrder.courseTitle} →</Link>}
+      </p>
+    </div>;
+  }
+
+  const rec = info.recommendation;
+  return <div className="completion-banner lesson-completion course-end" role="status">
+    <strong>Course complete ✓ {courseTitle}</strong>
+    <p>{count}{course.xpEarned > 0 ? ` · ${course.xpEarned.toLocaleString()} XP earned` : ''}.</p>
+    {rec ? <div className="course-end-next">
+      <span className="eyebrow">{rec.reason === 'path' && rec.pathTitle ? `Next on the path: ${rec.pathTitle}` : 'Suggested next course'}</span>
+      <Link className="btn primary inline-button" to={rec.lesson?.url ?? rec.course.url}>{rec.course.solved ? 'Continue' : 'Start'}: {rec.course.title} →</Link>
+      {rec.note && <span className="muted small">{rec.note}</span>}
+      {rec.unmetPrereqs.length > 0 && <span className="muted small">Best after: {rec.unmetPrereqs.map((p, i) => <span key={p.id}>{i > 0 && ', '}<Link to={`/course/${p.id}`}>{p.title}</Link></span>)}</span>}
+    </div> : <p>That was the last unfinished course. <Link to="/progress/learning">Review your skill progress →</Link></p>}
+    <p className="small course-end-links">
+      {nextInOrder && nextInOrder.courseId !== rec?.course.id && <Link to={nextInOrder.url}>Next course in order: {nextInOrder.courseTitle} →</Link>}
+      <Link to="/courses">Choose a different path</Link>
+      {overviewLink}
+    </p>
   </div>;
 }
+

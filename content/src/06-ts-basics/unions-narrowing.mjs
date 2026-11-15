@@ -64,8 +64,8 @@ To use member-specific operations you must **narrow** the union first (next less
       skills: ['type-narrowing'],
       prompt: 'Given `x: string | number`, why is `x.toUpperCase()` a compile error?',
       options: [
-        'Unions disable all method calls',
-        'Before narrowing, you may only use operations valid for EVERY member — numbers have no toUpperCase',
+        'Unions disable all method calls on the value until you cast it with `as string` or with `as number`',
+        'Before narrowing, you may only use operations valid for EVERY member; numbers have no toUpperCase',
         'toUpperCase is deprecated',
         'It is not an error',
       ],
@@ -78,9 +78,9 @@ To use member-specific operations you must **narrow** the union first (next less
       prompt: "What is the difference between `role: string` and `role: 'admin' | 'editor' | 'viewer'`?",
       options: [
         'Only performance',
-        "The literal union restricts the value to exactly those three strings — `role = 'admni'` (typo) becomes a compile error instead of a runtime mystery",
+        "It restricts the value to exactly those three strings, so `role = 'admni'` (a typo) becomes a compile error",
         'The literal union stores the value as an enum number',
-        'The literal union requires a cast at every assignment',
+        'The literal union requires a cast at every assignment, so it only adds friction and never catches a single typo',
       ],
       answer: 1,
       explanation:
@@ -92,9 +92,9 @@ To use member-specific operations you must **narrow** the union first (next less
       prompt: 'What does `user: User | null` communicate that `user: User` does not?',
       options: [
         'The user object may be frozen',
-        'Lookup may have found nothing — callers must handle the null case before using the user, and the compiler enforces it',
+        'Lookup may have found nothing: callers must handle null before using the user, and the compiler enforces it',
         'The user is optional at the database level',
-        'Nothing; all types include null automatically',
+        'Nothing; every type already includes null automatically, so the extra annotation only documents the author\'s intent',
       ],
       answer: 1,
       explanation:
@@ -106,9 +106,9 @@ To use member-specific operations you must **narrow** the union first (next less
       difficulty: 2,
       options: [
         'All three are legal',
-        "Yes, yes, no — a member fits its union, a union of strings fits string, but a general string does NOT fit the union without narrowing or validation",
+        "Yes, yes, no: a member fits its union and a union of strings fits string, but a general string does NOT fit the union",
         'Only the first is legal',
-        'Assignability is not checked for literals',
+        'Assignability is not checked for string literals, so all three assignments compile and run without any complaint at all',
       ],
       answer: 1,
       explanation:
@@ -200,7 +200,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return 'Complete';
             }
           `,
-          hints: ['Three branches; after eliminating two literals, the third is certain.'],
+          hints: ["Each of the three literals maps to one fixed label.", 'Three branches; after eliminating two literals, the third is certain.'],
           why: 'The parameter type IS the spec: no status outside the three can arrive, so the final `return` safely handles the only remaining literal. When a fourth status is added to the union later, this function keeps compiling but silently mislabels it — which is why the next lessons introduce exhaustive mappings.',
         },
         {
@@ -220,7 +220,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return ranks[p];
             }
           `,
-          hints: ['A lookup object indexed by the literal is cleaner than an if-chain.'],
+          hints: ["Each literal maps to one number: low 1, medium 2, high 3.", 'A lookup object indexed by the literal is cleaner than an if-chain.'],
           why: 'The lookup-object version has a hidden safety property: because `p` can only be one of the three literals, `ranks[p]` can never be undefined — the compiler verifies the object covers the union. Converting labels to sortable numbers like this is how "order tasks by priority" is implemented.',
         },
         {
@@ -244,7 +244,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return v;
             }
           `,
-          hints: ['typeof v === "string" narrows; in the other branch v is already a number.'],
+          hints: ["Check whether v is a string; only strings need parsing.", 'typeof v === "string" narrows; in the other branch v is already a number.'],
           why: 'A taste of the next lesson: inside the `if`, TypeScript knows `v` is a string (parseInt accepts it); after it, only number remains (returned as-is). Normalizer functions like this sit at boundaries so the rest of the codebase deals in one type, not the union.',
         },
         {
@@ -265,7 +265,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return 'Server Error';
             }
           `,
-          hints: ['Literal unions work with numbers too.'],
+          hints: ["Each of the three status numbers maps to one fixed text.", 'Literal unions work with numbers too.'],
           why: 'Literal types aren’t just for strings: `200 | 404 | 500` restricts a number to a menu the same way. An API layer typed with its actual status codes documents itself and rejects `httpLabel(418)` at compile time.',
         },
         {
@@ -286,7 +286,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return v ? 'yes' : 'no';
             }
           `,
-          hints: ['Eliminate the string literal first; what remains is a plain boolean.'],
+          hints: ["Three possible inputs: true, false and the string unknown.", 'Eliminate the string literal first; what remains is a plain boolean.'],
           why: 'Unions can mix kinds — a boolean and a string literal — to model tri-state data honestly, instead of the lying alternatives (null meaning "unknown", or a magic string "false"). Peel off the literal, and the leftover type is a clean boolean.',
         },
         {
@@ -302,7 +302,7 @@ To use member-specific operations you must **narrow** the union first (next less
           ],
           starter: 'export function firstDefined(primary: string | null, fallback: string): string {\n  // your code here\n}\n',
           sol: 'export function firstDefined(primary: string | null, fallback: string): string {\n  return primary ?? fallback;\n}',
-          hints: ['?? collapses the null member of the union.'],
+          hints: ["Only null switches to the fallback; any string, even an empty one, is returned.", '?? collapses the null member of the union.'],
           why: '`??` is union-aware: applied to `string | null` it produces plain `string`, because the null member is consumed by the fallback. The empty-string test pins why `||` is wrong here — `\'\'` is a real value the caller chose, and only `??` preserves it.',
         },
         {
@@ -314,6 +314,7 @@ To use member-specific operations you must **narrow** the union first (next less
           cases: [
             { args: [[3, 1, 2], 'asc'], expect: [1, 2, 3] },
             { args: [[3, 1, 2], 'desc'], expect: [3, 2, 1] },
+            { args: [[5, -1, 10, 2], 'desc'], expect: [10, 5, 2, -1], label: 'numeric, not text, order' },
           ],
           starter: "export function applySort(nums: number[], dir: 'asc' | 'desc'): number[] {\n  // your code here\n}\n",
           sol: code`
@@ -322,7 +323,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return dir === 'asc' ? copy.sort((a, b) => a - b) : copy.sort((a, b) => b - a);
             }
           `,
-          hints: ['Copy first; pick the comparator by comparing dir to one literal.'],
+          hints: ["Sort a copy; the direction only decides which comparator to use.", 'Copy first; pick the comparator by comparing dir to one literal.'],
           why: "The `'asc' | 'desc'` parameter is the typed version of the sanitize-sort allowlist from the JavaScript course: instead of validating at runtime that dir is one of two strings, the compiler guarantees it. Runtime validation is still needed where the value ENTERS the system (a query string) — but nowhere after.",
         },
         {
@@ -363,7 +364,7 @@ To use member-specific operations you must **narrow** the union first (next less
               return value * factors[unit];
             }
           `,
-          hints: ['Lookup the factor, multiply.'],
+          hints: ["Each unit is 1024 times the one before it.", 'Lookup the factor, multiply.'],
           why: 'Unit parameters are classic literal-union territory: `unit: string` would accept "KB", "kib", "kilobytes" and silently miss them all in a lookup. The three-literal menu makes the contract exact, and the factors table keeps the magic numbers in one labeled place.',
         },
         {
@@ -524,7 +525,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       options: [
         '`string | number` in both places',
         '`string` inside; `number` after — each check eliminates members from the remaining code paths',
-        '`string` inside; `string | number` after, always',
+        '`string` inside the block; `string | number` again after it, because narrowing ends with the block',
         '`any` inside',
       ],
       answer: 1,
@@ -551,8 +552,8 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       prompt: 'Narrowing `s: string | null` with `if (s) { ... }` — what is the trap?',
       difficulty: 2,
       options: [
-        'There is none; truthiness is always correct',
-        "The empty string is falsy, so `''` takes the null path — if `''` is a legitimate value, narrow with `s !== null` instead",
+        'There is none: a truthiness check narrows `string | null` exactly as well as an explicit `s !== null` comparison',
+        "The empty string is falsy, so `''` takes the null path; if `''` is a valid value, narrow with `s !== null`",
         'Truthiness checks throw on null',
         'The branch type becomes `any`',
       ],
@@ -580,7 +581,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
       skills: ['type-narrowing'],
       prompt: 'How does an early return narrow the rest of a function?\n```ts\nfunction f(s: string | null) {\n  if (s === null) return "none";\n  // what is s here?\n}\n```',
       options: [
-        '`s` is still `string | null` — narrowing only works inside the if-block',
+        '`s` is still `string | null`, because narrowing only works inside the if-block itself',
         '`s` is `string` for the remainder of the function: the null case provably exited',
         '`s` is `null`',
         'Early returns disable narrowing',
@@ -668,7 +669,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v + v;
             }
           `,
-          hints: ['typeof narrows; in the second branch v is certainly a string, so + concatenates.'],
+          hints: ["Numbers and strings are doubled differently, so check which one you have.", 'typeof narrows; in the second branch v is certainly a string, so + concatenates.'],
           why: 'The same expression `v + v` means arithmetic in one branch and concatenation in the other — narrowing is what lets each branch use its member’s semantics safely. Without the check, `v * 2` would be a compile error on the string member.',
         },
         {
@@ -688,7 +689,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return Array.isArray(v) ? v.length : v.length;
             }
           `,
-          hints: ['Both members happen to have .length — but write the narrowing anyway (Array.isArray) to see it work; or note .length is common to both and allowed directly.'],
+          hints: ["Strings and arrays both have a length property.", 'Both members happen to have .length — but write the narrowing anyway (Array.isArray) to see it work; or note .length is common to both and allowed directly.'],
           why: 'A deliberately sneaky case: `.length` exists on BOTH members, so `return v.length` compiles without narrowing — the union rule is "common operations allowed". The ternary with Array.isArray is shown for the pattern; recognizing when you don’t need it is equally valuable.',
         },
         {
@@ -712,7 +713,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v;
             }
           `,
-          hints: ['Array.isArray narrows to number[]; the other branch is already the answer.'],
+          hints: ["A single number is already the answer; an array needs adding up.", 'Array.isArray narrows to number[]; the other branch is already the answer.'],
           why: '"One or many" parameters are a common API kindness, and `Array.isArray` is the canonical way to split them. After the array branch returns, `v` is narrowed to plain `number` — the compiler knows reduce’s result and the bare `v` are both numbers.',
         },
         {
@@ -733,7 +734,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return s.toUpperCase();
             }
           `,
-          hints: ['Narrow with === null, NOT truthiness — the empty-string test will catch you.'],
+          hints: ["Only null means \"use the fallback\"; an empty string is upper-cased like any other.", 'Narrow with === null, NOT truthiness — the empty-string test will catch you.'],
           why: "The third test is the whole lesson: `if (!s)` would send `''` to the fallback, but `''.toUpperCase()` is a perfectly good empty string. Narrow by the member you mean (`=== null`), not by falsiness, whenever falsy values are legitimate data.",
         },
         {
@@ -745,6 +746,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           cases: [
             { args: [{ radius: 10 }], expect: 314 },
             { args: [{ width: 3, height: 4 }], expect: 12 },
+            { args: [{ radius: 1 }], expect: 3, label: 'the circle area is rounded' },
           ],
           starter: 'export function area(shape: { radius: number } | { width: number; height: number }): number {\n  // your code here\n}\n',
           sol: code`
@@ -755,7 +757,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return shape.width * shape.height;
             }
           `,
-          hints: ["'radius' in shape — the property name in quotes, then the in keyword."],
+          hints: ["A circle has radius and a rectangle does not, so check for that property.", "'radius' in shape — the property name in quotes, then the in keyword."],
           why: 'Two object shapes can’t be split by `typeof` (both say "object"), so you discriminate by what they contain: `\'radius\' in shape` proves the circle. Inside the branch `shape.radius` is legal; outside it, only the rectangle remains. This is shape-based dispatch without any class hierarchy.',
         },
         {
@@ -767,6 +769,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           cases: [
             { args: [7], expect: 7 },
             { args: [{ id: 42 }], expect: 42 },
+            { args: [{ id: 0 }], expect: 0, label: 'edge: id 0 inside an object' },
           ],
           starter: 'export function idOf(v: number | { id: number }): number {\n  // your code here\n}\n',
           sol: code`
@@ -775,7 +778,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v.id;
             }
           `,
-          hints: ['typeof handles the primitive member; the leftover must be the object.'],
+          hints: ["Either v is the id itself, or it is an object holding the id.", 'typeof handles the primitive member; the leftover must be the object.'],
           why: 'APIs often accept "the thing or its id" — this narrowing makes that ergonomic without sacrificing safety. One typeof check splits primitive from object, and each branch extracts the number its own way. (deleteUser(user) and deleteUser(user.id) both just work.)',
         },
         {
@@ -791,7 +794,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           ],
           starter: 'export function joinFlexible(v: string | string[]): string {\n  // your code here\n}\n',
           sol: "export function joinFlexible(v: string | string[]): string {\n  return Array.isArray(v) ? v.join(', ') : v;\n}",
-          hints: ['Array.isArray in a ternary is enough.'],
+          hints: ["A string is returned as is; an array is joined with comma and space.", 'Array.isArray in a ternary is enough.'],
           why: 'Narrowing works in ternaries too — the true arm sees `string[]`, the false arm `string`. Normalizing one-or-many inputs to a single display string is a UI chore this pattern dispatches in one line.',
         },
         {
@@ -814,7 +817,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v;
             }
           `,
-          hints: ['Narrow to the array first, then handle its empty case explicitly.'],
+          hints: ["Three outcomes: a string, the first array element, or null for an empty array.", 'Narrow to the array first, then handle its empty case explicitly.'],
           why: 'Two layers of care: the type-level narrowing (array vs string) and the value-level guard (empty vs not). The `string | null` return type then tells callers the truth — this function can come up empty, and they must handle it. Honest signatures propagate safety outward.',
         },
         {
@@ -826,6 +829,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           cases: [
             { args: ['ada'], expect: 'ada' },
             { args: [{ name: 'grace' }], expect: 'grace' },
+            { args: [{ name: 'Grace' }], expect: 'Grace' },
           ],
           starter: 'export function nameOf(v: string | { name: string }): string {\n  // your code here\n}\n',
           sol: code`
@@ -834,7 +838,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v.name;
             }
           `,
-          hints: ['typeof splits primitive from object.'],
+          hints: ["Either v is the name itself, or an object holding it.", 'typeof splits primitive from object.'],
           why: 'Twin of idOf from earlier, with a string payload: accept the value or its wrapper, normalize immediately. Functions this small are still worth writing — they concentrate the union handling so callers and deeper code never repeat it.',
         },
         {
@@ -850,7 +854,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           ],
           starter: 'export function safeTrim(s: string | null | undefined): string {\n  // your code here\n}\n',
           sol: "export function safeTrim(s: string | null | undefined): string {\n  return (s ?? '').trim();\n}",
-          hints: ['Collapse both empty members with ?? first, then trim the guaranteed string.'],
+          hints: ["null and undefined both become an empty string; real strings get trimmed.", 'Collapse both empty members with ?? first, then trim the guaranteed string.'],
           why: "`(s ?? '')` narrows the three-member union to plain string in one expression — then `.trim()` is unconditionally safe. Collapse-then-operate often beats branch-per-member when all the empty members deserve identical treatment.",
         },
         {
@@ -862,6 +866,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
           cases: [
             { args: [10], expect: 10 },
             { args: [[10, 5]], expect: 15 },
+            { args: [[-5, 3]], expect: -2, label: 'a negative base' },
           ],
           starter: 'export function totalPoints(v: number | [number, number]): number {\n  // your code here\n}\n',
           sol: code`
@@ -872,7 +877,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return v;
             }
           `,
-          hints: ['Array.isArray narrows to the tuple member.'],
+          hints: ["Either a plain number, or a pair whose two values are added.", 'Array.isArray narrows to the tuple member.'],
           why: '`Array.isArray` narrows to the tuple, where indexes 0 and 1 are typed numbers. Unions of "simple value or richer structure" let APIs start simple and grow — old callers pass a number, new ones pass the pair, one function serves both.',
         },
         {
@@ -893,7 +898,7 @@ Line by line: \`typeof v === 'string'\` is an ordinary runtime check, but TypeSc
               return text.repeat(n);
             }
           `,
-          hints: ['times is number | undefined inside — ?? gives it a value before use.'],
+          hints: ["When times is missing, use 2; then repeat the text that many times.", 'times is number | undefined inside — ?? gives it a value before use.'],
           why: 'An optional parameter IS a union (`number | undefined`), and resolving it to a definite local (`const n = times ?? 2`) right at the top is tidier than checking undefined at each use. (A default parameter `times = 2` would express this even better — both are idiomatic.)',
         },
       ],
@@ -1021,9 +1026,9 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       prompt: "What does `as const` change about `const config = { mode: 'dark' }`?",
       options: [
         'It freezes the object at runtime',
-        "Without it, `mode` is typed `string` (widened); with `as const`, it is typed as the exact literal `'dark'` and marked readonly",
+        "Without it `mode` is widened to `string`; with `as const` it is the exact literal `'dark'`, and readonly",
         'It converts the object to an enum',
-        'Nothing — const declarations already do this',
+        'Nothing — a const declaration already makes every nested property of the object a readonly literal type too',
       ],
       answer: 1,
       explanation:
@@ -1078,9 +1083,9 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
       difficulty: 2,
       options: [
         'Nothing — Records are open-ended',
-        'It stops compiling until you add an entry for the new status — the compiler walks you to every table that must grow',
+        'It stops compiling until you add an entry for the new status, so the compiler leads you to every table',
         'The new status maps to undefined silently',
-        'The Record converts to Partial automatically',
+        'The Record quietly becomes a Partial, so the missing key is allowed and reads of it simply return undefined',
       ],
       answer: 1,
       explanation:
@@ -1198,7 +1203,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
               return ORDER[to] - ORDER[from] === 0 || ORDER[to] - ORDER[from] === 1;
             }
           `,
-          hints: ['Map each column to a number; legal moves advance by exactly 0 or 1.'],
+          hints: ["Staying in place and moving one step forward are allowed; every other move is not.", 'Map each column to a number; legal moves advance by exactly 0 or 1.'],
           why: 'Mapping the literals onto numbers turns transition rules into arithmetic: forward-by-one or stay. The kanban no-skipping, no-backsliding policy compresses to one expression — and changing the policy later means changing math, not re-enumerating pairs.',
         },
         {
@@ -1249,7 +1254,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
               return LEVEL[role] >= LEVEL[required];
             }
           `,
-          hints: ['Map roles to numeric levels; compare with >=.'],
+          hints: ["The roles form a ladder: viewer, editor, admin. Compare positions on it.", 'Map roles to numeric levels; compare with >=.'],
           why: 'Role hierarchies are ordered menus, and the numeric mapping makes "at least editor" one comparison instead of enumerating allowed pairs. Every authorization middleware you will ever write contains this exact function under some name.',
         },
         {
@@ -1278,7 +1283,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
               return DELTAS[dir];
             }
           `,
-          hints: ['A Record mapping each literal to its tuple.'],
+          hints: ["Each direction maps to a fixed [dx, dy] pair.", 'A Record mapping each literal to its tuple.'],
           why: 'Literals, tuples, and Records compose: the table’s value type `[number, number]` keeps each delta a proper coordinate pair. Game movement, grid navigation, and cursor logic all reduce to look-up-the-delta — and the compiler insists all four directions exist.',
         },
         {
@@ -1368,7 +1373,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
               return OPPOSITE[dir];
             }
           `,
-          hints: ['A Record<Direction, Direction> that pairs each with its inverse.'],
+          hints: ["North and south swap, and east and west swap.", 'A Record<Direction, Direction> that pairs each with its inverse.'],
           why: 'A self-inverse mapping (apply it twice and you’re back) expressed as data — easy to verify by reading, impossible to leave incomplete thanks to the Record type. "Undo a move" and "go back" features live on functions like this.',
         },
         {
@@ -1419,7 +1424,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
               return [p[0] + dx, p[1] + dy];
             }
           `,
-          hints: ['Reuse the delta-table idea, destructure the delta, add component-wise.'],
+          hints: ["Turn the direction into an x and y change, then add it to a new point.", 'Reuse the delta-table idea, destructure the delta, add component-wise.'],
           why: 'Composition of two earlier exercises: look up the delta (literal union → tuple), then apply it (tuple arithmetic into a fresh tuple). Larger features are mostly this — previously-built small pieces snapped together, with types verifying the joints.',
         },
       ],
@@ -1449,7 +1454,7 @@ The same pattern builds enums of numbers (\`const ROLES = { viewer: 1, editor: 2
           return TERMINAL.includes(s);
         }
       `,
-      hints: ['An array of the terminal literals plus .includes — or two === comparisons.'],
+      hints: ["Two of the four states count as finished.", 'An array of the terminal literals plus .includes — or two === comparisons.'],
       explanation:
         'Classifying a subset of the menu (terminal vs active states) as a named array keeps the policy in one place and typed: only real IssueStates can appear in TERMINAL. Issue trackers branch on exactly this predicate for "can comment?", "show reopen button?", and archival sweeps.',
     }),
@@ -1593,8 +1598,8 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
       slug: 'quiz-shared-types-module',
       prompt: 'Where should the `Post` type used by five modules of a blog app live?',
       options: [
-        'Copied into each of the five files so they stay independent',
-        "Exported once from a shared module (e.g. types.ts) and imported where needed — one definition, one place to change",
+        'Copied into each of the five files, so that every file stays independent and can change its own copy freely',
+        "Exported once from a shared module (e.g. types.ts) and imported where needed: one place to change",
         'In a global variable',
         'Types cannot be exported',
       ],
@@ -1642,6 +1647,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
           prompt: "Using `type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' }`, export `createPost(id: number, authorId: number, title: string): Post` — new posts start with an empty body and status `'draft'`.",
           cases: [
             { args: [1, 10, 'Hello'], expect: { id: 1, authorId: 10, title: 'Hello', body: '', status: 'draft' } },
+            { args: [2, 3, ''], expect: { id: 2, authorId: 3, title: '', body: '', status: 'draft' } },
           ],
           starter: "type Post = { id: number; authorId: number; title: string; body: string; status: 'draft' | 'published' };\n\nexport function createPost(id: number, authorId: number, title: string): Post {\n  // your code here\n}\n",
           sol: code`
@@ -1651,7 +1657,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return { id, authorId, title, body: '', status: 'draft' };
             }
           `,
-          hints: ['Return a literal with the defaults filled in; the return type checks completeness.'],
+          hints: ["The caller gives id, authorId and title; body and status get fixed starting values.", 'Return a literal with the defaults filled in; the return type checks completeness.'],
           why: 'The factory encodes creation policy (drafts, empty body) in one checked place — the `: Post` return type means forgetting a field or typo’ing a status won’t compile. Every entity in a CRUD app deserves exactly one such factory.',
         },
         {
@@ -1671,7 +1677,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return { ...post, status: 'published' };
             }
           `,
-          hints: ['Spread and override status.'],
+          hints: ["Return a new post with only status changed; the input is not touched.", 'Spread and override status.'],
           why: 'Status changes as pure functions — old object in, new object out — make audit trails and undo trivially possible, and the literal-union status means the override can only be a legal state. Publishing an already-published post is a harmless no-op by design here.',
         },
         {
@@ -1694,7 +1700,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return posts.filter((p) => p.authorId === authorId);
             }
           `,
-          hints: ['One filter on the foreign key.'],
+          hints: ["Keep the posts whose authorId equals the given id, in their original order.", 'One filter on the foreign key.'],
           why: '`authorId` is a foreign key in miniature — the filter is the in-memory version of `WHERE author_id = ?`. Typing both sides as number prevents the classic bug where one side is the string "10" and the comparison silently never matches.',
         },
         {
@@ -1714,7 +1720,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return users.find((u) => u.id === id) ?? null;
             }
           `,
-          hints: ['Array.find yields undefined on miss — convert with ?? null.'],
+          hints: ["Look for the user with that id; when there is none, the result must be null, not undefined.", 'Array.find yields undefined on miss — convert with ?? null.'],
           why: 'The `User | null` return is the honest lookup signature: callers are forced to handle the miss. Normalizing `find`’s undefined to null (`?? null`) keeps one consistent "absent" value across the API — mixing null and undefined in return types breeds subtle bugs.',
         },
         {
@@ -1727,6 +1733,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               args: [[{ id: 1, postId: 5, author: 'ada', text: 'First!' }], { id: 2, postId: 5, author: 'bob', text: 'Nice' }],
               expect: [{ id: 1, postId: 5, author: 'ada', text: 'First!' }, { id: 2, postId: 5, author: 'bob', text: 'Nice' }],
             },
+            { args: [[], { id: 1, postId: 2, author: 'ana', text: 'hi' }], expect: [{ id: 1, postId: 2, author: 'ana', text: 'hi' }], label: 'edge: first comment' },
           ],
           starter: 'type Comment = { id: number; postId: number; author: string; text: string };\n\nexport function addComment(comments: Comment[], comment: Comment): Comment[] {\n  // your code here\n}\n',
           sol: code`
@@ -1736,7 +1743,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return [...comments, comment];
             }
           `,
-          hints: ['Spread the old array, append the new element.'],
+          hints: ["Build a new array with every old comment followed by the new one.", 'Spread the old array, append the new element.'],
           why: 'The immutable-append one-liner, now typed: only complete `Comment` objects can enter the array, so a comment missing its postId never gets stored. `[...old, item]` over `push` is the default in state-managed UIs where object identity signals change.',
         },
         {
@@ -1764,7 +1771,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return counts;
             }
           `,
-          hints: ['The counting pattern, typed: Record<number, number> and ?? 0.'],
+          hints: ["Count the comments for each postId in an object keyed by the id.", 'The counting pattern, typed: Record<number, number> and ?? 0.'],
           why: 'The familiar count-into-an-object pattern gains a typed container: `Record<number, number>` documents that keys are post ids and values are counts. This is `GROUP BY post_id, COUNT(*)` in memory — the aggregation every post list page needs for its "N comments" badges.',
         },
         {
@@ -1785,7 +1792,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return post.body.slice(0, maxLen) + '…';
             }
           `,
-          hints: ['Compare length to maxLen (inclusive passes), slice + ellipsis otherwise.'],
+          hints: ["A body of exactly maxLen characters is short enough; only longer ones are cut.", 'Compare length to maxLen (inclusive passes), slice + ellipsis otherwise.'],
           why: 'Truncation for list views — the boundary test (exactly maxLen passes untouched) is the detail that separates a correct implementation from one that appends a pointless ellipsis to content that already fits. Types ensure a Post arrives; the logic handles the rest.',
         },
         {
@@ -1795,6 +1802,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
           prompt: 'With `type User = { id: number; username: string }`, export `renameUser(user: User, username: string): User` returning a NEW user with the updated username.',
           cases: [
             { args: [{ id: 1, username: 'old' }, 'new'], expect: { id: 1, username: 'new' } },
+            { args: [{ id: 4, username: 'old' }, 'new'], expect: { id: 4, username: 'new' } },
           ],
           starter: 'type User = { id: number; username: string };\n\nexport function renameUser(user: User, username: string): User {\n  // your code here\n}\n',
           sol: code`
@@ -1804,7 +1812,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return { ...user, username };
             }
           `,
-          hints: ['Spread and override.'],
+          hints: ["Return a new user object with only username changed.", 'Spread and override.'],
           why: 'The spread-override update yet again — by now it should be muscle memory, and that’s deliberate: update functions in real apps (PATCH handlers, form submissions) are 90% this exact shape, differing only in which typed field changes.',
         },
         {
@@ -1824,7 +1832,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return post.status === 'published';
             }
           `,
-          hints: ['Compare against the literal.'],
+          hints: ["A post is published when its status is exactly the published literal.", 'Compare against the literal.'],
           why: 'A one-line predicate still earns its name: `posts.filter(isPublished)` reads like the requirement, and when "published" someday splits into "published | scheduled", there is ONE comparison to revisit instead of a dozen inline ones.',
         },
         {
@@ -1834,6 +1842,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
           prompt: "With `type Post = { id: number; authorId: number; title: string; body: string }`, export `toSummary(post: Post): { id: number; title: string }` — a trimmed-down shape for list endpoints, containing ONLY id and title.",
           cases: [
             { args: [{ id: 1, authorId: 9, title: 'Hello', body: 'long text...' }], expect: { id: 1, title: 'Hello' } },
+            { args: [{ id: 3, authorId: 1, title: 'T', body: 'long text' }], expect: { id: 3, title: 'T' } },
           ],
           starter: 'type Post = { id: number; authorId: number; title: string; body: string };\n\nexport function toSummary(post: Post): { id: number; title: string } {\n  // your code here\n}\n',
           sol: code`
@@ -1843,7 +1852,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return { id: post.id, title: post.title };
             }
           `,
-          hints: ['Build a fresh object with just the two fields — spreading would carry everything along.'],
+          hints: ["The result has exactly two fields; name them yourself instead of copying the post.", 'Build a fresh object with just the two fields — spreading would carry everything along.'],
           why: 'Projection functions shrink entities for transport — a list endpoint shipping full bodies wastes bandwidth and can leak fields. The explicit two-field literal (NOT `{ ...post }`) is essential: the return type would not catch extra properties riding along, since structural typing permits them.',
         },
         {
@@ -1867,7 +1876,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return index;
             }
           `,
-          hints: ['Loop and assign index[u.id] = u.username.'],
+          hints: ["Build an object whose keys are user ids and whose values are usernames.", 'Loop and assign index[u.id] = u.username.'],
           why: 'Building an index turns O(n) lookups into O(1): resolve a thousand authorIds against this Record instead of calling users.find a thousand times. The blog-stats challenge ahead is cleaner with exactly this helper — recognize when to precompute a lookup.',
         },
         {
@@ -1890,7 +1899,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
               return comments.filter((c) => c.postId === postId).map((c) => c.text);
             }
           `,
-          hints: ['filter by the foreign key, then map to the text field.'],
+          hints: ["Keep the comments on that post, then keep only their text.", 'filter by the foreign key, then map to the text field.'],
           why: 'filter-then-map with the types flowing through: Comment[] → Comment[] → string[]. This is the in-memory equivalent of `SELECT text FROM comments WHERE post_id = ?` — the filter is the WHERE, the map is the SELECT column list.',
         },
       ],
@@ -1936,7 +1945,7 @@ The rest of this lesson models a tiny blog — \`User\`, \`Post\`, \`Comment\` �
         { name: 'input not mutated', code: "const before = [{ id: 1, name: 'js' }]; mod.addTag(before, 'ts'); assert.equal(before.length, 1, 'input array must be unchanged');" },
         { name: 'from empty', code: "assert.deepStrictEqual(mod.addTag([], 'first'), [{ id: 1, name: 'first' }]);" },
       ],
-      hints: ['Spread into a new array; derive the id from the current length.'],
+      hints: ["Make a new array; the new tag id is one more than the current number of tags.", 'Spread into a new array; derive the id from the current length.'],
       explanation:
         'Deriving the id from `tags.length + 1` works for an append-only in-memory store (ids 1..n), and the purity requirement — verified by the held-reference test — is what makes the function safe to use in reducers and React state. Note what types did NOT catch here: `push` would compile fine; immutability remains a tested convention.',
     }),

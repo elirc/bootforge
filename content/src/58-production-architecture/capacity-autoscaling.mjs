@@ -209,7 +209,7 @@ Storage grows differently: usually roughly **linearly** (GB per month), so its r
         return null;
       }
     `,
-    hints: ['The threshold is a fraction of capacity, not capacity itself.'],
+    hints: ['The threshold is a fraction of capacity, not capacity itself.', "Compute `limit = capacityGb * maxFill`. Return 0 when `usedGb > limit` and `null` when `gbPerMonth <= 0`, then loop `m` from 1 and return the first month where `usedGb + m * gbPerMonth` passes the limit."],
     explanation: '1.2 TB used of 2 TB growing 50 GB a month hits the 80% line in month 9, not month 17. Planning to a fill threshold leaves time for the resize and avoids the slowdowns (and outright failures) that come near a full disk.',
     skills: ['capacity-estimation'],
   }),
@@ -303,6 +303,10 @@ Storage grows differently: usually roughly **linearly** (GB per month), so its r
         { name: 'a', kind: 'x', load: 50, capacity: 100 },
         { name: 'c', kind: 'x', load: 200, capacity: 100 },
       ], 0.1, { x: 8 }],
+      [[
+        { name: 'cache', kind: 'unknown-kind', load: 10, capacity: 100, growth: 0.5 },
+        { name: 'flat', kind: 'database', load: 10, capacity: 100, growth: -0.1 },
+      ], 0.02, { database: 3 }],
     ].map((args) => ({ args, expect: reviewRef(...args) })),
     starter: S('capacityReview(services, growth, leadTimes)'),
     solution: code`
@@ -407,11 +411,11 @@ The challenge simulates a **toy autoscaler** with exact tick rules. Real autosca
     prompt: 'A web tier targets 50 QPS per instance. Load alternates every minute between 90 and 110 QPS. Instances take one minute to warm up, and there is no cooldown. Predict what happens.',
     steps: [
       { text: 'At 90 QPS the policy wants ceil(90 / 50) = 2 instances. At 110 it wants 3.',
-        question: 'With 2 instances and load rising to 110, what does the policy do?', options: ['Launch one more instance', 'Nothing', 'Remove an instance'], answer: 0 },
+        question: 'With 2 instances and load rising to 110, what does the policy do?', options: ['Launch one more instance', 'Nothing', 'Remove an instance right away'], answer: 0 },
       { text: 'It launches a third instance, which is serving a minute later, just as load falls back to 90.',
         question: 'Now 3 instances serve 90 QPS. What happens with no cooldown?', options: ['It removes one immediately, then launches again a minute later', 'It keeps 3 forever', 'It scales to zero'], answer: 0 },
       { text: 'The fleet flaps every minute: launch, remove, launch. Each launch pays the boot cost, caches start cold, and connections churn.',
-        question: 'Which change stops the flapping with the least risk?', options: ['A cooldown of a few minutes plus slower scale-in', 'A lower max instance count', 'Scaling on memory instead'], answer: 0 },
+        question: 'Which change stops the flapping with the least risk?', options: ['A cooldown of a few minutes plus slower scale-in', 'A lower max instance count, so scaling stops sooner', 'Scaling on memory instead'], answer: 0 },
       { text: 'With a 3-minute cooldown the simulator in this lesson drops from 23 actions to 5 over 24 minutes, and the fleet still has 3 instances during most high minutes. Scale in by one at a time, keep min at 2 for AZ redundancy, and consider that oscillating load near a threshold often means the target itself sits in the wrong place.' },
     ],
     hints: ['The policy keeps reacting to its own last action.'],
@@ -449,7 +453,7 @@ The challenge simulates a **toy autoscaler** with exact tick rules. Real autosca
         return Math.ceil(depth / (perWorkerRate * drainSec));
       }
     `,
-    hints: ['One worker drains `perWorkerRate * drainSec` messages in the window.'],
+    hints: ['One worker drains `perWorkerRate * drainSec` messages in the window.', "`depth === 0 ? 0 : Math.ceil(depth / (perWorkerRate * drainSec))`: a fraction of a worker still needs a whole worker."],
     explanation: 'The drain window is a product decision: "emails go out within 5 minutes" sets `drainSec`. A backlog of a million messages at 20 per second per worker needs 84 workers to clear in 10 minutes, a number the CPU metric would never produce.',
     skills: ['autoscaling', 'background-jobs'],
   }),
@@ -474,7 +478,7 @@ The challenge simulates a **toy autoscaler** with exact tick rules. Real autosca
         return 0;
       }
     `,
-    hints: ['Bands are closed at the bottom and open at the top.'],
+    hints: ['Bands are closed at the bottom and open at the top.', "Return `s.adjust` for the first step with `s.lower <= metric && (s.upper === null || metric < s.upper)`; if no step matches, return 0."],
     explanation: 'Step policies react harder to bigger breaches (+5 above 90% rather than +2), and the gap between 30% and 70% is a deliberate dead band where nothing happens, which is one more defense against flapping.',
     skills: ['autoscaling'],
   }),
@@ -495,7 +499,7 @@ The challenge simulates a **toy autoscaler** with exact tick rules. Real autosca
         return service.ioBound ? 'concurrency' : 'cpu';
       }
     `,
-    hints: ['Check the stateful kinds first.'],
+    hints: ['Check the stateful kinds first.', "Databases and caches return `'manual'` and workers `'queue-depth'`. For web services, `ioBound` decides between concurrency and CPU as in the prompt."],
     explanation: 'The signal should measure the resource that actually runs out. I/O-bound web handlers exhaust concurrency long before CPU, workers fall behind on backlog, and stateful tiers need planned changes (failover, rebalancing) that an autoscaler should not trigger on its own.',
     skills: ['autoscaling', 'scalability'],
   }),

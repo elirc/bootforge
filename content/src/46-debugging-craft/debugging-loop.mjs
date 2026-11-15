@@ -48,7 +48,7 @@ function average(nums) {
     prompt: 'You suspect that a cart total is wrong because discounts are applied twice. What should you do next?',
     options: [
       'Predict what a specific input will produce if that is true, then run it',
-      'Rewrite the discount function so the problem cannot happen',
+      'Rewrite the discount function right away so the problem cannot happen again, then close the ticket',
       'Add try/catch around the checkout code',
       'Ask a teammate to look at the code instead',
     ],
@@ -68,11 +68,11 @@ function average(nums) {
     prompt: 'A product page shows an average rating of 3.0 for reviews rated 5 and 4 plus one text-only review. Follow the loop.',
     steps: [
       { text: '**Observe.** Reviews are `[{ rating: 5 }, { rating: 4 }, { rating: null }]`. The page shows 3.0. You expected 4.5.',
-        question: 'What is the best reproduction?', options: ['Call `averageRating` with exactly those three reviews', 'Reload the product page a few times', 'Read the whole reviews module top to bottom'], answer: 0 },
+        question: 'What is the best reproduction?', options: ['Call `averageRating` with exactly those three reviews', 'Reload the product page a few times', 'Read the whole reviews module top to bottom and note every place a rating is used'], answer: 0 },
       { text: '**Reproduce.** `averageRating([{ rating: 5 }, { rating: 4 }, { rating: null }])` returns 3. The bug is now one function call, independent of the page.',
-        question: 'Which hypothesis explains 3 exactly?', options: ['The total is 9 but the divisor is 3, counting the null review', 'The ratings are being rounded down', 'The null rating is counted as 5'], answer: 0 },
+        question: 'Which hypothesis explains 3 exactly?', options: ['The total is 9 but the divisor is 3, counting the null review', 'The ratings are being rounded down', 'The null rating is turned into 5 by a default value in the destructuring'], answer: 0 },
       { text: '**Hypothesize and predict.** If the divisor counts null reviews, then `[{ rating: 5 }, { rating: null }]` will give 2.5, and `[{ rating: 5 }]` will give 5.',
-        question: 'The experiment returns 2.5 and 5. What do you conclude?', options: ['The hypothesis is supported: fix the divisor', 'Nothing yet: run ten more random inputs', 'The rounding is also broken'], answer: 0 },
+        question: 'The experiment returns 2.5 and 5. What do you conclude?', options: ['The hypothesis is supported: fix the divisor', 'Nothing yet: run ten more random inputs to be sure it is not chance', 'The rounding is also broken'], answer: 0 },
       { text: '**Conclude.** Count only reviews whose rating is a number, and return `null` when there are none. Then rerun the original three-review input: it now returns 4.5. Keep that input as a regression test.' },
     ],
     hints: ['Compute 9 divided by each possible divisor.'],
@@ -534,11 +534,11 @@ Removing one item at a time costs one test per item. **Delta debugging** (\`ddmi
     prompt: 'An import job crashes on a customer\'s 5,000-row CSV with `TypeError: Cannot read properties of undefined (reading \'trim\')`. Shrink it.',
     steps: [
       { text: 'Running the import on the full file crashes every time, so the bug reproduces. Reading 5,000 rows by eye is hopeless.',
-        question: 'What is the fastest first move?', options: ['Split the file in half and test each half', 'Delete rows one at a time from the top', 'Add a console.log to every function'], answer: 0 },
+        question: 'What is the fastest first move?', options: ['Split the file in half and test each half', 'Delete rows one at a time from the top until it stops crashing', 'Add a console.log to every function'], answer: 0 },
       { text: 'Rows 1 to 2,500 import fine; rows 2,501 to 5,000 crash. Keep halving the failing half. After about 12 rounds you are down to one row: `"Smith, Jr.",42,gold`.',
-        question: 'The row has three columns. What do you try next?', options: ['Remove columns one at a time while it still crashes', 'Guess that the number 42 is the problem', 'Rewrite the whole CSV parser'], answer: 0 },
+        question: 'The row has three columns. What do you try next?', options: ['Remove columns one at a time while it still crashes', 'Guess that the number 42 in row 7 is the problem and patch the parser for it', 'Rewrite the whole CSV parser'], answer: 0 },
       { text: 'Removing `gold` and `42` still crashes. The minimal input is the single field `"Smith, Jr."`. Now shrink the code: call the line parser directly with that string, without the import job, database, or file reading.',
-        question: 'What does the tiny repro suggest?', options: ['The parser splits on every comma, even inside quotes, so it sees too many fields', 'The file encoding is wrong', 'The database rejects names with periods'], answer: 0 },
+        question: 'What does the tiny repro suggest?', options: ['The parser splits on every comma, even inside quotes, so it sees too many fields', 'The file encoding is wrong', 'The database column is too short, so names with periods and commas are rejected on insert'], answer: 0 },
       { text: 'The repro is `parseCsvLine(\'"Smith, Jr.",42\')`. It returns `[\'"Smith\', \' Jr."\', \'42\']`, so the column mapping is shifted and a later field is `undefined`. That is where `.trim()` crashed. Fix the parser to respect quotes, and keep the one-line repro as a regression test.' },
     ],
     hints: ['Halving finds one bad row among 5,000 in about 13 tests.'],
@@ -741,8 +741,18 @@ Removing one item at a time costs one test per item. **Delta debugging** (\`ddmi
         assert.equal(mod.tokenStatus(token, 1000000), 'expired');
         assert.equal(mod.tokenStatus(token, 940000), 'valid');
         assert.equal(mod.tokenStatus(token, 2000000), 'expired');`),
+      t('ignores the real clock', `${has('tokenStatus')}
+        const realNow = Date.now;
+        Date.now = () => 0;
+        try {
+          assert.equal(mod.tokenStatus({ expiresAt: 5000 }, 10000), 'expired');
+          assert.equal(mod.tokenStatus({ expiresAt: 100000 }, 50000), 'expiring');
+          assert.equal(mod.tokenStatus({ expiresAt: 100000 }, 30000), 'valid');
+        } finally {
+          Date.now = realNow;
+        }`),
     ],
-    hints: ['Where does the function get the current time from?'],
+    hints: ['Where does the function get the current time from?', 'Replace `Date.now()` with the `now` argument; the comparisons after that line are already right.'],
     explanation: 'Reading `Date.now()` inside the function made its result depend on when the test ran, so fixed timestamps in the test meant different things on different days. Passing `now` in makes the function a pure calculation, and the test becomes a reliable repro of each boundary.',
     format: 'debugging',
     skills: ['debugging', 'timestamps'],

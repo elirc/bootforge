@@ -519,7 +519,7 @@ These examples trace whole requests through the project, crossing several layers
     prompt: 'Task 7 is at version 3. Ana and Ben both load it. Ana sends `PATCH /tasks/7` with `If-Match: "3"` and `{ "priority": "high" }`; then Ben sends `If-Match: "3"` and `{ "title": "Renamed" }`.',
     steps: [
       { text: 'Ana\'s request: id parses, If-Match parses to 3, the body validates, task 7 loads with version 3, and the versions match.',
-        question: 'What does Ana get back?', options: ['200 with version 4 and ETag "4"', '409 version_conflict', '204 No Content'], answer: 0 },
+        question: 'What does Ana get back?', options: ['200 with version 4 and ETag "4"', '409 version_conflict, because Ben loaded it too', '204 No Content'], answer: 0 },
       { text: '`applyPatch` changes priority, bumps the version to 4, and the repo saves with `WHERE id = 7 AND version = 3`. Ana gets `200`, `ETag: "4"`. Now Ben\'s request arrives with `If-Match: "3"`.',
         question: 'What does Ben get?', options: ['200, and his title overwrites Ana\'s priority', '409 version_conflict with currentVersion 4'], answer: 1 },
       { text: 'The stored version is 4, not 3, so the handler answers `409` with `currentVersion: 4` and writes nothing. Ben\'s client reloads the task.',
@@ -535,7 +535,7 @@ These examples trace whole requests through the project, crossing several layers
     prompt: 'Task 31 belongs to Ben. Ana is shared as `viewer`. Cy has no share. Dee is an admin. Trace a few requests.',
     steps: [
       { text: 'Ana sends `GET /tasks/31`. Her permissions are the viewer set: read only.',
-        question: 'What does Ana get?', options: ['200 with the task', '403', '404'], answer: 0 },
+        question: 'What does Ana get?', options: ['200 with the task', '403 because she is not the owner', '404 as if it did not exist'], answer: 0 },
       { text: 'Viewers may read, so `200`. Now Ana sends `DELETE /tasks/31`.',
         question: 'What does Ana get for the delete?', options: ['404', '403'], answer: 1 },
       { text: 'Ana can see the task but may not delete it, so `403 forbidden` is honest. Now Cy sends `GET /tasks/31`.',
@@ -555,7 +555,7 @@ These examples trace whole requests through the project, crossing several layers
       { text: 'Unknown sort names are rejected before any SQL exists. Next, `buildWhere` produces `owner_id = ? AND EXISTS (SELECT 1 FROM task_tags tt WHERE tt.task_id = tasks.id AND tt.tag = ?)` with params `[1, "work"]`.',
         question: 'How does `priority` reach the ORDER BY?', options: ['As a `?` placeholder', 'Through a whitelist mapping to a CASE expression'], answer: 1 },
       { text: 'The whitelist maps `priority` to `CASE priority WHEN \'high\' THEN 0 WHEN \'medium\' THEN 1 ELSE 2 END ASC, id ASC`. The query fetches `limit + 1 = 3` rows and gets 3.',
-        question: 'What does the response contain?', options: ['3 tasks and no cursor', '2 tasks and a nextCursor', '2 tasks and no cursor'], answer: 1 },
+        question: 'What does the response contain?', options: ['3 tasks and no cursor, since all rows fit', '2 tasks and a nextCursor', '2 tasks and no cursor'], answer: 1 },
       { text: 'The third row only proves there is more, so the response holds 2 tasks and a `nextCursor`. (Keyset cursors in this project are built for the default `created_at, id` order; a cursor for a priority sort would need the priority rank in its key as well.) The client sends the cursor back to get the next page.' },
     ],
     hints: ['User input never becomes SQL text; it becomes params or whitelist choices.'],

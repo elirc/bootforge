@@ -125,11 +125,11 @@ Line by line: start at 1 (certainly up), multiply by each component's chance of 
     prompt: 'A ticket site stores seat inventory, event descriptions, and "people viewing now" counters. Decide the consistency level for each and predict the reasoning.',
     steps: [
       { text: 'Start with the requirement that hurts most: "never sell a seat twice". Two buyers must not both see the last seat as free and both succeed.',
-        question: 'What does seat inventory need?', options: ['Strong consistency on the booking write (a transaction or conditional update)', 'Eventual consistency with a nightly fix-up job', 'No consistency guarantees'], answer: 0 },
+        question: 'What does seat inventory need?', options: ['Strong consistency on the booking write (a transaction or conditional update)', 'Eventual consistency everywhere, with a nightly fix-up job that repairs any wrong counts', 'No consistency guarantees'], answer: 0 },
       { text: 'Seat inventory gets a single source of truth with a conditional update (`UPDATE seats SET status = \'held\' WHERE id = ? AND status = \'free\'`). The cost: it cannot be served from a lagging replica or cache.',
-        question: 'Event descriptions change rarely. What consistency is acceptable there?', options: ['Eventual: a cached copy a few minutes stale is fine', 'Strong: every read must hit the primary', 'Linearizable across regions'], answer: 0 },
+        question: 'Event descriptions change rarely. What consistency is acceptable there?', options: ['Eventual: a cached copy a few minutes stale is fine', 'Strong: every read must hit the primary database directly', 'Linearizable across regions'], answer: 0 },
       { text: 'Descriptions go behind a CDN and cache with a TTL. A typo fix taking five minutes to appear harms no one, and the primary database is spared millions of reads.',
-        question: 'And the "people viewing now" counter?', options: ['Approximate and eventually consistent, aggregated every few seconds', 'Strongly consistent with a lock per view', 'Stored in the seat inventory transaction'], answer: 0 },
+        question: 'And the "people viewing now" counter?', options: ['Approximate and eventually consistent, aggregated every few seconds', 'Strongly consistent with a lock per view', 'Stored in the seat inventory transaction, so every view updates the seat row'], answer: 0 },
       { text: 'The counter is decoration: approximate counts aggregated every few seconds are fine. Summary to say out loud: "Strong where money and inventory are at stake, eventual everywhere else, because strong consistency costs latency and throughput and I only want to pay for it where it buys correctness."' },
     ],
     hints: ['Ask what goes wrong if each piece of data is briefly stale.'],
@@ -156,7 +156,7 @@ Line by line: start at 1 (certainly up), multiply by each component's chance of 
         return rows.sort((a, b) => b.score - a.score || (a.name < b.name ? -1 : 1));
       }
     `,
-    hints: ['Iterate over the weights, not the scores, so unweighted criteria are ignored.'],
+    hints: ['Iterate over the weights, not the scores, so unweighted criteria are ignored.', "Sum `weight * (scores[criterion] ?? 0)` over `Object.entries(weights)`, then sort by `b.score - a.score` and compare names on ties."],
     explanation: 'The same three options rank differently under different weights: a booking system that weights consistency picks Postgres, while a write-heavy telemetry system that weights write scale picks Dynamo. The weights are where the requirements enter the decision.',
     skills: ['system-design'],
     reviewOf: ref(M, 'articulating-tradeoffs', 'decide'),
@@ -207,7 +207,7 @@ Line by line: start at 1 (certainly up), multiply by each component's chance of 
         return Math.round((1 - percent / 100) * 365 * 24 * 60);
       }
     `,
-    hints: ['A year has 365 x 24 x 60 minutes.'],
+    hints: ['A year has 365 x 24 x 60 minutes.', "Allowed downtime is `(100 - percent) / 100` of 525,600 minutes; round that with `Math.round`."],
     explanation: 'Three nines is about 526 minutes (almost 9 hours) a year; four nines is about 53 minutes; five nines is about 5. Translating nines into minutes makes the cost of each extra nine obvious: at five nines, a single slow rollback blows the budget.',
     skills: ['reliability'],
   }),
@@ -417,7 +417,7 @@ Line by line: a step can start only when **all** its predecessors finish, so it 
       { text: 'API: 20,000 / 20,000 = 100%. Cache: 200,000 / 200,000 = 100%. Database: 4,000 / 5,000 = 80%. Two components saturate together, even though the database "feels" like the weak spot.',
         question: 'What is the maximum request rate the current system can carry?', options: ['20,000 requests/s', '25,000 requests/s', '5,000 requests/s'], answer: 0 },
       { text: 'Max throughput is the smallest capacity / calls ratio: API 20,000, cache 200,000 / 10 = 20,000, database 5,000 / 0.2 = 25,000. So **20,000 requests/s**, with zero headroom.',
-        question: 'Which fix helps the cache most cheaply?', options: ['Batch the 10 cache lookups into one multi-get per request', 'Add read replicas to the database', 'Add a CDN for images'], answer: 0 },
+        question: 'Which fix helps the cache most cheaply?', options: ['Batch the 10 cache lookups into one multi-get per request', 'Add read replicas to the database and send every query to them', 'Add a CDN for images'], answer: 0 },
       { text: 'A multi-get turns 10 round trips into 1, cutting cache operations dramatically, and the API tier scales by adding stateless servers. Then the database at 80% becomes the next bottleneck, so the answer ends with "and after that, the database, which I would address with more cache hits or read replicas."' },
     ],
     hints: ['Multiply by calls per request before dividing by capacity.'],
@@ -515,6 +515,7 @@ Line by line: a step can start only when **all** its predecessors finish, so it 
     cases: [
       [[{ name: 'api', hard: ['auth', 'db'], soft: ['recs'] }, { name: 'auth', hard: ['db'], soft: [] }, { name: 'db', hard: [], soft: [] }, { name: 'recs', hard: ['feature-store'], soft: [] }, { name: 'feature-store', hard: [], soft: [] }, { name: 'web', hard: ['api'], soft: [] }], 'feature-store'],
       [[{ name: 'api', hard: ['auth', 'db'], soft: ['recs'] }, { name: 'auth', hard: ['db'], soft: [] }, { name: 'db', hard: [], soft: [] }, { name: 'recs', hard: [], soft: [] }, { name: 'web', hard: ['api'], soft: [] }, { name: 'admin', hard: [], soft: ['auth'] }], 'db'],
+      [[{"name":"a","hard":["b"],"soft":[]},{"name":"b","hard":["c"],"soft":[]},{"name":"c","hard":[],"soft":[]},{"name":"d","hard":[],"soft":["a"]},{"name":"e","hard":["d"],"soft":["c"]}],"c"],
     ].map((args) => ({ args, expect: blastRef(...args) })),
     starter: S('blastRadius(services, failed)'),
     solution: code`

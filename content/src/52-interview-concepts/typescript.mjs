@@ -61,7 +61,7 @@ TypeScript is erased when compiled. A \`User\` type annotation on \`await res.js
   quiz({
     slug: 'quiz-runtime-check', title: 'What does the annotation check?',
     prompt: '```ts\ntype User = { id: number; email: string };\nconst user: User = await res.json();\n```\n\nThe server actually sends `{ "id": "7" }`. What happens?',
-    options: ['Nothing at runtime; `user.id` is the string "7" and `user.email` is undefined', 'TypeScript throws a TypeError when the line runs', 'The compiler rejects the code', 'The id is converted to the number 7'],
+    options: ['Nothing at runtime; `user.id` is the string "7" and `user.email` is undefined', 'TypeScript throws a TypeError at runtime when the JSON does not match the `User` type', 'The compiler rejects the code', 'The id is converted to the number 7'],
     answer: 0,
     hints: ['Where do TypeScript types exist?'],
     explanation: 'Types are erased at compile time, and `res.json()` returns `any`, so the annotation is accepted and checks nothing. Validate untrusted data at runtime with a type guard or schema before trusting its type.',
@@ -86,7 +86,7 @@ TypeScript is erased when compiled. A \`User\` type annotation on \`await res.js
     steps: [
       { text: 'Start untyped: `function pick(obj, keys)`. The result type is unknown and typos in key names compile fine. We need the object\'s type, so add a type parameter: `pick<T>(obj: T, ...)`.',
         question: 'How should `keys` be typed so only real property names are allowed?',
-        options: ['`keys: string[]`', '`keys: K[]` with `K extends keyof T`', '`keys: T[]`'], answer: 1 },
+        options: ['`keys: (keyof any)[]`, so any key is accepted', '`keys: K[]` with `K extends keyof T`', '`keys: T[]`'], answer: 1 },
       { text: '`keyof T` is the union of `T`\'s property names. A second type parameter `K extends keyof T` captures **which** keys this call uses, such as `"id" | "name"`.',
         question: 'What should the return type be?',
         options: ['`T`', '`Partial<T>`', '`Pick<T, K>`'], answer: 2 },
@@ -117,7 +117,7 @@ TypeScript is erased when compiled. A \`User\` type annotation on \`await res.js
       [[{ a: 1 }, ['a', 'z']], { a: 1 }],
       [[{ a: null, b: false }, ['a', 'b']], { a: null, b: false }],
     ],
-    hints: ['Loop over `keys` and copy only keys that exist with `key in obj`.'],
+    hints: ["The return type `Pick<T, K>` already says which keys survive: start from an empty object typed `Pick<T, K>` and fill it, never touching `obj`.", 'Loop over `keys` and copy only keys that exist with `key in obj`.'],
     why: 'The `key in obj` check keeps absent optional keys out of the result, and copying into a fresh object leaves the input untouched. The generic signature is what makes the call site safe: a misspelled key is a compile error.',
     skills: ['generics'],
   }),

@@ -1,5 +1,6 @@
 import { lesson, module_, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
 import { drill, tested, ASYNC_KIT } from './_kit.mjs';
+import { asyncChecksExtras } from './w16-key-ideas.mjs';
 
 const C = 'forms-ux/async-validation';
 
@@ -52,7 +53,7 @@ An async field has more states than valid or invalid: \`invalid\` (a sync rule f
     prompt: 'A user types `ada`, then `adam`. The check for `adam` returns "available" first; the check for `ada` returns "taken" a moment later. What should the field show?',
     options: [
       '"adam is available", because adam is the latest request',
-      '"taken", because that response arrived last',
+      '"taken", because that response arrived last and the newest response always wins',
       'Both messages',
       'Nothing until the user types again',
     ],
@@ -88,7 +89,7 @@ An async field has more states than valid or invalid: \`invalid\` (a sync rule f
       { text: 'Request A takes ticket 1, so `latest = 1`. Request B takes ticket 2, so `latest = 2`. Both are in flight.',
         question: 'B resolves first. Is its answer shown?', options: ['Yes, because 2 === latest', 'No, because A started first', 'Only if A failed'], answer: 0 },
       { text: 'B\'s ticket (2) equals `latest` (2), so "adam: available" is shown.',
-        question: 'Now A resolves with "taken". What happens?', options: ['It is dropped, because 1 !== 2', 'It replaces the message', 'It throws an error'], answer: 0 },
+        question: 'Now A resolves with "taken". What happens?', options: ['It is dropped, because 1 !== 2', 'It replaces the message on screen', 'It throws an error'], answer: 0 },
       { text: 'A\'s ticket is stale, so its answer is ignored. The field keeps "adam: available".',
         question: 'The user deletes the "m" (request C for `ada`). What is latest now, and which answers can be shown?', options: ['latest = 3; only C\'s answer', 'latest = 1; A\'s old answer', 'latest = 2; B\'s answer stays'], answer: 0 },
       { text: 'C takes ticket 3. Only C\'s answer can be shown, even though A already checked the same value earlier. A cache keyed by value could answer C instantly, which is the next improvement.' },
@@ -154,7 +155,7 @@ assert.deepStrictEqual(await p1, { stale: true }); d2.resolve('two'); assert.dee
       ['passes arguments and propagates rejection', `const w = mod.latestOnly(async (a, b) => { if (b) throw new Error('down'); return a; });
 assert.deepStrictEqual(await w('x'), { stale: false, value: 'x' }); await assert.rejects(w('x', true), /down/);`],
     ],
-    hints: ['Keep a counter in the closure; take a ticket before awaiting.'],
+    hints: ['Keep a counter in the closure; take a ticket before awaiting.', "`const ticket = ++latest; const value = await fn(...args); return { stale: ticket !== latest, value };` Only the most recent call can come back with `stale: false`."],
     why: 'Staleness is decided by start order, not finish order: a call is stale as soon as any newer call has started, even if it finishes first. Wrapping the pattern once lets every async validator reuse it.',
     skills: ['async-control-flow', 'closures'],
   }),
@@ -270,7 +271,7 @@ await assert.rejects(c('x'), /blip/); assert.equal(await c('x'), 'fine'); assert
       [[{ value: 'ada', failed: true, resultFor: 'ada' }], { status: 'unknown', message: 'We could not check this right now. You can still continue.' }],
       [[{ value: 'ada_1', result: 'free', resultFor: 'ada_1' }], { status: 'available', message: 'Available' }],
     ],
-    hints: ['The order of checks is the whole exercise: return at the first match.'],
+    hints: ['The order of checks is the whole exercise: return at the first match.', "Write one `if` per rule in the prompt's order. A result only counts when `resultFor === value`, because an answer for an older value says nothing about the current one."],
     why: 'Deriving the status from facts, rather than storing it, prevents impossible combinations like "checking" with a stale "taken" message. Step 5 is the subtle one: a result that belongs to a different value must never be shown.',
     skills: ['forms', 'async-control-flow'],
   }),
@@ -306,7 +307,7 @@ t.advance(500); assert.deepStrictEqual(await r, { ok: false, reason: 'timeout' }
       ['network failure', `const r = mod.checkWithTimeout(async () => { throw new Error('offline'); }, 'x', 500, t);
 assert.deepStrictEqual(await r, { ok: false, reason: 'network' }); assert.equal(t.pending(), 0);`],
     ],
-    hints: ['A `done` flag makes sure only the first outcome counts.'],
+    hints: ['A `done` flag makes sure only the first outcome counts.', "Start the timer with `timers.setTimeout`, and have both the timer and `check(value).then(...)` / `.catch(...)` call one `finish(outcome)` that does nothing after the first call and clears the timer."],
     why: 'An async validator is a convenience, not a gate. Resolving to a status instead of rejecting lets the field show a soft "could not check" message and lets the user continue, while the server re-checks on submit. Clearing the timer avoids stray work after the answer arrives.',
     skills: ['reliability', 'async-control-flow'],
   }),
@@ -358,6 +359,7 @@ assert.deepStrictEqual(await r, { ok: false, reason: 'network' }); assert.equal(
     explanation: 'Debounce reduces request count, tickets ignore stale answers, and aborting cancels stale requests outright. A cache skips repeated work, and a timeout with a soft failure keeps a slow dependency from blocking the user.',
     skills: ['async-control-flow'],
   }),
+  ...asyncChecksExtras,
   tested({
     slug: 'async-field', title: 'Challenge: a complete async field', difficulty: 3,
     prompt: [
@@ -514,7 +516,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
     options: [
       'Keep every value; show the error on the email field',
       'Clear the form so the user starts fresh',
-      'Clear only the password fields and reset the rest',
+      'Clear only the password fields and reset the rest to their initial values',
       'Redirect to a generic error page',
     ],
     answer: 0,
@@ -531,7 +533,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       { text: '`/email` becomes `email` and `/items/1/qty` becomes `items.1.qty`. Both are fields the form knows.',
         question: 'What about `coupon_code`, which is not a form field name?', options: ['Show it as a form-level error', 'Drop it silently', 'Attach it to the first field'], answer: 0 },
       { text: 'Unknown paths become form-level errors, shown in the summary, so the user still learns the coupon expired. (A better fix is aligning names, but the fallback guarantees nothing is lost.)',
-        question: 'The user now edits the email. What happens to the email server error?', options: ['It is removed, because it described the old value', 'It stays until the next submit', 'All server errors are removed'], answer: 0 },
+        question: 'The user now edits the email. What happens to the email server error?', options: ['It is removed, because it described the old value', 'It stays until the next submit, even after the user edits it', 'All server errors are removed'], answer: 0 },
       { text: 'Editing a field clears only that field\'s server error. The quantity and coupon messages stay until those fields change or the next submit returns a fresh answer.' },
     ],
     hints: ['Every server message must land somewhere visible.'],
@@ -588,7 +590,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
         { fieldErrors: { email: 'First' }, formErrors: [] }],
       [[{ detail: 'Validation failed' }, ['email']], { fieldErrors: {}, formErrors: ['Validation failed'] }],
     ],
-    hints: ['Convert the pointer, then decide between the two buckets.'],
+    hints: ['Convert the pointer, then decide between the two buckets.', "Turn `/items/0/qty` into `items.0.qty`. A path in `fields` goes into `fieldErrors` (first detail wins); anything else, including an empty pointer, goes into `formErrors`."],
     why: 'The form-level bucket is the safety net: a renamed field or a rule that spans several fields still reaches the user. Keeping the first message per field matches how client errors are shown, so both sources look the same on screen.',
     skills: ['error-contracts', 'forms'],
   }),
@@ -624,7 +626,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       [[503, {}, {}], { kind: 'server', message: 'Something went wrong on our side. Your answers are kept; please try again.' }],
       [[404, {}, {}], { kind: 'unexpected', status: 404 }],
     ],
-    hints: ['Check specific statuses first, then the 5xx range.'],
+    hints: ['Check specific statuses first, then the 5xx range.', "Use a `switch` or `if` chain for 200/201, 400/422, 401 and the other listed statuses, then `status >= 500` for server errors, and a final fallback for anything else."],
     why: 'Each kind needs different UI: field errors, a sign-in prompt, a conflict review, a countdown, or a retry button. Classifying once keeps that decision out of components, and every message reassures the user that their answers are kept.',
     skills: ['http-semantics', 'error-contracts'],
   }),
@@ -646,7 +648,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       [[{ email: 'Taken', _form: 'Try again' }, { email: 'a' }, { email: 'b' }], { _form: 'Try again' }],
       [[{ email: 'Taken', zip: 'Unknown zip' }, { email: 'a', zip: '1' }, { email: 'a', zip: '2' }], { email: 'Taken' }],
     ],
-    hints: ['Compare current with submitted, not with initial.'],
+    hints: ['Compare current with submitted, not with initial.', "Build a new object: always copy `_form`, and copy a field's message only when `current[field] === submitted[field]`."],
     why: 'A server error is a statement about a specific submitted value. Once the user changes it, the message is unproven and can be wrong, so it should disappear. Changing a value back makes the old error true again, which this rule also handles.',
   }),
   drill({
@@ -664,7 +666,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       [[{}, { _form: 'Try again' }], { _form: 'Try again' }],
       [[{ name: 'Required' }, {}], { name: 'Required' }],
     ],
-    hints: ['Spread the client errors, then add server entries that are missing.'],
+    hints: ['Spread the client errors, then add server entries that are missing.', "`const out = { ...client }; for (const [k, v] of Object.entries(server)) if (!(k in out)) out[k] = v;` keeps the client message for a field that has both."],
     why: 'Client errors are recomputed on every change, so they always describe the current input. Server errors describe the submitted input, so they only fill gaps. A single merged map means the UI does not care where an error came from.',
   }),
   drill({
@@ -695,7 +697,7 @@ A typical failed response is \`422 Unprocessable Content\` (or \`400\`) with a b
       [[{ title: 'A' }, { title: 'B' }, { title: 'B' }], { merged: { title: 'B' }, conflicts: [] }],
       [[{ a: 1, b: 2 }, { a: 1, b: 2 }, { a: 1, b: 2 }], { merged: { a: 1, b: 2 }, conflicts: [] }],
     ],
-    hints: ['For each key, ask two questions: did I change it, and did they?'],
+    hints: ['For each key, ask two questions: did I change it, and did they?', "Changed means different from `base`. Only they changed it: take theirs. Only I did: keep mine. Both changed it to different values: that key is a conflict."],
     why: 'Most concurrent edits touch different fields, and a three-way merge against the common base applies both sides automatically. Only true conflicts need the user, which turns a scary "someone else saved" into a short review of the fields that actually clash.',
     skills: ['consistency'],
   }),
@@ -745,7 +747,7 @@ assert.deepStrictEqual(r, { ok: false, sent: true, fieldErrors: { email: 'Taken'
       ['network failure', `const r = await mod.submitForm({ a: 1 }, { validate: noErrors, send: async () => { throw new TypeError('fetch failed'); } });
 assert.deepStrictEqual(r, { ok: false, sent: false, fieldErrors: {}, formErrors: ['Check your connection and try again.'] });`],
     ],
-    hints: ['Wrap only the `send` call in `try/catch`, so bugs in your own mapping are not reported as network errors.'],
+    hints: ['Wrap only the `send` call in `try/catch`, so bugs in your own mapping are not reported as network errors.', "Return early with the client errors when `validate` finds any, so nothing is sent. After a successful `send`, map the status to the outcome outside the `try`."],
     why: 'One function turns every outcome into the same result shape, so the UI only has to render field errors and form errors. Note `sent`: after a network failure you cannot be sure the server did not receive the request, which matters for the double-submit protection in the next module.',
     skills: ['error-handling', 'async-control-flow'],
   }),
@@ -860,7 +862,7 @@ assert.deepStrictEqual(r, { ok: false, sent: false, fieldErrors: {}, formErrors:
       [['email'], 'email'],
       [['tags[]'], 'tags'],
     ],
-    hints: ['Handle the trailing `[]` first, then replace each `[word]` with `.word`.'],
+    hints: ['Handle the trailing `[]` first, then replace each `[word]` with `.word`.', "After the trailing `[]` is handled, `name.replace(/\\[([^\\]]*)\\]/g, '.$1')` turns every bracket segment into a dotted one, and dots that were already there stay."],
     why: 'Bracket notation comes from classic HTML form encoding (PHP and Rails parse it into nested objects). Normalizing it to the dotted paths your form uses means one error lookup works for every backend.',
     skills: ['regex-basics'],
     reviewOf: `${C}/server-errors/normalize-server-errors`,

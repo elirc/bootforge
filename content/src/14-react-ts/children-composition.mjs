@@ -59,11 +59,11 @@ interface ListProps<T> {
         '`string[]`',
         '`(Element | string)[]`',
         '`any[]`',
-        '`Element[] | string[]`',
+        '`Element`',
       ],
       answer: 1,
       explanation:
-        'Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. `Element[] | string[]` looks close but allows only all-text or all-element lists, never a mix. (`any[]` also "works" — by turning off checking entirely.)',
+        'Children are heterogeneous: text nodes are plain strings, everything else is an element object. The union array keeps both legal while still rejecting numbers, null holes, or raw data objects. (`any[]` also "works" — by turning off checking entirely.)',
     }),
     quiz({
       slug: 'quiz-render-prop-generic',
@@ -71,9 +71,9 @@ interface ListProps<T> {
         'Why type List as `List<T>` with `items: T[]; renderItem: (item: T) => Element` instead of using `any`?',
       options: [
         'Generics make the loop faster',
-        '`T` is inferred from `items`, so `renderItem` must accept that same type',
-        'Without a type parameter, TypeScript rejects `.map` over an array of objects',
-        'So List can call `renderItem` with a default item when `items` is empty',
+        'It links the props: with `items: User[]`, `renderItem` must accept a `User`',
+        'Generics are required for arrays',
+        'So List can render without a renderItem, falling back to the items\' own string form',
       ],
       answer: 1,
       explanation:
@@ -216,6 +216,7 @@ interface ListProps<T> {
             ],
           },
         },
+        { args: [{ header: { type: 'h2', props: {}, children: ['H'] }, body: { type: 'div', props: {}, children: [] } }], expect: {"type":"section","props":{"className":"panel"},"children":[{"type":"header","props":{},"children":[{"type":"h2","props":{},"children":["H"]}]},{"type":"div","props":{},"children":[{"type":"div","props":{},"children":[]}]}]}, label: "no footer" },
       ],
       difficulty: 2,
       starter: code`
@@ -251,7 +252,7 @@ interface ListProps<T> {
           return { type: 'section', props: { className: 'panel' }, children };
         }
       `,
-      hints: ['Build the two required wraps, push the footer wrap conditionally.'],
+      hints: ["footer is optional: the result has two wrapped children without it and three with it.", 'Build the two required wraps, push the footer wrap conditionally.'],
       explanation:
         'When regions have distinct meanings, named slots beat one children blob: the type documents exactly what goes where, `footer?:` encodes which regions are optional, and the component cannot receive them in the wrong order — the caller names them.',
     }),
@@ -407,7 +408,7 @@ interface ListProps<T> {
           return { type: 'div', props: { className: 'toolbar' }, children: out };
         }
       `,
-      hints: ['Push a separator before every child except the first (i > 0).'],
+      hints: ['Push a separator before every child except the first (i > 0).', "children.forEach((child, i) => { if (i > 0) out.push(separator); out.push(child); });"],
       explanation:
         'A wrapper that INSPECTS positions but not contents: it counts children to place separators yet never looks inside one. The i > 0 guard is the classic join pattern — n items, n−1 separators — the same shape as `array.join` but producing elements.',
     }),
@@ -415,9 +416,9 @@ interface ListProps<T> {
       slug: 'quiz-slot-vs-children',
       prompt: 'When do named slots (`header`, `footer` props) beat a single `children` array?',
       options: [
-        'Always: React has deprecated the `children` prop in favor of named slots',
-        'When different pieces go in different regions of the layout',
-        'When the children update often, since slot props are compared by value, not by reference',
+        'Always — children is legacy',
+        'When different pieces go in different places in the layout',
+        'When there are more than three children, since children only holds a few elements',
         'When the children are strings',
       ],
       answer: 1,
@@ -465,6 +466,7 @@ interface ListProps<T> {
               return { type: 'figure', props: {}, children };
             }
           `,
+          nudge: "The image is always the first child; a figcaption follows only when there is caption text.",
           hint: 'Truthiness is RIGHT here: both undefined and "" mean "no caption".',
           why: 'Contrast with Chip’s count: for optional STRINGS, empty usually means absent, so plain truthiness is the correct check — a reminder that the undefined-vs-falsy decision is per-type, not a reflex.',
         },
@@ -488,6 +490,7 @@ interface ListProps<T> {
               },
             },
             { args: [{ entries: [] }], expect: { type: 'dl', props: {}, children: [] } },
+            { args: [{ entries: [] }], expect: {"type":"dl","props":{},"children":[]}, label: "edge: no entries" },
           ],
           sol: code`
             interface DefinitionListProps { entries: Array<{ term: string; def: string }> }
@@ -504,6 +507,7 @@ interface ListProps<T> {
             }
           `,
           hint: 'One entry → two elements: flatMap (or a loop pushing twice).',
+          hint2: "entries.flatMap((e) => [{ type: 'dt', props: {}, children: [e.term] }, { type: 'dd', props: {}, children: [e.def] }])",
           why: 'When one datum produces MULTIPLE children, `flatMap` is the tool: map would nest arrays. The flat dt/dd sequence is also how the real `<dl>` element works — structure encoded by order, not nesting.',
         },
         {
@@ -546,6 +550,7 @@ interface ListProps<T> {
               return { type: 'nav', props: {}, children };
             }
           `,
+          nudge: "Each link's href is the path up to and including its own part, so the third link points at /a/b/c.",
           hint: 'Separator before each non-first link (the Toolbar pattern); href from parts.slice(0, i + 1).',
           why: 'Two patterns fused: interleaved separators (from Toolbar) and cumulative paths via slice+join. Children arrays holding BOTH strings and elements is normal — text nodes are first-class children.',
         },
@@ -560,7 +565,7 @@ interface ListProps<T> {
           difficulty: 2,
           starter: `${p.iface}\n\nexport function ${p.fn}(props: ${p.fn}Props) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -588,6 +593,7 @@ interface ListProps<T> {
                 children: [{ type: 'p', props: {}, children: ['x'] }, { type: 'img', props: {}, children: [] }],
               },
             },
+            { args: [{ media: { type: 'img', props: {}, children: [] }, body: { type: 'p', props: {}, children: ['y'] }, align: 'right' }], expect: {"type":"div","props":{"className":"media media-right"},"children":[{"type":"p","props":{},"children":["y"]},{"type":"img","props":{},"children":[]}]}, label: "right aligned" },
           ],
           sol: code`
             interface Element { type: string; props: object; children: (Element | string)[] }
@@ -602,6 +608,7 @@ interface ListProps<T> {
               };
             }
           `,
+          nudge: "Default align to 'left'; it decides both the className suffix and whether media comes first.",
           hint: 'A ternary picks the children ORDER; the className carries the variant too.',
           why: 'Slot order driven by a union prop: the component owns layout decisions (which side), the caller owns content. The avatar-next-to-text "media object" is one of the oldest named patterns in CSS — here typed.',
         },
@@ -619,6 +626,7 @@ interface ListProps<T> {
               args: [{ items: [], empty: { type: 'p', props: {}, children: ['none'] } }],
               expect: { type: 'div', props: { className: 'empty' }, children: [{ type: 'p', props: {}, children: ['none'] }] },
             },
+            { args: [{ items: [], empty: { type: 'p', props: {}, children: ['Nothing'] } }], expect: {"type":"div","props":{"className":"empty"},"children":[{"type":"p","props":{},"children":["Nothing"]}]}, label: "empty list shows the empty element" },
           ],
           sol: code`
             interface Element { type: string; props: object; children: (Element | string)[] }
@@ -632,6 +640,7 @@ interface ListProps<T> {
               return { type: 'ul', props: {}, children: items };
             }
           `,
+          nudge: "Two different trees: one for a list with items, one for zero items. Decide with items.length first.",
           hint: 'An early return for the empty branch keeps both trees flat and readable.',
           why: 'Empty states are first-class UI, not an afterthought — and the EMPTY content arrives as a slot, so each screen writes its own ("No invoices yet" + CTA) while the branching logic is shared. Components may return entirely different trees per branch.',
         },
@@ -649,6 +658,7 @@ interface ListProps<T> {
               args: [{ children: [], gap: 'lg' }],
               expect: { type: 'div', props: { className: 'stack gap-lg' }, children: [] },
             },
+            { args: [{ children: [{ type: 'p', props: {}, children: ['a'] }, { type: 'p', props: {}, children: ['b'] }], gap: 'lg' }], expect: {"type":"div","props":{"className":"stack gap-lg"},"children":[{"type":"p","props":{},"children":["a"]},{"type":"p","props":{},"children":["b"]}]}, label: "large gap, two children" },
           ],
           sol: code`
             interface Element { type: string; props: object; children: (Element | string)[] }
@@ -660,6 +670,7 @@ interface ListProps<T> {
             }
           `,
           hint: 'One wrapper div; the gap union becomes a class suffix.',
+          hint2: "className: 'stack gap-' + gap with gap defaulting to 'md'; the children pass through unchanged.",
           why: 'Layout primitives (Stack, Inline, Grid) are the thinnest useful components: a typed gap scale + pass-through children. Design systems are built from dozens of these one-liners precisely BECAUSE the union type pins spacing to the approved scale.',
         },
       ],
@@ -673,7 +684,7 @@ interface ListProps<T> {
           difficulty: 2,
           starter: `${p.iface}\n\nexport function ${p.fn}(props: ${p.fn}Props) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -681,10 +692,10 @@ interface ListProps<T> {
       slug: 'quiz-different-roots',
       prompt: 'ListOrEmpty returns a `ul` OR a `div` depending on data. Is a component allowed to return differently-shaped trees across renders?',
       options: [
-        'No: React throws when the root element type differs from the previous render',
-        'Yes: when the root type changes, React replaces that subtree',
-        'Only if both roots carry the same `key`, so React can match the two trees',
-        'Only class components can do this',
+        'No — the root type must be stable',
+        'Yes: any valid tree each render; React replaces subtrees whose type changed',
+        'Only with a key prop',
+        'Only class components can do this, since function components keep one root element',
       ],
       answer: 1,
       explanation:
@@ -738,7 +749,7 @@ interface ListProps<T> {
         },
         { name: 'empty in, empty out', code: "assert.deepStrictEqual(mod.wrapEach([], 'li'), []);" },
       ],
-      hints: ['map each child into a new wrapper literal containing it.'],
+      hints: ['map each child into a new wrapper literal containing it.', "children.map((child) => ({ type: wrapperType, props: {}, children: [child] }))"],
       explanation:
         'This is what a List does to its children internally (`li` around each) and what layout primitives like Stack do with spacing wrappers. New wrappers, same inner references — structure is added, content identity preserved.',
     }),
@@ -787,7 +798,7 @@ interface ListProps<T> {
           return { textNodes, elements, totalTextLength };
         }
       `,
-      hints: ["typeof child === 'string' is the discriminator for the union."],
+      hints: ["typeof child === 'string' is the discriminator for the union.", "for each child: if (typeof child === 'string') { textNodes++; totalTextLength += child.length; } else elements++;"],
       explanation:
         '`typeof` narrowing on a union of string | object: inside the if, TypeScript knows `child.length` is a string length; in the else, that it is an element. The same narrowing you used for discriminated unions, driven by a typeof check instead of a tag field.',
     }),

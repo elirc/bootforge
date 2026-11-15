@@ -83,10 +83,10 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
       slug: 'quiz-offset-cost',
       prompt: 'An admin list uses LIMIT 50 OFFSET :n. Page 1 takes 4 ms; page 4,000 takes 3 s. Why?',
       options: [
-        'The database must read and discard all n skipped rows before returning 50',
+        'The database must read and discard all n skipped rows before returning 50, so cost grows with the page number',
         'Later pages contain bigger rows',
-        'The query cache only stores the first pages, so later pages are computed from scratch each time',
-        'OFFSET disables every index on the table, so each page is a full table scan',
+        'The query cache only stores the first few pages, so later pages always have to be computed again from scratch',
+        'OFFSET disables indexes completely',
       ],
       answer: 0,
       hints: ['What does the database do with the first 199,950 rows?'],
@@ -98,9 +98,9 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
       slug: 'quiz-tiebreak',
       prompt: 'A feed paginates newest-first with cursor = last created_at and WHERE created_at < :cursor. A bulk import created 300 posts with the same created_at. What goes wrong?',
       options: [
-        'Posts sharing the boundary timestamp are skipped; use (created_at, id) as the cursor',
-        'Nothing: timestamps are always unique, because the database adds a sequence number to equal values',
-        'The query returns the 300 posts again on every page but skips nothing, so the feed never ends',
+        'Posts sharing the boundary timestamp are skipped, including rows not shown yet. Use (created_at, id) as the cursor',
+        'Nothing; timestamps are always unique',
+        'The query returns duplicates of the boundary posts on the next page, but it never skips any post that was not shown yet',
         'SQLite throws an error for equal timestamps',
       ],
       answer: 0,
@@ -113,10 +113,10 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
       slug: 'quiz-count-slow',
       prompt: 'An issues page shows "1-25 of 2,904,113 issues" and runs SELECT COUNT(*) ... WHERE tenant_id = ? AND status = ? on each load. It is the slowest query in the app. Which change keeps the UX useful and cheap?',
       options: [
-        'Drop the exact total (fetch limit + 1), or show a cached or approximate count',
+        'Drop the exact total (show Next using limit + 1), show a cached or approximate count, or keep per-status counters',
         'Add more RAM so COUNT(*) is faster',
-        'Count in JavaScript after loading all matching rows, because array length is free',
-        'Run the same count in a separate HTTP request, so the list query itself returns sooner',
+        'Count in JavaScript after loading all matching rows, which avoids running a separate COUNT(*) query on the database',
+        'Run the count in a separate HTTP request',
       ],
       answer: 0,
       hints: ['Does the user need the exact number on every page view?'],
@@ -128,10 +128,10 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
       slug: 'quiz-limit-plus-one',
       prompt: 'Why does a keyset endpoint fetch limit + 1 rows but return only limit?',
       options: [
-        'The extra row reveals whether a next page exists, without a COUNT query',
-        'To prefetch the first row of the next page, so the cache can serve it sooner',
-        'Because LIMIT is off by one in SQL and returns one row fewer than was asked for',
-        'To detect duplicate rows at the boundary between two neighbouring pages of results',
+        'The extra row shows whether a next page exists, so the API can return nextCursor or null without a COUNT',
+        'To prefetch the first row of the next page so the cache already holds it when the user clicks the Next button',
+        'Because LIMIT is off by one in SQL',
+        'To detect duplicate rows',
       ],
       answer: 0,
       hints: ['How else would you know that the last page is the last?'],
@@ -228,6 +228,7 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
           const second = plain(mod.pageNewest(db, { limit: 4, cursor: first.next }));
           assert.deepStrictEqual(second.items.map((i) => i.id), [6, 5, 4, 3], 'new rows before the cursor do not shift the page');
           assert.deepStrictEqual(plain(mod.pageNewest(db, { limit: 2, cursor: { createdAt: 500, id: 12 } })).items.map((i) => i.id), [9, 8]);`),
+        t("limit 1 walks through equal timestamps", `${P} let p = plain(mod.pageNewest(db, { limit: 1, cursor: { createdAt: 300, id: 6 } })); assert.deepStrictEqual(p, { items: [{ id: 5, createdAt: 300 }], next: { createdAt: 300, id: 5 } }); p = plain(mod.pageNewest(db, { limit: 1, cursor: p.next })); assert.deepStrictEqual(p.items, [{ id: 4, createdAt: 300 }]); p = plain(mod.pageNewest(db, { limit: 2, cursor: p.next })); assert.deepStrictEqual(p.items.map((i) => i.id), [3, 2]); assert.deepStrictEqual(plain(mod.pageNewest(db, { limit: 5, cursor: { createdAt: 100, id: 1 } })), { items: [], next: null });`),
       ],
       hints: ['Two prepared statements: with and without the cursor predicate.', 'WHERE (created_at, id) < (?, ?) with ORDER BY created_at DESC, id DESC.', 'Slice to limit; next exists when you got limit + 1 rows.'],
       skills: ['pagination'],
@@ -254,6 +255,8 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
             assert.ok(!/TEMP B-TREE/.test(p), 'plan should not sort in a temp B-tree: ' + p);
           }
           assert.deepStrictEqual(db.prepare('SELECT id FROM posts WHERE status = ? ORDER BY created_at DESC, id DESC LIMIT 3').all('published').map((r) => r.id), [9, 8, 6]);`),
+        t("creates exactly one index, on posts", `${P} db.exec(mod.indexSql); assert.deepStrictEqual(db.prepare("SELECT tbl_name FROM sqlite_master WHERE type = 'index' AND sql IS NOT NULL").all().map((r) => r.tbl_name), ['posts']);`),
+        t("keyset results are unchanged by the index", `${P} db.exec(mod.indexSql); const q = 'SELECT id FROM posts WHERE status = ? AND (created_at, id) < (?, ?) ORDER BY created_at DESC, id DESC LIMIT 20'; assert.deepStrictEqual(db.prepare(q).all('published', 500, 8).map((r) => r.id), [6, 4, 3, 1]); assert.deepStrictEqual(db.prepare(q).all('draft', 600, 10).map((r) => r.id), [7, 2]); const plan = db.prepare('EXPLAIN QUERY PLAN ' + q).all('draft', 600, 10).map((r) => r.detail).join(' | '); assert.ok(!/TEMP B-TREE/.test(plan), plan);`),
       ],
       hints: ['Equality columns first, then the sort columns in order.', 'posts(status, created_at, id)'],
       skills: ['schema-design', 'pagination'],
@@ -282,6 +285,8 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
           assert.deepStrictEqual(plain(mod.statusCounts(db)), { draft: 3, published: 6, archived: 0 });
           db.exec('DELETE FROM posts');
           assert.deepStrictEqual(plain(mod.statusCounts(db)), { draft: 0, published: 0, archived: 0 });`),
+        t("unknown statuses are ignored", `${P} db.exec("INSERT INTO posts(id, created_at, status, title) VALUES (20, 1, 'deleted', 'x'), (21, 1, 'deleted', 'y'), (22, 1, 'draft', 'z')"); assert.deepStrictEqual(plain(mod.statusCounts(db)), { draft: 4, published: 6, archived: 1 });`),
+        t("one GROUP BY query", `${P} const sqls = []; const spy = { prepare: (s) => { sqls.push(s); return db.prepare(s); }, exec: (s) => db.exec(s) }; assert.deepStrictEqual(plain(mod.statusCounts(spy)), { draft: 3, published: 6, archived: 1 }); assert.equal(sqls.length, 1, 'one query'); assert.match(sqls[0], /group\\s+by/i);`),
       ],
       hints: ['SELECT status, COUNT(*) AS n FROM posts GROUP BY status', 'Start from an object with all three keys set to 0.'],
       skills: ['sql-aggregation'],
@@ -341,6 +346,7 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
           ${USABLE}
           assert.equal(db.prepare('SELECT comment_count AS n FROM posts WHERE id = 3').get().n, 0, 'the bump was rolled back');
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM comments').get().n, 0);`),
+        t("deleting on one post leaves the others; a miss leaves no open transaction", `${P} const count = (id) => db.prepare('SELECT comment_count AS n FROM posts WHERE id = ?').get(id).n; mod.addComment(db, 1, 'x'); const c = mod.addComment(db, 2, 'y'); assert.equal(mod.deleteComment(db, c), true); assert.deepStrictEqual([count(1), count(2)], [1, 0]); assert.equal(mod.deleteComment(db, 9999), false); db.exec('BEGIN'); db.exec('ROLLBACK');`),
       ],
       hints: ['Do the relative UPDATE first so its changes tell you whether the post exists.', 'DELETE ... RETURNING post_id gives you the post to decrement.'],
       skills: ['sql-transactions', 'schema-design'],
@@ -367,6 +373,8 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
           assert.deepStrictEqual(plain(mod.fixCounterDrift(db)), [1, 4, 8]);
           assert.deepStrictEqual(plain(db.prepare('SELECT id, comment_count FROM posts WHERE comment_count > 0 ORDER BY id').all()), [{ id: 3, comment_count: 2 }, { id: 4, comment_count: 1 }, { id: 8, comment_count: 1 }]);
           assert.deepStrictEqual(plain(mod.fixCounterDrift(db)), [], 'a second run finds nothing');`),
+        t("counts that are too low are fixed too", `${P} db.exec("INSERT INTO comments(post_id, body) VALUES (10, 'a'), (10, 'b'); UPDATE posts SET comment_count = -1 WHERE id = 2"); assert.deepStrictEqual(plain(mod.fixCounterDrift(db)), [2, 10]); assert.deepStrictEqual(plain(db.prepare('SELECT id, comment_count FROM posts WHERE id IN (2, 10) ORDER BY id').all()), [{ id: 2, comment_count: 0 }, { id: 10, comment_count: 2 }]);`),
+        t("one UPDATE ... RETURNING statement", `${P} db.exec("INSERT INTO comments(post_id, body) VALUES (4, 'a'); UPDATE posts SET comment_count = 9 WHERE id = 7"); const sqls = []; const spy = { prepare: (s) => { sqls.push(s); return db.prepare(s); }, exec: (s) => { sqls.push(s); return db.exec(s); } }; assert.deepStrictEqual(plain(mod.fixCounterDrift(spy)), [4, 7]); assert.equal(sqls.length, 1, 'one statement'); assert.match(sqls[0], /^\\s*update/i); assert.match(sqls[0], /returning/i);`),
       ],
       hints: ['A correlated subquery counts comments per post.', 'Repeat it in the WHERE clause so correct rows are not rewritten.'],
       skills: ['sql-aggregation'],
@@ -434,6 +442,7 @@ Line by line: with a cursor, the row-value comparison picks rows strictly "after
           assert.deepStrictEqual(mod.listPosts(db, { status: "published' OR 1=1 --" }), { status: 400, body: { error: 'invalid status' } });
           for (const cursor of ['nope', Buffer.from('[1]').toString('base64url'), Buffer.from('["a",1]').toString('base64url')]) assert.deepStrictEqual(mod.listPosts(db, { cursor }), { status: 400, body: { error: 'invalid cursor' } });
           assert.deepStrictEqual(mod.listPosts(db, { limit: 'x', status: 'bad', cursor: 'bad' }).body.error, 'invalid limit', 'limit is checked first');`),
+        t("leading zeros, archived posts and status with a cursor", `${P} ${ENC} assert.equal(plain(mod.listPosts(db, { limit: '007' })).body.items.length, 7); assert.deepStrictEqual(plain(mod.listPosts(db, { status: 'archived' })).body, { items: [{ id: 5, title: 'E', createdAt: 300 }], nextCursor: null }); assert.deepStrictEqual(plain(mod.listPosts(db, { status: 'published', cursor: enc(300, 6) })).body.items.map((i) => i.id), [4, 3, 1]); assert.equal(plain(mod.listPosts(db, { limit: '100' })).body.items.length, 10);`),
       ],
       hints: [
         'Validate limit, status and cursor in that order, returning 400 early.',
@@ -553,10 +562,10 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
       slug: 'quiz-like-wildcard',
       prompt: "Why can't an ordinary B-tree index on title speed up WHERE title LIKE '%invoice%'?",
       options: [
-        'A B-tree is ordered by the start of the value, and the match could begin anywhere',
-        'LIKE is case-sensitive, and the index stores every title in lower case, so no entry matches',
-        'Indexes only work on numbers; a text column has to be hashed before it can be indexed',
-        'It can; the planner just chooses not to, because a LIKE filter is rarely selective enough to pay off',
+        'A B-tree is ordered by the start of the value; a leading wildcard can match anywhere, so every entry must be checked',
+        'LIKE is case-sensitive',
+        'Indexes only work on numbers',
+        'It can; the planner just chooses not to, because scanning the whole table happens to be cheaper for a table this small',
       ],
       answer: 0,
       hints: ['Think of finding every word containing "voice" in a dictionary.'],
@@ -577,8 +586,8 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
       slug: 'quiz-oltp-olap',
       prompt: 'Finance opens a dashboard that runs SUM/GROUP BY over 2 years of orders on the primary database every morning. Checkout latency spikes at the same time. What is the best first fix?',
       options: [
-        'Serve the dashboard from summary tables, or from a replica or warehouse',
-        'Add an index on every column',
+        'Serve the dashboard from summary tables or a replica, so heavy aggregation does not compete with OLTP traffic on the primary',
+        'Add an index on every column the dashboard filters or groups by, so all the aggregation queries on the primary run fast enough',
         'Ask finance to open the dashboard later',
         'Cache checkout pages',
       ],
@@ -592,9 +601,9 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
       slug: 'quiz-incremental-summary',
       prompt: 'A refresh job updates daily_sales by processing sales with id greater than the stored watermark. What is a limitation of this design?',
       options: [
-        'It only sees new rows: later updates, refunds or deletes of processed sales are missed',
-        'It processes every row of the sales table on every run, so the job slows down as the table grows',
-        'It cannot handle more than one sale per day, because the watermark stores only one id per date',
+        'It only sees new rows: later updates, refunds or deletes of processed sales are missed unless recorded as new rows',
+        'It processes every row on every run',
+        'It cannot handle more than one sale per day, because the watermark only stores the date of the last processed row',
         'Watermarks only work with UUID primary keys',
       ],
       answer: 0,
@@ -703,6 +712,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           ix.remove(42);
           ix.add(10, 'invoice'); ix.add(3, 'Invoice!');
           assert.deepStrictEqual(ix.search('invoice'), [3, 10], 'numeric order');`),
+        t("punctuation, digits and repeated words", "const ix = mod.createIndex(); ix.add(1, 'go go go'); ix.add(2, 'v2 release-notes'); assert.deepStrictEqual(ix.search('go'), [1]); assert.deepStrictEqual(ix.search('release, NOTES!'), [2]); assert.deepStrictEqual(ix.search('v2'), [2]); ix.remove(1); assert.deepStrictEqual(ix.search('go'), []); assert.deepStrictEqual(ix.search('a b'), []);"),
       ],
       hints: ['Keep two maps: term → Set of ids, and id → its terms (needed for removal).', 'add() should call remove(id) first.', 'Intersect starting from the smallest posting list.'],
       skills: ['data-transformation', 'system-design'],
@@ -759,6 +769,8 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           assert.deepStrictEqual(plain(mod.searchPosts(db, 'on the')), []);
           assert.deepStrictEqual(plain(mod.searchPosts(db, "x') OR 1=1 --")), []);
           assert.equal(db.prepare('SELECT body FROM posts WHERE id = 1').get().body, 'Fixed: signup works');`),
+        t("repeated words in a post", `${withSchema('CREATE TABLE posts(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE search_terms(term TEXT NOT NULL, post_id INTEGER NOT NULL REFERENCES posts(id), PRIMARY KEY(term, post_id));')} mod.indexPost(db, 1, 'bug bug fix'); mod.indexPost(db, 2, 'fix'); assert.deepStrictEqual(plain(mod.searchPosts(db, 'bug fix')), [1]); assert.deepStrictEqual(plain(mod.searchPosts(db, 'fix')), [1, 2]); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM search_terms WHERE post_id = 1').get().n, 2);`),
+        t("a failed re-index keeps the old post and terms", `${withSchema('CREATE TABLE posts(id INTEGER PRIMARY KEY, body TEXT NOT NULL); CREATE TABLE search_terms(term TEXT NOT NULL, post_id INTEGER NOT NULL REFERENCES posts(id), PRIMARY KEY(term, post_id));')} mod.indexPost(db, 1, 'alpha beta'); db.exec("CREATE TRIGGER no_terms BEFORE INSERT ON search_terms BEGIN SELECT RAISE(ABORT, 'terms locked'); END"); assert.throws(() => mod.indexPost(db, 1, 'gamma'), /terms locked/); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.equal(db.prepare('SELECT body FROM posts WHERE id = 1').get().body, 'alpha beta'); assert.deepStrictEqual(plain(mod.searchPosts(db, 'alpha')), [1]);`),
       ],
       hints: ['Delete old terms before inserting new ones, inside the transaction.', "Build one '?' placeholder per token; bind the tokens and then the count."],
       skills: ['sql-aggregation', 'injection-defense'],
@@ -797,6 +809,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           assert.throws(() => mod.recordSale(db, { id: 2, day: '2026-10-01', amount: 0 }), /CHECK/);
           ${USABLE}
           assert.deepStrictEqual(plain(db.prepare('SELECT orders, revenue FROM daily_sales').get()), { orders: 1, revenue: 100 });`),
+        t("revenue and orders add up per day", `${withSchema(SALES_SQL)} for (const [id, day, amount] of [[1, 'd1', 5], [2, 'd2', 7], [3, 'd1', 11], [4, 'd1', 1]]) mod.recordSale(db, { id, day, amount }); assert.deepStrictEqual(plain(db.prepare('SELECT day, orders, revenue FROM daily_sales ORDER BY day').all()), [{ day: 'd1', orders: 3, revenue: 17 }, { day: 'd2', orders: 1, revenue: 7 }]); assert.equal(db.prepare('SELECT COUNT(*) AS n FROM sales').get().n, 4);`),
       ],
       hints: ['Insert the sale first so a duplicate id fails before the summary moves.', 'ON CONFLICT(day) DO UPDATE SET orders = orders + 1, revenue = revenue + excluded.revenue'],
       skills: ['sql-transactions', 'sql-aggregation'],
@@ -858,6 +871,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           assert.equal(db.prepare('SELECT COUNT(*) AS n FROM summary_state').get().n, 0, 'watermark not advanced');
           db.exec('DROP TRIGGER no_more');
           assert.equal(mod.refreshSummary(db), 1);`),
+        t("the watermark is the highest id across all days", `${withSchema(SUMMARY_SQL)} db.exec("INSERT INTO sales VALUES (10, 'd1', 5), (4, 'd2', 3), (6, 'd1', 1)"); assert.equal(mod.refreshSummary(db), 3); assert.equal(db.prepare('SELECT last_id FROM summary_state').get().last_id, 10); assert.deepStrictEqual(plain(db.prepare('SELECT day, orders, revenue FROM daily_sales ORDER BY day').all()), [{ day: 'd1', orders: 2, revenue: 6 }, { day: 'd2', orders: 1, revenue: 3 }]);`),
       ],
       hints: ['GROUP BY day with COUNT, SUM and MAX(id).', 'Upsert adding excluded.orders and excluded.revenue.', 'Advance the watermark in the same transaction.'],
       skills: ['sql-aggregation', 'sql-transactions'],
@@ -886,6 +900,8 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           ]);
           assert.equal(mod.topDays(db, 10).length, 5);
           assert.deepStrictEqual(plain(mod.topDays(db, 0)), []);`),
+        t("average order rounds half up", `${withSchema("CREATE TABLE daily_sales(day TEXT PRIMARY KEY, orders INTEGER NOT NULL, revenue INTEGER NOT NULL)")} db.exec("INSERT INTO daily_sales VALUES ('a', 2, 5), ('b', 2, 7), ('c', 3, 10)"); assert.deepStrictEqual(plain(mod.topDays(db, 3)).map((d) => [d.day, d.avgOrder]), [['c', 3], ['b', 4], ['a', 3]]);`),
+        t("ties on revenue go to the earlier day", `${withSchema("CREATE TABLE daily_sales(day TEXT PRIMARY KEY, orders INTEGER NOT NULL, revenue INTEGER NOT NULL)")} db.exec("INSERT INTO daily_sales VALUES ('2026-01-10', 1, 100), ('2026-01-02', 4, 100), ('2026-01-05', 1, 50)"); assert.deepStrictEqual(plain(mod.topDays(db, 2)).map((d) => d.day), ['2026-01-02', '2026-01-10']); assert.equal(mod.topDays(db, 10).length, 3);`),
       ],
       hints: ['ORDER BY revenue DESC, day ASC LIMIT ?', 'Compute avgOrder in JS with Math.round.'],
       skills: ['sql-aggregation'],
@@ -956,6 +972,7 @@ Lower-casing makes search case-insensitive; splitting on non-alphanumerics handl
           assert.deepStrictEqual(ix.search('inv'), []);
           assert.deepStrictEqual(ix.search('rec'), [{ id: 5, score: 1 }]);
           assert.deepStrictEqual(ix.search('final invoice'), []);`),
+        t("the last word is a prefix even when it is whole; query words dedupe", "const ix = mod.createRankedIndex(); ix.add(1, 'shoe shoes'); ix.add(2, 'shoe'); assert.deepStrictEqual(ix.search('shoe'), [{ id: 1, score: 2 }, { id: 2, score: 1 }]); assert.deepStrictEqual(ix.search('shoe shoe'), [{ id: 1, score: 2 }, { id: 2, score: 1 }]); assert.deepStrictEqual(ix.search('shoes shoe'), [{ id: 1, score: 3 }]);"),
       ],
       hints: [
         'Store a term-frequency Map per document; add() simply replaces it.',

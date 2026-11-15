@@ -1,0 +1,1070 @@
+{
+  "tracks": {
+    "core": [
+      {
+        "id": "immutability",
+        "title": "Copy vs alias: update without mutating",
+        "statement": "Assigning an object or array copies the reference, not the value, so two variables can alias one object. Spread and Object.assign copy one level only. Code that \"returns a new list\" must not change its input. In a CRUD app a mutated cached record or React state object leaks edits into other screens and skips re-renders; the classic bug is sort() or push() on props or state.",
+        "taughtIn": "arrays-objects (copy lessons); stated first in js-fundamentals/values/variables",
+        "retag": {
+          "query": "/\\bmutat|\\balias|same reference|shallow copy|structuredclone|deep copy|copy of the (array|object)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 383
+        },
+        "newIdNeeded": false,
+        "notes": "514 tagged active in 59 courses; 383 untagged keyword matches (tagging gap 56%). Job-ready path: first tagged in js-fundamentals; tagged in 28 of 29 later path courses; longest gap 1 courses."
+      },
+      {
+        "id": "async-error-handling",
+        "title": "Async failures: await, rejections, Promise.all",
+        "statement": "A try/catch only catches a rejection you await inside it. A promise nobody awaits or catches becomes an unhandled rejection, which crashes a Node process by default since Node 15. Promise.all rejects on the first failure while the other operations keep running; use allSettled when every result matters. The classic bug is calling an async save without await and reporting success.",
+        "taughtIn": "async-js/foundations/async-await; async-js/patterns/error-handling-async",
+        "retag": {
+          "query": "/unhandled ?(promise )?rejection|promise\\.all(settled)?`?[\\s\\S]{0,120}(reject|fail)|(forgot|forgetting|missing) (the |an )?`?await|floating promise|fail-fast/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 65
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 52 active exercises carry it only through proxy tags (async-control-flow, error-handling) plus the keyword; 65 match the keyword (60 gradable). Job-ready path: first tagged in async-js; tagged in 6 of 26 later path courses; longest gap 11 courses."
+      },
+      {
+        "id": "crud-validation",
+        "title": "Validate input at the trust boundary",
+        "statement": "Everything from a client (body, query, params, headers, cookies) is untrusted until the server checks it, no matter what the form allowed. Validate shape, types and ranges at the boundary, reject with a 400 or 422 listing the fields, and pass only the validated, allowlisted fields inward. Client-side checks are for user experience only; the classic bug is trusting a role or price field sent in the body.",
+        "taughtIn": "security-auth/input-validation/allowlist-validation; api-design/validation-contracts/schema-validation",
+        "retag": {
+          "query": "/validat|untrusted|req\\.body|trust boundary|sanitiz/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 669
+        },
+        "newIdNeeded": false,
+        "notes": "590 tagged active in 62 courses; 669 untagged keyword matches (tagging gap 69%). Job-ready path: first tagged in js-fundamentals; tagged in 27 of 29 later path courses; longest gap 2 courses."
+      },
+      {
+        "id": "injection-defense",
+        "title": "Parameterized queries, never string-built SQL",
+        "statement": "Pass every client-supplied value to SQL as a bound parameter (a ? or $1 placeholder), never by concatenating or templating it into the query text. Placeholders cannot bind identifiers, so column names for sorting must come from an allowlist. Escaping by hand is fragile. The classic bug is a search or login query built with a template string, which lets one quote character rewrite the query.",
+        "taughtIn": "sql-data/queries/select-basics; security-auth/classic-vulns/sql-injection",
+        "retag": {
+          "query": "/sql injection|parameteri[sz]|placeholder|bound param|injection/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 174
+        },
+        "newIdNeeded": false,
+        "notes": "259 tagged active in 25 courses; 174 untagged keyword matches (tagging gap 61%). Job-ready path: first tagged in sql-data; tagged in 8 of 18 later path courses; longest gap 3 courses."
+      },
+      {
+        "id": "sql-transactions",
+        "title": "Transactions around multi-statement writes",
+        "statement": "When one user action needs several writes (create an order and its lines, move money between two rows), wrap them in one transaction so they commit together or roll back together. Without it, a crash or thrown error between statements leaves half-written data. Keep transactions short and do no network calls inside them. The classic bug is an early return or exception that skips the rollback.",
+        "taughtIn": "fullstack-crud/data-layer/transactions-and-consistency",
+        "retag": {
+          "query": "/\\btransaction|\\bbegin\\b[\\s\\S]{0,80}commit|rollback|all or nothing|atomic(ally)?\\b/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 429
+        },
+        "newIdNeeded": false,
+        "notes": "260 tagged active in 25 courses; 429 untagged keyword matches (tagging gap 66%). Job-ready path: first tagged in sql-data; tagged in 6 of 18 later path courses; longest gap 6 courses."
+      },
+      {
+        "id": "error-contracts",
+        "title": "One error shape, honest status codes",
+        "statement": "Every endpoint should fail the same way: a stable JSON shape (a machine-readable code, a message, field errors) with a status that matches the cause, such as 400 for bad input, 401 or 403 for auth, 404, 409 for conflicts and 500 for bugs. Clients branch on the code, not on message text. Unknown errors become a generic 500 that leaks no stack trace or SQL.",
+        "taughtIn": "express-api/handlers/error-responses; api-design/error-contracts/error-envelopes",
+        "retag": {
+          "query": "/error (shape|contract|envelope|body|response|format)|\\{ ?error:|consistent error|problem\\+json/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 158
+        },
+        "newIdNeeded": false,
+        "notes": "120 tagged active in 16 courses; 158 untagged keyword matches (tagging gap 72%). Job-ready path: first tagged in errors-modules; tagged in 11 of 25 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "http-semantics",
+        "title": "Methods, status codes, safe and idempotent verbs",
+        "statement": "GET and HEAD must not change state; PUT and DELETE are idempotent, so repeating them leaves the server in the same state, while POST is not. Idempotency is about state, not the status code: a repeated DELETE may answer 204 or 404. Use 201 with a Location for creates. Caches, proxies and retry logic rely on these rules, so a GET that deletes or a non-idempotent PUT breaks them.",
+        "taughtIn": "http-rest/http/methods-and-semantics",
+        "retag": {
+          "query": "/idempotent method|safe method|status code|\\b(201|204|404|409|422)\\b|http method/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 290
+        },
+        "newIdNeeded": false,
+        "notes": "446 tagged active in 33 courses; 290 untagged keyword matches (tagging gap 60%). Job-ready path: first tagged in js-fundamentals; tagged in 11 of 29 later path courses; longest gap 8 courses."
+      },
+      {
+        "id": "derived-state",
+        "title": "One owner per piece of state; derive the rest",
+        "statement": "Store the minimal state and compute everything else during render: keep the selected id, not a copy of the selected object; compute totals and filtered lists instead of storing them. Each piece of state has one owner, lifted to the nearest common parent of the components that need it. Duplicated state drifts: the classic bug is an edited item that still shows its old title in a second, stale copy.",
+        "taughtIn": "react-fundamentals/lists-and-state-concepts/state-thinking",
+        "retag": {
+          "query": "/derived? state|derive[ds]? (it|from|during)|single source of truth|lift(ing)? state|duplicat(ed|ing) state|compute (it )?during render/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 91
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 11 active exercises carry it only through proxy tags (react-rendering, reducers, state-management) plus the keyword; 91 match the keyword (75 gradable). Job-ready path: first tagged in react-fundamentals; tagged in 4 of 16 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "effect-cleanup",
+        "title": "Effect cleanup and stale-response guards",
+        "statement": "An effect that subscribes, starts a timer or fetches must return a cleanup, which React runs before the effect re-runs and on unmount. For fetches, the cleanup aborts the request (AbortController) or sets an ignore flag, so a slow older response cannot overwrite a newer one. The classic bug is typing in a search box and seeing results for an earlier query arrive last and win.",
+        "taughtIn": "react-state/effects-and-data/cleanup-and-lifecycle; react-state/effects-and-data/fetch-lifecycle",
+        "retag": {
+          "query": "/useeffect[\\s\\S]{0,400}(return \\(\\) =>|cleanup|abort|ignore|cancel)|abortcontroller|stale (response|request|result)|out-of-order (response|result)|race condition/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 74
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 37 active exercises carry it only through proxy tags (async-control-flow, react-rendering, state-management) plus the keyword; 74 match the keyword (64 gradable). Job-ready path: first tagged in async-js; tagged in 2 of 26 later path courses; longest gap 12 courses."
+      },
+      {
+        "id": "type-narrowing",
+        "title": "Treat external data as unknown and narrow it",
+        "statement": "Data from JSON.parse, fetch, request bodies or storage has no trustworthy type: type it as unknown and narrow it with checks (typeof, in, Array.isArray, a type guard or a schema) before use. A cast such as `as User` only silences the compiler and checks nothing at runtime. The classic bug is a typed response that is really an error object, failing far from the boundary.",
+        "taughtIn": "ts-basics/unions-narrowing/narrowing",
+        "retag": {
+          "query": "/\\bunknown\\b|type guard|narrow|value is \\w+/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 901
+        },
+        "newIdNeeded": false,
+        "notes": "164 tagged active in 18 courses; 901 untagged keyword matches (tagging gap 90%). Job-ready path: first tagged in js-fundamentals; tagged in 10 of 29 later path courses; longest gap 8 courses."
+      }
+    ],
+    "crud-craft": [
+      {
+        "id": "patch-semantics",
+        "title": "PATCH: absent vs null vs a value",
+        "statement": "In a partial update each field has three states: absent means keep the stored value, null means clear it (if the field may be empty), and a value means validate and set it. PUT replaces the whole representation, so missing fields reset. Server-owned fields such as id and createdAt are never writable. The classic bug is `{ ...existing, ...body }` letting undefined or forbidden fields overwrite stored data.",
+        "taughtIn": "crud-updates/patch-semantics/absent-null-value",
+        "retag": {
+          "query": "/partial update|merge patch|\\bpatch\\b[\\s\\S]{0,150}(undefined|absent|omitted)|absent (field|key)s?[\\s\\S]{0,60}(leave|keep|unchanged)|null (clears|means clear)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 48
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 21 active exercises carry it only through proxy tags (http-semantics, crud-validation) plus the keyword; 48 match the keyword (41 gradable). Job-ready path: first tagged in express-api; tagged in 5 of 19 later path courses; longest gap 9 courses."
+      },
+      {
+        "id": "lost-updates",
+        "title": "Prevent lost updates with versions or If-Match",
+        "statement": "Two users who load the same record and both save will silently overwrite each other unless the write checks what it read. Carry a version (or ETag) with the record and write with `WHERE id = ? AND version = ?`; zero rows changed means someone else won, so answer 409 or 412 and let the user merge. A transaction alone does not stop this, because the read happened in an earlier request.",
+        "taughtIn": "fullstack-crud/data-layer/transactions-and-consistency",
+        "retag": {
+          "query": "/lost update|if-match|\\betag\\b|\\b412\\b|precondition failed|optimistic (lock|concurrency)|version (column|mismatch|check)|stale write/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 118
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 39 active exercises carry it only through proxy tags (consistency, data-integrity, sql-transactions) plus the keyword; 118 match the keyword (108 gradable). Job-ready path: first tagged in fullstack-crud; tagged in 4 of 11 later path courses; longest gap 6 courses."
+      },
+      {
+        "id": "optimistic-updates",
+        "title": "Optimistic UI with rollback",
+        "statement": "An optimistic update shows the change before the server confirms it, so the UI feels instant. Keep the previous state, apply the change, send the request, and on failure roll back and tell the user; on success reconcile with the server response (real id, timestamps). The classic bugs are no rollback, so the screen shows data the server never saved, and a late failure undoing a newer edit.",
+        "taughtIn": "fullstack-crud/integration/optimistic-ui-sync",
+        "retag": {
+          "query": "/optimistic(ally)? (update|ui|insert|delete|toggle|add|remove)|roll ?back (the )?(ui|list|state|optimistic)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 20
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 7 active exercises carry it only through proxy tags (state-management) plus the keyword; 20 match the keyword (17 gradable). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "pagination",
+        "title": "Offset vs keyset pagination and a stable order",
+        "statement": "Every page query needs a total order: sort by the requested column plus a unique tie-breaker such as id, or rows with equal values shuffle between pages. OFFSET is simple but slow on deep pages and skips or repeats rows when data changes underneath. Keyset (cursor) pagination continues after the last row seen, `WHERE (created_at, id) < (?, ?)`, and stays fast and stable.",
+        "taughtIn": "api-design/pagination-filtering/cursor-pagination",
+        "retag": {
+          "query": "/paginat|keyset|cursor|next ?page|tie-?break/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 210
+        },
+        "newIdNeeded": false,
+        "notes": "238 tagged active in 34 courses; 210 untagged keyword matches (tagging gap 59%). Job-ready path: first tagged in arrays-objects; tagged in 12 of 28 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "sort-filter-allowlist",
+        "title": "Allowlist sort and filter fields",
+        "statement": "Sort columns, sort directions and filter fields arrive as strings from the URL, and SQL placeholders cannot bind identifiers. Map each allowed public name to a known column through an allowlist, reject anything else with a 400, and bind only the filter values. The classic bug is `ORDER BY ${req.query.sort}`, which is SQL injection, and a close second is letting clients filter on unindexed or private columns.",
+        "taughtIn": "api-design/pagination-filtering/sorting-filtering",
+        "retag": {
+          "query": "/(sort|order|filter)[\\s\\S]{0,60}allow-?list|allow-?list[\\s\\S]{0,60}(sort|column|field)|order by \\$\\{|sortable (column|field)|unknown sort (field|key|column)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 33
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 19 active exercises carry it only through proxy tags (injection-defense, crud-validation) plus the keyword; 33 match the keyword (30 gradable). Job-ready path: first tagged in errors-modules; tagged in 7 of 25 later path courses; longest gap 13 courses."
+      },
+      {
+        "id": "soft-delete",
+        "title": "Soft delete, undo and restore",
+        "statement": "A soft delete sets deleted_at instead of removing the row, which makes undo, trash views and audit possible. Every read path must then exclude deleted rows by default: lists, counts, search, joins and unique checks. Restores must check ownership and a time window, and a job eventually purges old rows. The classic bug is a soft-deleted row still blocking a unique name or appearing in a count.",
+        "taughtIn": "data-access/transactions-lifecycle/soft-deletes-scopes; crud-lists/row-edits/undo-delete",
+        "retag": {
+          "query": "/soft[- ]delet|deleted_at|tombstone|restore (a|the) deleted|undo (the |a )?delete/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 86
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 22 active exercises carry it only through proxy tags (data-integrity, schema-design) plus the keyword; 86 match the keyword (80 gradable). Job-ready path: first tagged in data-access; tagged in 0 of 6 later path courses; longest gap 6 courses."
+      },
+      {
+        "id": "data-integrity",
+        "title": "Let the database enforce integrity",
+        "statement": "Application checks race; constraints do not. Declare NOT NULL, UNIQUE, CHECK and FOREIGN KEY constraints so the database rejects bad rows even when two requests run at once, then map the constraint error to a 409 or 422. Choose ON DELETE behaviour (RESTRICT, CASCADE, SET NULL) deliberately. The classic bug is check-then-insert for uniqueness, which lets two concurrent sign-ups create duplicate accounts.",
+        "taughtIn": "sql-data/mutations-and-modeling/constraints-and-integrity",
+        "retag": {
+          "query": "/foreign key|unique constraint|not null|on delete (cascade|restrict|set null)|check constraint|referential/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 331
+        },
+        "newIdNeeded": false,
+        "notes": "102 tagged active in 10 courses; 331 untagged keyword matches (tagging gap 91%). Job-ready path: first tagged in fullstack-crud; tagged in 4 of 11 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "idempotency",
+        "title": "Idempotent writes and safe retries",
+        "statement": "Networks fail after the server acted but before the client heard back, so clients retry and users double-click. Make retried writes harmless: the client sends an idempotency key, the server stores the key with the first result and replays that result for repeats, and a unique constraint backs it up. The classic bug is a retry on a timeout that charges a card or creates an order twice.",
+        "taughtIn": "http-rest/http/methods-and-semantics; api-design (idempotency keys)",
+        "retag": {
+          "query": "/idempoten|double[- ](submit|charge|click)|safe to retry/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 189
+        },
+        "newIdNeeded": false,
+        "notes": "248 tagged active in 35 courses; 189 untagged keyword matches (tagging gap 54%). Job-ready path: first tagged in arrays-objects; tagged in 12 of 28 later path courses; longest gap 6 courses."
+      }
+    ],
+    "code-reading": [
+      {
+        "id": "code-reading",
+        "title": "Trace data flow through unfamiliar code",
+        "statement": "Read unfamiliar code from an entry point (a route, a handler, a test) and follow one value through it: where it comes from, what changes it, and where it goes. Write down the shapes you see and the invariants the code relies on before judging it. Skimming file by file without a question is slow. The classic miss is reading the happy path and never the branch that actually runs.",
+        "taughtIn": "code-reading/strategies/names-and-data-flow; code-reading/strategies/entry-points",
+        "retag": {
+          "query": "/\\btrace\\b|step through|follow the (value|data)|call graph|code map|entry point/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 181
+        },
+        "newIdNeeded": false,
+        "notes": "330 tagged active in 10 courses; 181 untagged keyword matches (tagging gap 75%). Job-ready path: first tagged in crud-updates; tagged in 2 of 2 later path courses; longest gap 0 courses."
+      },
+      {
+        "id": "reading-errors",
+        "title": "Read the error and stack trace first",
+        "statement": "An error message names what failed and the stack trace shows where it was created: read the message, then the top frames that are in your own code, then the value involved (which variable was undefined, which line). Library frames below usually only show how you got there. The classic mistake is guessing from the symptom, or reading only the last line of a long log instead of the first error.",
+        "taughtIn": "debugging-craft/errors-traces/stack-traces (optional on job-ready)",
+        "retag": {
+          "query": "/stack trace|stack frame|top frame|typeerror: cannot read|read the (error|stack)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 61
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 34 active exercises carry it only through proxy tags (debugging, error-handling) plus the keyword; 61 match the keyword (57 gradable). Job-ready path: first tagged in js-fundamentals; tagged in 9 of 29 later path courses; longest gap 9 courses."
+      },
+      {
+        "id": "debugging-loop",
+        "title": "Reproduce, hypothesize, change one thing",
+        "statement": "Debug with a loop, not guesses: reproduce the failure reliably and make the case small, state one hypothesis about the cause, test it with one change or one log line, and keep notes. When it worked before, bisect between a good and a bad version. A minimal repro also becomes the regression test. The classic mistake is changing several things at once and never learning which one fixed it.",
+        "taughtIn": "debugging-craft/debugging-loop/minimal-repro",
+        "retag": {
+          "query": "/reproduc|hypothes|bisect|minimal (repro|case)|root cause/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 161
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 0 active exercises carry it only through proxy tags (none) plus the keyword; 161 match the keyword (123 gradable). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "reading-tests",
+        "title": "Read the tests to learn the contract",
+        "statement": "Tests are executable documentation of what the code is supposed to do: their names list the behaviours, their setup shows how the unit is built, and their assertions show the contract, including edge cases nobody wrote down. Read them before changing a module, and run them before and after. The classic mistake is changing behaviour a test pinned on purpose and then editing the test to match.",
+        "taughtIn": "code-reading/tests-and-features/reading-tests",
+        "retag": {
+          "query": "/read(ing)? the tests?|tests? (as|are) (documentation|the spec)|what (does|do) (this|these) tests?|from the tests/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 21
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 0 active exercises carry it only through proxy tags (none) plus the keyword; 21 match the keyword (21 gradable). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "immutability",
+        "title": "Copy vs alias bugs in real code",
+        "statement": "Assigning an object or array copies the reference, not the value, so two variables can alias one object. Spread and Object.assign copy one level only. Code that \"returns a new list\" must not change its input. In a CRUD app a mutated cached record or React state object leaks edits into other screens and skips re-renders; the classic bug is sort() or push() on props or state.",
+        "taughtIn": "read-js/trace-state/references",
+        "retag": {
+          "query": "/\\bmutat|\\balias|same reference|shallow copy|structuredclone|deep copy|copy of the (array|object)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 383
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. 514 tagged active in 59 courses; 383 untagged keyword matches (tagging gap 56%). Job-ready path: first tagged in js-fundamentals; tagged in 28 of 29 later path courses; longest gap 1 courses."
+      },
+      {
+        "id": "async-error-handling",
+        "title": "Missing await and lost errors in real code",
+        "statement": "A try/catch only catches a rejection you await inside it. A promise nobody awaits or catches becomes an unhandled rejection, which crashes a Node process by default since Node 15. Promise.all rejects on the first failure while the other operations keep running; use allSettled when every result matters. The classic bug is calling an async save without await and reporting success.",
+        "taughtIn": "read-js/async-order/async-bugs",
+        "retag": {
+          "query": "/unhandled ?(promise )?rejection|promise\\.all(settled)?`?[\\s\\S]{0,120}(reject|fail)|(forgot|forgetting|missing) (the |an )?`?await|floating promise|fail-fast/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 65
+        },
+        "newIdNeeded": true,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. New id. Today 52 active exercises carry it only through proxy tags (async-control-flow, error-handling) plus the keyword; 65 match the keyword (60 gradable). Job-ready path: first tagged in async-js; tagged in 6 of 26 later path courses; longest gap 11 courses."
+      }
+    ],
+    "frontend": [
+      {
+        "id": "semantic-html",
+        "title": "Semantic elements and accessible names",
+        "statement": "Use the native element for the job: button for actions, a for navigation, label for inputs, headings and landmarks for structure. Native elements bring role, focus, keyboard behaviour and an accessible name for free; a clickable div brings none of them. Every control needs a name a screen reader can announce. The classic bug is an icon-only button with no text or aria-label.",
+        "taughtIn": "web-a11y-html/semantic-structure/landmarks-headings",
+        "retag": {
+          "query": "/semantic (html|element|markup)|accessible name|screen reader|landmark|native (button|element)|<button|<label/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 82
+        },
+        "newIdNeeded": false,
+        "notes": "30 tagged active in 1 courses; 82 untagged keyword matches (tagging gap 86%). Job-ready path: first tagged in web-a11y-html; tagged in 0 of 15 later path courses; longest gap 15 courses."
+      },
+      {
+        "id": "focus-management",
+        "title": "Keyboard access and focus management",
+        "statement": "Everything a mouse can do must work from the keyboard, in a sensible tab order, with a visible focus indicator. When the UI changes under the user, move focus on purpose: into a dialog when it opens and back to the trigger when it closes, to an error summary after a failed submit, and to the new page heading after navigation. The classic bug is a modal that keyboard users cannot leave.",
+        "taughtIn": "web-a11y-html/aria-keyboard/keyboard-live-regions; forms-ux/error-ux/accessible-errors",
+        "retag": {
+          "query": "/focus (management|trap|order|ring|moves|returns)|tabindex|keyboard (user|access|navigation|only|support)|\\.focus\\(\\)|focus-visible/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 20
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 15 active exercises carry it only through proxy tags (aria, a11y-audit, dom-events) plus the keyword; 20 match the keyword (18 gradable). Job-ready path: first tagged in web-a11y-html; tagged in 0 of 15 later path courses; longest gap 15 courses."
+      },
+      {
+        "id": "accessible-forms",
+        "title": "Labelled inputs and announced errors",
+        "statement": "Each input needs a programmatic label (a label element tied by for/id, or wrapping it); a placeholder is not a label. Validation errors should be text tied to the field with aria-describedby, the field marked aria-invalid, and the failure announced (an error summary or a live region), not shown only in red. The classic bug is a form that silently refuses to submit for screen-reader users.",
+        "taughtIn": "web-a11y-html/forms/labels-groups; forms-ux/error-ux/accessible-errors",
+        "retag": {
+          "query": "/aria-describedby|aria-invalid|<label|role=\"alert\"|aria-live/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 25
+        },
+        "newIdNeeded": false,
+        "notes": "24 tagged active in 2 courses; 25 untagged keyword matches (tagging gap 64%). Job-ready path: first tagged in web-a11y-html; tagged in 1 of 15 later path courses; longest gap 9 courses."
+      },
+      {
+        "id": "html-escaping",
+        "title": "Escape output; never innerHTML user data",
+        "statement": "Any user-controlled string rendered into a page must be escaped for the exact context it lands in (text, attribute, URL). textContent and JSX text escape for you; innerHTML, dangerouslySetInnerHTML and href values built from user input do not. Cross-site scripting runs the attacker's script with the victim's session. The classic bug is rendering a comment or username with innerHTML, or allowing `javascript:` links.",
+        "taughtIn": "web-a11y-html/escaping/text-attribute-escaping",
+        "retag": {
+          "query": "/\\bxss\\b|innerhtml|dangerouslysetinnerhtml|escape (html|output)|textcontent|cross-site scripting/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 29
+        },
+        "newIdNeeded": false,
+        "notes": "19 tagged active in 2 courses; 29 untagged keyword matches (tagging gap 91%). Job-ready path: first tagged in web-a11y-html; tagged in 0 of 15 later path courses; longest gap 15 courses."
+      },
+      {
+        "id": "css-layout",
+        "title": "Flexbox, grid and responsive layout",
+        "statement": "Use flexbox for one-dimensional rows or columns and grid for two-dimensional page and card layouts. Let content size itself (min-width: 0, minmax, flex-wrap) and use media or container queries to change layout at breakpoints, starting from the narrow screen. Set box-sizing: border-box. The classic bugs are fixed pixel widths that overflow on phones and flex items that refuse to shrink below their content.",
+        "taughtIn": "css-layout/flexbox/flex-axes",
+        "retag": {
+          "query": "/flexbox|display: ?flex|display: ?grid|grid-template|media query|@media|box-sizing|box model/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 0
+        },
+        "newIdNeeded": false,
+        "notes": "170 tagged active in 1 courses; 0 untagged keyword matches (tagging gap 0%). Job-ready path: first tagged in css-layout; tagged in 0 of 14 later path courses; longest gap 14 courses."
+      },
+      {
+        "id": "dom-events",
+        "title": "Event propagation and delegation",
+        "statement": "Most DOM events bubble from the target up through its ancestors, so one listener on a list container can handle clicks on every row, including rows added later (delegation, using event.target.closest). preventDefault stops the browser action; stopPropagation stops bubbling and breaks other listeners, so use it rarely. focus and blur do not bubble; use focusin and focusout. The classic bug is listeners attached per row that leak.",
+        "taughtIn": "dom-browser/events/propagation; dom-browser/events/delegation",
+        "retag": {
+          "query": "/bubbl|event propagation|delegat|addeventlistener|stoppropagation|event\\.target/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 51
+        },
+        "newIdNeeded": false,
+        "notes": "72 tagged active in 3 courses; 51 untagged keyword matches (tagging gap 55%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "server-state-cache",
+        "title": "Server state is a cache: invalidate after writes",
+        "statement": "Data fetched from the server is a cached copy that goes stale, not client state you own. Key each cached query by everything it depends on, and after a successful mutation invalidate or update every query the write affects (the list, the detail, the counts). Copying fetched data into local state breaks this. The classic bug is creating an item and still seeing the old list until a full reload.",
+        "taughtIn": "client-state/server-cache/invalidation",
+        "retag": {
+          "query": "/invalidat(e|ion)[\\s\\S]{0,60}(query|cache|list)|refetch|stale-while-revalidate|server state|query key|revalidat/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 160
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 85 active exercises carry it only through proxy tags (state-management, caching) plus the keyword; 160 match the keyword (139 gradable). Job-ready path: first tagged in functions-deep; tagged in 6 of 27 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "effect-cleanup",
+        "title": "Effect cleanup and stale-response guards",
+        "statement": "An effect that subscribes, starts a timer or fetches must return a cleanup, which React runs before the effect re-runs and on unmount. For fetches, the cleanup aborts the request (AbortController) or sets an ignore flag, so a slow older response cannot overwrite a newer one. The classic bug is typing in a search box and seeing results for an earlier query arrive last and win.",
+        "taughtIn": "react-state/effects-and-data/fetch-lifecycle",
+        "retag": {
+          "query": "/useeffect[\\s\\S]{0,400}(return \\(\\) =>|cleanup|abort|ignore|cancel)|abortcontroller|stale (response|request|result)|out-of-order (response|result)|race condition/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 74
+        },
+        "newIdNeeded": true,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. New id. Today 37 active exercises carry it only through proxy tags (async-control-flow, react-rendering, state-management) plus the keyword; 74 match the keyword (64 gradable). Job-ready path: first tagged in async-js; tagged in 2 of 26 later path courses; longest gap 12 courses."
+      },
+      {
+        "id": "url-state",
+        "title": "Keep shareable UI state in the URL",
+        "statement": "Filters, search terms, sort order, page and the selected tab belong in the URL (path or query string) when a user would expect to share, bookmark or go Back to them. Read them from the URL on load, write them with replace for typing and push for real navigation, and validate them like any input. The classic bug is a filtered list that resets on refresh or when the Back button is pressed.",
+        "taughtIn": "dom-browser/network-routing/urls-routing; read-react/crud-search/search-url",
+        "retag": {
+          "query": "/urlsearchparams|usesearchparams|search ?params|query string[\\s\\S]{0,80}(state|filter|page|share)|deep link|url (as|is) (the )?(state|source)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 86
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 0 active exercises carry it only through proxy tags (state-management) plus the keyword; 86 match the keyword (83 gradable). Never tagged in a job-ready path course."
+      }
+    ],
+    "backend": [
+      {
+        "id": "authorization",
+        "title": "Authorize every query, not just the login",
+        "statement": "Authentication says who the caller is; authorization decides what they may touch, and it must be checked on every request for every record. Scope queries by the authenticated identity (`WHERE id = ? AND owner_id = ?`), never by an id the client sent, and return 404 rather than revealing other users' records. The classic bug, IDOR, is changing /invoices/41 to /invoices/42 and reading someone else's data.",
+        "taughtIn": "security-auth/authorization/ownership-and-guards",
+        "retag": {
+          "query": "/authori[sz]|forbidden|\\b403\\b|owner_?id|belongs to|\\bidor\\b|access control|scope (the|every) query/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 298
+        },
+        "newIdNeeded": false,
+        "notes": "318 tagged active in 32 courses; 298 untagged keyword matches (tagging gap 63%). Job-ready path: first tagged in git-workflow; tagged in 11 of 22 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "password-storage",
+        "title": "Slow salted password hashes, constant-time compare",
+        "statement": "Store passwords only as the output of a deliberately slow, salted key-derivation function such as scrypt, bcrypt or Argon2, with a random salt per user stored alongside the hash. Fast hashes like SHA-256 let stolen hashes be guessed billions of times per second. Compare digests with crypto.timingSafeEqual after checking lengths. Never log, email or encrypt-and-store passwords; rehash on login when parameters are upgraded.",
+        "taughtIn": "auth-flows/password-storage/scrypt-basics",
+        "retag": {
+          "query": "/scrypt|bcrypt|argon2|pbkdf2|timingsafeequal|password hash|hash(ing)? (the |a )?password|salted hash/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 83
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 44 active exercises carry it only through proxy tags (hashing, authentication) plus the keyword; 83 match the keyword (72 gradable). Job-ready path: first tagged in fullstack-crud; tagged in 3 of 11 later path courses; longest gap 5 courses."
+      },
+      {
+        "id": "cookie-security",
+        "title": "Session cookies: HttpOnly, Secure, SameSite, CSRF",
+        "statement": "A session cookie should be HttpOnly (scripts cannot read it), Secure (HTTPS only) and SameSite=Lax or Strict, with a random, unguessable id stored server-side and rotated at login. Because browsers attach cookies automatically, state-changing requests also need CSRF protection: SameSite plus a CSRF token or an Origin check. The classic bugs are a session id readable from JavaScript and a GET request that changes data.",
+        "taughtIn": "auth-flows/sessions-cookies/cookie-headers; security-auth/classic-vulns/csrf-redirects-ratelimit",
+        "retag": {
+          "query": "/httponly|samesite|\\bcsrf\\b|set-cookie|session fixation/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 40
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 22 active exercises carry it only through proxy tags (tokens, authentication) plus the keyword; 40 match the keyword (32 gradable). Job-ready path: first tagged in security-auth; tagged in 1 of 10 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "indexing",
+        "title": "Indexes, query plans and their write cost",
+        "statement": "Without an index, a WHERE or ORDER BY on a large table reads every row. Index the columns your frequent queries filter and sort by, with composite indexes ordered to match (equality columns first), and confirm with EXPLAIN that the plan searches instead of scanning. Indexes cost write time and storage, so do not index everything. The classic bug is a list endpoint that is fast in development and times out in production.",
+        "taughtIn": "sql-advanced/schema-integrity/indexes (not on job-ready); sql-data/mutations-and-modeling/systems-view",
+        "retag": {
+          "query": "/create (unique )?index|explain (query plan|analyze)|full (table )?scan|composite index|covering index|\\bindex(es)? (on|for) (the )?\\w+ column|use an index/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 54
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 33 active exercises carry it only through proxy tags (schema-design, sql-aggregation) plus the keyword; 54 match the keyword (38 gradable). Job-ready path: first tagged in sql-data; tagged in 2 of 18 later path courses; longest gap 11 courses."
+      },
+      {
+        "id": "n-plus-one",
+        "title": "N+1 queries and batching",
+        "statement": "Loading a list and then running one query per row for its related data costs 1 + N round trips, which grows with the page size. Fetch related rows in one query (a JOIN, or `WHERE id IN (...)` and group in code) or with a batching loader. Detect it by counting queries per request: if the count rises with the number of rows, it is N+1. ORMs with lazy loading hide it.",
+        "taughtIn": "data-access/n-plus-one/detecting-n-plus-one",
+        "retag": {
+          "query": "/n\\s?\\+\\s?1|one query per (row|item|post|user|order|task)|quer(y|ies) (inside|in) a loop|dataloader/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 134
+        },
+        "newIdNeeded": false,
+        "notes": "9 tagged active in 1 courses; 134 untagged keyword matches (tagging gap 97%). Job-ready path: first tagged in data-access; tagged in 0 of 6 later path courses; longest gap 6 courses."
+      },
+      {
+        "id": "caching",
+        "title": "Cache keys, TTL and invalidation",
+        "statement": "A cache trades freshness for speed, so decide up front how stale each value may be. The key must include everything the result depends on, including the user or tenant for per-user data. Expire entries with a TTL and delete or update them on writes; cache-aside reads the store on a miss. The classic bugs are serving one user's cached data to another and forgetting to invalidate after an update.",
+        "taughtIn": "performance-caching (not on job-ready); client-state/server-cache/query-cache",
+        "retag": {
+          "query": "/\\bcache\\b|caching|\\bttl\\b|invalidat/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 417
+        },
+        "newIdNeeded": false,
+        "notes": "272 tagged active in 44 courses; 417 untagged keyword matches (tagging gap 65%). Job-ready path: first tagged in functions-deep; tagged in 12 of 27 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "backoff-retry",
+        "title": "Timeouts, retries with backoff and jitter",
+        "statement": "Every outbound call needs a timeout, or one slow dependency ties up all your workers. Retry only failures that are likely transient (timeouts, 429, 503) and only operations that are safe to repeat, with exponential backoff, random jitter and a small attempt limit, honouring Retry-After. The classic bug is immediate retries from every client at once, which turns a brief outage into a self-inflicted overload.",
+        "taughtIn": "api-integrations/errors-retries/timeouts-retries (not on job-ready)",
+        "retag": {
+          "query": "/backoff|jitter|retry (with|after|budget|limit)|exponential/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 176
+        },
+        "newIdNeeded": false,
+        "notes": "16 tagged active in 3 courses; 176 untagged keyword matches (tagging gap 94%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "background-jobs",
+        "title": "Queue slow work; workers run at least once",
+        "statement": "Move slow or unreliable work (email, exports, image processing, third-party calls) out of the request into a job queue and answer quickly, often with 202. Workers may run a job more than once after a crash or timeout, so handlers must be idempotent, retries need backoff, and jobs that keep failing go to a dead-letter queue. Enqueue in the same transaction as the data change (an outbox) so neither is lost.",
+        "taughtIn": "background-jobs/foundations/request-vs-job (not on job-ready)",
+        "retag": {
+          "query": "/background job|job queue|\\bworker\\b|at-least-once|outbox|dead[- ]letter|enqueue/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 304
+        },
+        "newIdNeeded": false,
+        "notes": "131 tagged active in 19 courses; 304 untagged keyword matches (tagging gap 81%). Job-ready path: first tagged in crud-updates; tagged in 0 of 2 later path courses; longest gap 2 courses."
+      },
+      {
+        "id": "webhook-security",
+        "title": "Verify webhook signatures over the raw body",
+        "statement": "Anyone can POST to a webhook URL, so verify the provider's HMAC signature, computed over the exact raw request bytes, before parsing JSON or acting on it, and compare with timingSafeEqual. Reject stale timestamps to block replays, and deduplicate by event id because providers deliver at least once. Acknowledge quickly and do the work in a job. The classic bug is verifying a re-serialized body, which never matches.",
+        "taughtIn": "api-integrations/webhooks/signatures (not on job-ready)",
+        "retag": {
+          "query": "/webhook|hmac/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 132
+        },
+        "newIdNeeded": false,
+        "notes": "17 tagged active in 1 courses; 132 untagged keyword matches (tagging gap 92%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "llm-output-validation",
+        "title": "Treat model output as untrusted input",
+        "statement": "Text from a language model is untrusted input, just like a request body: validate structured output against a schema and repair or reject it, escape it before rendering, and never pass it straight into SQL, shell commands or tool calls with your privileges. Content the model reads (documents, emails, web pages) can carry prompt injection, so authorization must not depend on the prompt. Set timeouts and cost limits.",
+        "taughtIn": "llm-features/trust-boundaries/output-handling; llm-features/structured-output/json-schemas",
+        "retag": {
+          "query": "/prompt injection|structured output|model output|validate the (model|llm)|json schema/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 11
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 5 active exercises carry it only through proxy tags (crud-validation, injection-defense) plus the keyword; 11 match the keyword (11 gradable). Job-ready path: first tagged in api-design; tagged in 0 of 9 later path courses; longest gap 9 courses."
+      }
+    ],
+    "tooling": [
+      {
+        "id": "regression-tests",
+        "title": "Write the failing test, then fix the bug",
+        "statement": "Before fixing a bug, write a test that reproduces it and watch it fail for the right reason; then fix the code and watch it pass. The test proves the fix, documents the case, and stops the bug from quietly returning in a later refactor. A test written after the fix may never have failed at all. The classic mistake is a fix with no test, followed by the same bug six months later.",
+        "taughtIn": "debugging-craft/perf-reports/bug-reports (optional); engineering-practice/practice/reviews",
+        "retag": {
+          "query": "/regression test|failing test (first|before)|test that (fails|reproduces)|red[ ,]+green|write a test that fails|(reproduce|pin) (it|the bug) (in|with) a test/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 27
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 13 active exercises carry it only through proxy tags (testing, debugging, test-design) plus the keyword; 27 match the keyword (19 gradable). Job-ready path: first tagged in testing-apps; tagged in 1 of 5 later path courses; longest gap 3 courses."
+      },
+      {
+        "id": "test-doubles",
+        "title": "Fake at the boundary, not everything",
+        "statement": "Replace only what makes a test slow, flaky or uncontrollable, the clock, the network, email and payment providers, with stubs, fakes or spies, and use the real database or a real in-memory one where you can. Assert on outcomes, not on which internal functions were called. Over-mocked tests pass while the real wiring is broken. The classic bug is a mock that returns a shape the real API never sends.",
+        "taughtIn": "testing-apps/test-doubles/hand-rolled-doubles; testing-apps/test-doubles/misleading-doubles",
+        "retag": {
+          "query": "/\\bmock(s|ed|ing)?\\b|\\bstub|\\bspy\\b|\\bfakes?\\b|test double/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 257
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 51 active exercises carry it only through proxy tags (testing, test-design) plus the keyword; 257 match the keyword (169 gradable). Job-ready path: first tagged in async-js; tagged in 5 of 26 later path courses; longest gap 10 courses."
+      },
+      {
+        "id": "edge-cases",
+        "title": "Test boundaries and failure paths",
+        "statement": "Bugs cluster at the edges: empty input, one item, the exact limit and one past it, null or missing fields, duplicates, and the failure path (the database throws, the request times out). Pick test cases from those boundaries and from each equivalence class instead of many similar happy-path values. Off-by-one errors in pagination, ranges and date windows are the classic example a single boundary test would catch.",
+        "taughtIn": "testing-quality/test-design/boundaries",
+        "retag": {
+          "query": "/off[- ]by[- ]one|edge case|boundary (case|value|condition)|empty (array|list|string|input)|fencepost/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 501
+        },
+        "newIdNeeded": false,
+        "notes": "45 tagged active in 2 courses; 501 untagged keyword matches (tagging gap 97%). Job-ready path: first tagged in testing-quality; tagged in 1 of 17 later path courses; longest gap 16 courses."
+      },
+      {
+        "id": "version-control",
+        "title": "Small commits; never rewrite shared history",
+        "statement": "Make small commits that each do one thing and explain why, so reviews are easy and git bisect and git revert stay useful. Rebase or amend only commits nobody else has pulled; once a branch is shared, add new commits or use git revert, and if you must force-push use --force-with-lease. The classic mistake is a force-push to a shared branch that silently deletes a teammate's work.",
+        "taughtIn": "git-workflow/rewriting-history/rebase-replay",
+        "retag": {
+          "query": "/\\bgit (commit|rebase|merge|push|reset|log|bisect|checkout|switch|revert)|force[- ]push|\\brebase/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 36
+        },
+        "newIdNeeded": false,
+        "notes": "130 tagged active in 4 courses; 36 untagged keyword matches (tagging gap 54%). Job-ready path: first tagged in git-workflow; tagged in 1 of 22 later path courses; longest gap 21 courses."
+      },
+      {
+        "id": "observability",
+        "title": "Structured logs, request ids, metrics",
+        "statement": "Log one structured (JSON) event per significant action with consistent fields, and tag every log line of a request with a request id passed in from the edge or generated at entry, so one failure can be followed across services. Track rates, errors and latency percentiles (p95, p99), not averages. Never log secrets or personal data. The classic gap is an error report nobody can match to any log line.",
+        "taughtIn": "deployment-ops/flags-ops/logs-incidents; express-api/middleware-and-routing/systems-view",
+        "retag": {
+          "query": "/request[- ]?id|correlation id|structured log|log level|\\bmetrics?\\b|trace id|\\bp9[59]\\b|opentelemetry/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 160
+        },
+        "newIdNeeded": false,
+        "notes": "174 tagged active in 29 courses; 160 untagged keyword matches (tagging gap 73%). Job-ready path: first tagged in js-fundamentals; tagged in 6 of 29 later path courses; longest gap 10 courses."
+      },
+      {
+        "id": "deployment",
+        "title": "Config from the environment, health checks, rollback",
+        "statement": "Build one artifact and promote it through environments, with configuration and secrets supplied by the environment and validated at startup, so a missing variable fails fast. Expose a cheap health check for the load balancer, shut down gracefully on SIGTERM, and keep a rollback that takes minutes. Database migrations must be compatible with both the old and new code during a deploy. The classic failure is a release with no way back.",
+        "taughtIn": "deployment-ops/config-environments/twelve-factor-config (not on job-ready)",
+        "retag": {
+          "query": "/\\bdeploy|rollback|roll back|health ?check|readiness|liveness|feature flag|blue[- ]green|canary/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 556
+        },
+        "newIdNeeded": false,
+        "notes": "127 tagged active in 10 courses; 556 untagged keyword matches (tagging gap 90%). Job-ready path: first tagged in testing-apps; tagged in 1 of 5 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "secrets-management",
+        "title": "Secrets out of code; least privilege",
+        "statement": "Secrets (database passwords, API keys, signing keys) never go in source code, the client bundle, logs or error messages. Load them from the environment or a secrets manager, give each service and key only the permissions it needs, and be able to rotate them without a redeploy. If a secret was ever committed, rotate it: deleting the commit does not help. The classic leak is a key in a public repository.",
+        "taughtIn": "deployment-ops/config-environments/twelve-factor-config; security-auth/classic-vulns/systems-view",
+        "retag": {
+          "query": "/\\bsecrets?\\b|api key|least privilege|credential|key rotation/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 259
+        },
+        "newIdNeeded": false,
+        "notes": "30 tagged active in 3 courses; 259 untagged keyword matches (tagging gap 93%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "dependency-management",
+        "title": "Lockfiles and semver ranges",
+        "statement": "A semver range such as ^1.4.0 accepts any later 1.x release, so commit the lockfile and install with npm ci in CI and production to get exactly the tested versions. Update dependencies deliberately, read changelogs for major versions, and audit for known vulnerabilities. Every dependency is code you run with full privileges. The classic failure is a build that breaks on Monday because a transitive dependency shipped a bad minor release.",
+        "taughtIn": "node-tooling/packages/semver (not on job-ready)",
+        "retag": {
+          "query": "/lockfile|package-lock|semver|npm ci|caret range|tilde range/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 36
+        },
+        "newIdNeeded": false,
+        "notes": "32 tagged active in 1 courses; 36 untagged keyword matches (tagging gap 72%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "verify-ai-output",
+        "title": "Verify AI-generated code before trusting it",
+        "statement": "An AI assistant produces plausible code, not verified code. Treat its output like a pull request from a stranger: read the diff, run the tests, check that every claim has evidence (a test that failed and now passes, a real API in the docs), and watch for invented functions, packages and options. Never paste secrets into a prompt. The classic failure is merging confident code that calls an API that does not exist.",
+        "taughtIn": "ai-assisted-dev/verifying/evidence-over-claims",
+        "retag": {
+          "query": "/hallucinat|ai[- ](generated|assistant|suggest)|assistant('s)? (code|suggestion|output|diff)|generated (code|diff|test)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 24
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 0 active exercises carry it only through proxy tags (none) plus the keyword; 24 match the keyword (21 gradable). Never tagged in a job-ready path course."
+      }
+    ],
+    "js-depth": [
+      {
+        "id": "time-zones",
+        "title": "Store instants in UTC; render in the user zone",
+        "statement": "Store a moment in time as UTC (an ISO string ending in Z or epoch milliseconds) and convert to the viewer's IANA time zone only when displaying, with Intl.DateTimeFormat and an explicit timeZone. Store wall-clock intentions, such as a 9:00 meeting every Monday, as local time plus a zone, not as a fixed UTC instant. The classic bugs are dates that shift by a day on the server and events that move an hour at daylight-saving changes.",
+        "taughtIn": "dates-formatting/timestamps/epoch-and-iso (UTC only; no IANA zone lesson)",
+        "retag": {
+          "query": "/\\butc\\b|time ?zone|\\biana\\b|toisostring|daylight saving|\\bdst\\b/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 199
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 84 active exercises carry it only through proxy tags (timestamps, date-math) plus the keyword; 199 match the keyword (183 gradable). Job-ready path: first tagged in errors-modules; tagged in 2 of 25 later path courses; longest gap 16 courses."
+      },
+      {
+        "id": "date-math",
+        "title": "Calendar arithmetic pitfalls",
+        "statement": "A day is not always 24 hours and a month is not a fixed length. Adding one month to 31 January with setMonth overflows into March, and local-time setDate crosses daylight-saving changes. Do duration math on epoch milliseconds, calendar math with UTC getters or a date library, remember JavaScript months start at 0, and decide whether ranges are inclusive. The classic bug is a billing date that drifts.",
+        "taughtIn": "dates-formatting/utc-math/epoch-arithmetic; dates-formatting/utc-math/calendar-fields",
+        "retag": {
+          "query": "/setmonth|setutcmonth|setdate|add(ing)? (days|months)|month[- ]end|end of (the )?month|leap year|daylight saving|\\bdst\\b/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 27
+        },
+        "newIdNeeded": false,
+        "notes": "83 tagged active in 13 courses; 27 untagged keyword matches (tagging gap 66%). Job-ready path: first tagged in errors-modules; tagged in 3 of 25 later path courses; longest gap 8 courses."
+      },
+      {
+        "id": "money-rounding",
+        "title": "Money as integer minor units; round once",
+        "statement": "Binary floating point cannot represent most decimal fractions exactly (0.1 + 0.2 is 0.30000000000000004), so store and compute money as integer minor units such as cents, or with a decimal type in the database. Round once, at a defined step and with a stated rule, and format for display with Intl.NumberFormat. The classic bug is totals that differ by a cent from the sum of the rounded line items.",
+        "taughtIn": "js-fundamentals/values/numbers-math; read-js/crud-logic/money-dates",
+        "retag": {
+          "query": "/\\bcents\\b|0\\.1 ?\\+ ?0\\.2|floating[- ]point|\\bmoney\\b|tofixed/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 343
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 0 active exercises carry it only through proxy tags (none) plus the keyword; 343 match the keyword (314 gradable). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "regex-basics",
+        "title": "Anchor validation regexes; escape user input",
+        "statement": "A validation pattern without ^ and $ matches anywhere in the string, so \"abc123\" passes a digits-only check written as /\\d+/. Anchor validation patterns, prefer explicit character classes, and escape user input before building a RegExp from it. Avoid nested quantifiers such as (a+)+ on untrusted input, which can take exponential time. The classic bug is a format check that accepts anything containing one valid part.",
+        "taughtIn": "errors-modules/modules-and-data/regex-basics; regex-text/regex-basics",
+        "retag": {
+          "query": "/regex|regexp|\\/\\^/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 382
+        },
+        "newIdNeeded": false,
+        "notes": "156 tagged active in 26 courses; 382 untagged keyword matches (tagging gap 81%). Job-ready path: first tagged in errors-modules; tagged in 8 of 25 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "composition",
+        "title": "Pure functions and composition",
+        "statement": "A pure function returns a value computed only from its arguments and changes nothing outside itself, so it is easy to test, cache and reuse. Push side effects (database, network, clock, logging) to the edges and keep the core logic pure, composing small functions into pipelines. The classic smell is a \"calculate\" helper that also writes to the database, which makes every test need a database.",
+        "taughtIn": "functional-patterns/composition/pipeline-combinators",
+        "retag": {
+          "query": "/pure function|side[- ]effect|compose\\(|pipe\\(|function composition/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 223
+        },
+        "newIdNeeded": false,
+        "notes": "21 tagged active in 1 courses; 223 untagged keyword matches (tagging gap 98%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "iterators",
+        "title": "Lazy iteration with iterators and generators",
+        "statement": "Arrays compute every element up front; iterators and generators produce values on demand, so a pipeline can stop early or process a large export or paginated API one page at a time without holding everything in memory. for...of drives any iterable, and async generators with for await do the same for pages fetched over the network. The classic bug is loading an entire table into memory to process it row by row.",
+        "taughtIn": "functional-patterns/iterators/iterator-protocol; functional-patterns/generators/lazy-sequences",
+        "retag": {
+          "query": "/iterator|generator|function\\*|\\byield\\b|lazy (evaluation|sequence)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 88
+        },
+        "newIdNeeded": false,
+        "notes": "27 tagged active in 1 courses; 88 untagged keyword matches (tagging gap 77%). Never tagged in a job-ready path course."
+      }
+    ],
+    "projects": [
+      {
+        "id": "layering",
+        "title": "Route, service and repository layers",
+        "statement": "Keep route handlers thin: parse and validate the request, call a service function that holds the business rules, and let a repository own the SQL and row-to-object mapping. Each layer is testable on its own and the rules are not scattered across handlers. Do not add layers that only forward calls. The classic smell is SQL, validation and HTTP status decisions tangled in one 200-line handler.",
+        "taughtIn": "project-task-api/persistence/repository; data-access/repositories/repository-basics",
+        "retag": {
+          "query": "/repository (pattern|layer|function|object)|service layer|data access layer|thin (route|handler|controller)|separation of concerns|\\blayers?\\b[\\s\\S]{0,40}(route|service|repo|handler)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 20
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 2 active exercises carry it only through proxy tags (repository-pattern, design-patterns, dependency-injection) plus the keyword; 20 match the keyword (16 gradable). Job-ready path: first tagged in fullstack-crud; tagged in 0 of 11 later path courses; longest gap 11 courses."
+      },
+      {
+        "id": "crud-validation",
+        "title": "Validate input at the trust boundary",
+        "statement": "Everything from a client (body, query, params, headers, cookies) is untrusted until the server checks it, no matter what the form allowed. Validate shape, types and ranges at the boundary, reject with a 400 or 422 listing the fields, and pass only the validated, allowlisted fields inward. Client-side checks are for user experience only; the classic bug is trusting a role or price field sent in the body.",
+        "taughtIn": "project-task-api/domain-model/validation",
+        "retag": {
+          "query": "/validat|untrusted|req\\.body|trust boundary|sanitiz/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 669
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. 590 tagged active in 62 courses; 669 untagged keyword matches (tagging gap 69%). Job-ready path: first tagged in js-fundamentals; tagged in 27 of 29 later path courses; longest gap 2 courses."
+      },
+      {
+        "id": "error-contracts",
+        "title": "One error shape, honest status codes",
+        "statement": "Every endpoint should fail the same way: a stable JSON shape (a machine-readable code, a message, field errors) with a status that matches the cause, such as 400 for bad input, 401 or 403 for auth, 404, 409 for conflicts and 500 for bugs. Clients branch on the code, not on message text. Unknown errors become a generic 500 that leaks no stack trace or SQL.",
+        "taughtIn": "project-task-api/handlers/routing-errors",
+        "retag": {
+          "query": "/error (shape|contract|envelope|body|response|format)|\\{ ?error:|consistent error|problem\\+json/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 158
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. 120 tagged active in 16 courses; 158 untagged keyword matches (tagging gap 72%). Job-ready path: first tagged in errors-modules; tagged in 11 of 25 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "sql-transactions",
+        "title": "Transactions around multi-statement writes",
+        "statement": "When one user action needs several writes (create an order and its lines, move money between two rows), wrap them in one transaction so they commit together or roll back together. Without it, a crash or thrown error between statements leaves half-written data. Keep transactions short and do no network calls inside them. The classic bug is an early return or exception that skips the rollback.",
+        "taughtIn": "project-task-api/persistence/repository",
+        "retag": {
+          "query": "/\\btransaction|\\bbegin\\b[\\s\\S]{0,80}commit|rollback|all or nothing|atomic(ally)?\\b/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 429
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with core: reuse that recap card; listed here because it must be retrieved in this track. 260 tagged active in 25 courses; 429 untagged keyword matches (tagging gap 66%). Job-ready path: first tagged in sql-data; tagged in 6 of 18 later path courses; longest gap 6 courses."
+      },
+      {
+        "id": "authorization",
+        "title": "Ownership checks on every query",
+        "statement": "Authentication says who the caller is; authorization decides what they may touch, and it must be checked on every request for every record. Scope queries by the authenticated identity (`WHERE id = ? AND owner_id = ?`), never by an id the client sent, and return 404 rather than revealing other users' records. The classic bug, IDOR, is changing /invoices/41 to /invoices/42 and reading someone else's data.",
+        "taughtIn": "project-task-api/auth-ownership/ownership",
+        "retag": {
+          "query": "/authori[sz]|forbidden|\\b403\\b|owner_?id|belongs to|\\bidor\\b|access control|scope (the|every) query/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 298
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with backend: reuse that recap card; listed here because it must be retrieved in this track. 318 tagged active in 32 courses; 298 untagged keyword matches (tagging gap 63%). Job-ready path: first tagged in git-workflow; tagged in 11 of 22 later path courses; longest gap 7 courses."
+      },
+      {
+        "id": "testing",
+        "title": "Test the API through its HTTP contract",
+        "statement": "Test an API the way clients use it: send real requests to the app (in-process, no network) against a fresh test database, and assert status codes, response bodies and the rows actually written. Cover each error path, such as 400, 401, 403, 404 and 409, not only the happy path, and keep tests independent so they can run in any order. The classic gap is a suite that never tests that another user is refused.",
+        "taughtIn": "project-task-api/lists-tests/api-tests",
+        "retag": {
+          "query": "/\\btests?\\b[\\s\\S]{0,40}(assert|expect|fails|passes)|assert\\.|expect\\(/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 121
+        },
+        "newIdNeeded": false,
+        "notes": "303 tagged active in 22 courses; 121 untagged keyword matches (tagging gap 44%). Job-ready path: first tagged in arrays-objects; tagged in 11 of 28 later path courses; longest gap 8 courses."
+      },
+      {
+        "id": "money-rounding",
+        "title": "Money as integer minor units",
+        "statement": "Binary floating point cannot represent most decimal fractions exactly (0.1 + 0.2 is 0.30000000000000004), so store and compute money as integer minor units such as cents, or with a decimal type in the database. Round once, at a defined step and with a stated rule, and format for display with Intl.NumberFormat. The classic bug is totals that differ by a cent from the sum of the rounded line items.",
+        "taughtIn": "project-expenses (amounts)",
+        "retag": {
+          "query": "/\\bcents\\b|0\\.1 ?\\+ ?0\\.2|floating[- ]point|\\bmoney\\b|tofixed/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 343
+        },
+        "newIdNeeded": true,
+        "notes": "Shared with js-depth: reuse that recap card; listed here because it must be retrieved in this track. New id. Today 0 active exercises carry it only through proxy tags (none) plus the keyword; 343 match the keyword (314 gradable). Never tagged in a job-ready path course."
+      }
+    ],
+    "system-design": [
+      {
+        "id": "requirements-first",
+        "title": "Clarify requirements and scale first",
+        "statement": "Before drawing boxes, agree on what the system must do (functional requirements) and how well (non-functional requirements with numbers: users, requests per second, latency, availability, data size, retention). These numbers decide the design; without them every choice is a guess. Ask which features are out of scope. The classic mistake is designing a sharded, multi-region system for an internal tool with fifty users.",
+        "taughtIn": "system-design-fundamentals/requirements-estimation/requirements",
+        "retag": {
+          "query": "/clarifying question|clarify (the )?requirements|functional requirements|non-functional requirements/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 28
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 7 active exercises carry it only through proxy tags (system-design) plus the keyword; 28 match the keyword (24 gradable). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "capacity-estimation",
+        "title": "Back-of-envelope estimation",
+        "statement": "Turn users into load with rough arithmetic: daily active users times actions per user, divided by about 100,000 seconds per day, gives average requests per second; multiply by 2 to 3 for peak. Estimate storage as records times size times retention. Round aggressively; the goal is the order of magnitude that tells you whether one database is enough. The classic mistake is sizing for the average and falling over at the daily peak.",
+        "taughtIn": "system-design-fundamentals/requirements-estimation (estimation lessons)",
+        "retag": {
+          "query": "/\\bqps\\b|requests per second|req\\/s|back-of-(the-)?envelope|per day[\\s\\S]{0,40}(requests|writes|reads|gb|tb)|storage (per|estimate)/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 24
+        },
+        "newIdNeeded": false,
+        "notes": "125 tagged active in 14 courses; 24 untagged keyword matches (tagging gap 44%). Job-ready path: first tagged in node-core; tagged in 1 of 21 later path courses; longest gap 19 courses."
+      },
+      {
+        "id": "trade-offs",
+        "title": "State the trade-off and what would change it",
+        "statement": "Every design choice buys something and costs something. Name both sides concretely (for example, a cache cuts read latency but serves data up to a minute stale), say why the cost is acceptable for these requirements, and say what would make you switch. \"It depends\" with no condition earns no credit. The classic weak answer lists technologies without saying what each one costs.",
+        "taughtIn": "system-design-interview/framework/phases-timing; design-leveling/scorecard/the-scorecard",
+        "retag": {
+          "query": "/trade-?off|at the cost of|the downside|we give up|in exchange for/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 107
+        },
+        "newIdNeeded": true,
+        "notes": "New id. Today 22 active exercises carry it only through proxy tags (system-design, architecture-decisions) plus the keyword; 107 match the keyword (67 gradable). Job-ready path: first tagged in async-js; tagged in 2 of 26 later path courses; longest gap 13 courses."
+      },
+      {
+        "id": "caching",
+        "title": "Cache-aside and invalidation",
+        "statement": "A cache trades freshness for speed, so decide up front how stale each value may be. The key must include everything the result depends on, including the user or tenant for per-user data. Expire entries with a TTL and delete or update them on writes; cache-aside reads the store on a miss. The classic bugs are serving one user's cached data to another and forgetting to invalidate after an update.",
+        "taughtIn": "system-design-fundamentals/scaling-reads/replicas-caches",
+        "retag": {
+          "query": "/\\bcache\\b|caching|\\bttl\\b|invalidat/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 417
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with backend: reuse that recap card; listed here because it must be retrieved in this track. 272 tagged active in 44 courses; 417 untagged keyword matches (tagging gap 65%). Job-ready path: first tagged in functions-deep; tagged in 12 of 27 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "consistency",
+        "title": "Replication lag and read-your-writes",
+        "statement": "Read replicas copy writes from the primary with a delay, so a read sent to a replica right after a write may not see it. Decide per feature what staleness is acceptable: route a user's reads to the primary for a short time after they write (read-your-writes), or read from replicas where minutes-old data is fine. The classic bug is a user saving a profile and the next page showing the old value.",
+        "taughtIn": "system-design-fundamentals/scaling-reads/replicas-caches",
+        "retag": {
+          "query": "/replication lag|read[- ]your[- ](own[- ])?writes|eventual(ly)? consisten|strong(ly)? consisten|read replica/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 38
+        },
+        "newIdNeeded": false,
+        "notes": "249 tagged active in 34 courses; 38 untagged keyword matches (tagging gap 59%). Job-ready path: first tagged in arrays-objects; tagged in 10 of 28 later path courses; longest gap 4 courses."
+      },
+      {
+        "id": "partitioning",
+        "title": "Partition keys and hot spots",
+        "statement": "Partitioning (sharding) spreads data and writes across machines by a key. Choose a key that spreads load evenly and keeps the data one request needs together, often the tenant or user id; queries that cannot name the key must ask every shard. A popular key becomes a hot spot. Most CRUD apps never need it: indexes, caching and read replicas come first. The classic mistake is sharding before measuring.",
+        "taughtIn": "system-design-fundamentals/scaling-writes/partitioning",
+        "retag": {
+          "query": "/\\bshard|partition key|partitioning|hot key|hot spot|consistent hashing/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 74
+        },
+        "newIdNeeded": false,
+        "notes": "91 tagged active in 16 courses; 74 untagged keyword matches (tagging gap 54%). Job-ready path: first tagged in arrays-objects; tagged in 1 of 28 later path courses; longest gap 21 courses."
+      },
+      {
+        "id": "reliability",
+        "title": "Timeouts, retries, degradation, SLOs",
+        "statement": "Assume every dependency fails or slows down. Bound each call with a timeout, retry only safe operations with backoff, stop calling a failing dependency for a while (a circuit breaker), and degrade gracefully by serving a cached or partial result. Set an SLO, such as 99.9% of requests under 300 ms, and spend the error budget deliberately. The classic failure is one slow service exhausting every caller's connections.",
+        "taughtIn": "system-design-fundamentals/reliability/failure-handling; system-design-fundamentals/reliability/slos-availability",
+        "retag": {
+          "query": "/timeout|circuit breaker|graceful(ly)? degrad|\\bslo\\b|fallback/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 453
+        },
+        "newIdNeeded": false,
+        "notes": "323 tagged active in 46 courses; 453 untagged keyword matches (tagging gap 84%). Job-ready path: first tagged in js-fundamentals; tagged in 16 of 29 later path courses; longest gap 2 courses."
+      },
+      {
+        "id": "rate-limiting",
+        "title": "Rate limits and 429 with Retry-After",
+        "statement": "Rate limits protect a service and its other users from one noisy client or an attacker guessing passwords. Limit by a stable key (user, API key, or IP for anonymous traffic) with a token bucket or sliding window, keep the counters in a shared store when there are several instances, and reject with 429 plus Retry-After. The classic bug is an in-memory limiter that each instance counts separately.",
+        "taughtIn": "security-auth/classic-vulns/csrf-redirects-ratelimit; system-design-fundamentals (rate limiting)",
+        "retag": {
+          "query": "/rate limit|token bucket|\\b429\\b|retry-after|throttl/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 181
+        },
+        "newIdNeeded": false,
+        "notes": "98 tagged active in 23 courses; 181 untagged keyword matches (tagging gap 79%). Job-ready path: first tagged in functions-deep; tagged in 7 of 27 later path courses; longest gap 5 courses."
+      }
+    ],
+    "architecture": [
+      {
+        "id": "architecture-decisions",
+        "title": "Decide with an ADR and revisit triggers",
+        "statement": "Record significant decisions in a short architecture decision record: the context and constraints, the options considered, the choice, its consequences, and the signal that would make you revisit it. This lets later engineers see why, not just what, and stops the same debate recurring. Prefer reversible choices and defer the expensive ones until evidence arrives. The classic failure is a rewrite justified by nobody remembering why.",
+        "taughtIn": "architecture-decisions/adrs/defending-decisions; design-leveling/tech-leadership/design-docs-out-loud",
+        "retag": {
+          "query": "/\\badr\\b|decision record|revisit (trigger|when|if)|build vs\\.? buy|options? considered/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 14
+        },
+        "newIdNeeded": false,
+        "notes": "94 tagged active in 7 courses; 14 untagged keyword matches (tagging gap 33%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "service-boundaries",
+        "title": "Modular monolith first; each module owns its data",
+        "statement": "Start with one deployable app split into modules with clear interfaces, where each module owns its tables and others go through its functions. Split out a service only for a concrete reason: a separate team, very different scaling, or isolation from failures. Services that share a database or must deploy together are a distributed monolith, with the costs of both. The classic mistake is microservices for a team of four.",
+        "taughtIn": "architecture-decisions/boundaries/choosing-structure; architecture-decisions/boundaries/module-boundaries",
+        "retag": {
+          "query": "/service boundar|modular monolith|microservices?|data ownership|shared database|bounded context/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 28
+        },
+        "newIdNeeded": false,
+        "notes": "37 tagged active in 4 courses; 28 untagged keyword matches (tagging gap 80%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "isolation-levels",
+        "title": "Isolation levels, write skew and row locks",
+        "statement": "A transaction is not automatically safe against concurrent ones: under the default levels (READ COMMITTED in Postgres) two transactions can each read, decide and write, and together break a rule such as \"at least one doctor on call\" (write skew). Fix it with an atomic conditional update, a lock on the rows you read (SELECT ... FOR UPDATE), a constraint, or SERIALIZABLE with retries. Lock rows in a consistent order to avoid deadlocks.",
+        "taughtIn": "distributed-data/isolation-locking/isolation-anomalies; distributed-data/isolation-locking/locks-deadlocks",
+        "retag": {
+          "query": "/isolation level|write skew|serializable isolation|repeatable read|read committed|for update|skip locked/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 32
+        },
+        "newIdNeeded": false,
+        "notes": "9 tagged active in 1 courses; 32 untagged keyword matches (tagging gap 84%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "delivery-semantics",
+        "title": "At-least-once delivery, the outbox and dedupe",
+        "statement": "Queues and webhooks deliver at least once, so consumers must deduplicate by message id or be idempotent; exactly-once is achieved end to end, not by the broker. Writing to the database and then publishing an event is a dual write that can lose either side in a crash; write the event to an outbox table in the same transaction and publish it from there. The classic bug is an order saved with no confirmation email, or two.",
+        "taughtIn": "distributed-data/delivery-sagas/end-to-end-semantics; distributed-data/cdc-derived/cdc-vs-outbox",
+        "retag": {
+          "query": "/at-least-once|at-most-once|exactly-once|outbox|dual write/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 170
+        },
+        "newIdNeeded": false,
+        "notes": "13 tagged active in 2 courses; 170 untagged keyword matches (tagging gap 99%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "schema-migrations",
+        "title": "Expand and contract migrations",
+        "statement": "During a deploy old and new code run against the same database, so every migration must work with both. Change a schema in steps: expand (add the new column or table, nullable), deploy code that writes both, backfill in batches, switch reads, then contract (drop the old column) in a later release. On a large Postgres table build indexes CONCURRENTLY. The classic outage is renaming a column in one step.",
+        "taughtIn": "engineering-practice/practice/migrations; system-design-crud/schema-evolution/expand-contract",
+        "retag": {
+          "query": "/expand[- ](and[- ])?contract|backfill|schema migration|strangler/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 61
+        },
+        "newIdNeeded": false,
+        "notes": "33 tagged active in 2 courses; 61 untagged keyword matches (tagging gap 87%). Job-ready path: first tagged in fullstack-crud; tagged in 1 of 11 later path courses; longest gap 9 courses."
+      },
+      {
+        "id": "threat-modeling",
+        "title": "Trust boundaries and threat models",
+        "statement": "Draw the data flow and mark every trust boundary, where data crosses from a less trusted party (browser, partner, queue, model) into your system. At each one ask what could be spoofed, tampered with, read, denied or escalated, and name the control that stops it: authentication, validation, authorization, encryption, rate limits, logging. The classic gap is an internal service that trusts any caller on the network.",
+        "taughtIn": "security-architecture/threat-modeling/trust-boundaries; security-architecture/threat-modeling/stride-lite",
+        "retag": {
+          "query": "/threat model|stride|trust boundar|attack surface/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 16
+        },
+        "newIdNeeded": false,
+        "notes": "47 tagged active in 4 courses; 16 untagged keyword matches (tagging gap 67%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "failure-analysis",
+        "title": "Failure modes and single points of failure",
+        "statement": "For each component ask what happens when it is slow, down, or returns wrong data: who notices, what users see, how far the damage spreads (blast radius), and how it recovers. Anything whose loss stops the whole system is a single point of failure; add redundancy, isolation or graceful degradation where the risk justifies the cost. The classic gap is a design reviewed only for the happy path.",
+        "taughtIn": "architecture-decisions and design-leveling failure lessons (failure-analysis tag)",
+        "retag": {
+          "query": "/single point of failure|\\bspof\\b|failure mode|blast radius|\\bfmea\\b/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 69
+        },
+        "newIdNeeded": false,
+        "notes": "14 tagged active in 2 courses; 69 untagged keyword matches (tagging gap 95%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "cost-modeling",
+        "title": "Unit cost and total cost of ownership",
+        "statement": "Compare options by total cost of ownership: infrastructure, licences, and the engineering time to build, operate and maintain them, which usually dominates. Express cost per unit of business (per active user, per thousand requests, per order) so growth and margins are visible. The classic mistakes are building in-house what a cheap service already does, and a design whose cost grows faster than its revenue.",
+        "taughtIn": "architecture-decisions/judgment/build-vs-buy",
+        "retag": {
+          "query": "/cost per|unit econom|\\btco\\b|reserved instance|on-demand|monthly cost/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 9
+        },
+        "newIdNeeded": false,
+        "notes": "31 tagged active in 5 courses; 9 untagged keyword matches (tagging gap 50%). Never tagged in a job-ready path course."
+      }
+    ],
+    "interview": [
+      {
+        "id": "big-o",
+        "title": "State time and space complexity",
+        "statement": "Describe how running time and memory grow with input size, ignoring constants: one pass is O(n), a loop inside a loop over the same data is O(n^2), halving the search space is O(log n), and sorting is O(n log n). State it for your solution unprompted, and name the bottleneck. In a CRUD app the same reasoning spots a nested find inside a map that is fine for 10 rows and fails at 100,000.",
+        "taughtIn": "algorithms/complexity/big-o",
+        "retag": {
+          "query": "/o\\((n|1|log n|n log n|n\\^?2|n²)\\)|time complexity|big-o|space complexity/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 137
+        },
+        "newIdNeeded": false,
+        "notes": "21 tagged active in 1 courses; 137 untagged keyword matches (tagging gap 88%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "hash-maps",
+        "title": "Trade memory for lookups with a Map or Set",
+        "statement": "A Map or Set answers \"have I seen this key?\" in about constant time, so many O(n^2) searches become one O(n) pass: index records by id before joining two lists, count occurrences, or check a complement as you go (two-sum). The cost is memory for the index. In application code this is the fix for array.find inside a loop and the in-memory version of an index or a JOIN.",
+        "taughtIn": "algorithms (hash-maps lessons)",
+        "retag": {
+          "query": "/hash ?map|lookup table|seen\\.has|o\\(1\\) lookup/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 147
+        },
+        "newIdNeeded": false,
+        "notes": "21 tagged active in 1 courses; 147 untagged keyword matches (tagging gap 99%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "two-pointers",
+        "title": "Two pointers and sliding window",
+        "statement": "On sorted arrays or contiguous ranges, two indexes that move toward each other or a window that grows on the right and shrinks on the left replace a nested loop with one pass, O(n) time and O(1) extra space. Use it for pair sums in sorted data, deduplicating in place, and longest or shortest subarrays meeting a condition. The classic mistake is moving the wrong pointer and skipping the answer.",
+        "taughtIn": "algorithms/two-pointers/reverse-rotate",
+        "retag": {
+          "query": "/two pointers?|sliding window/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 28
+        },
+        "newIdNeeded": false,
+        "notes": "20 tagged active in 1 courses; 28 untagged keyword matches (tagging gap 100%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "recursion",
+        "title": "Recursion, BFS and DFS",
+        "statement": "A recursive function needs a base case that returns without recursing and a step that moves toward it. Depth-first search follows one branch fully (recursion or a stack); breadth-first search explores level by level (a queue) and finds shortest paths in unweighted graphs. Track visited nodes when cycles are possible. Deep recursion can overflow the stack. CRUD examples: comment trees, folder structures and permission inheritance.",
+        "taughtIn": "functions-deep/applied-patterns/recursion",
+        "retag": {
+          "query": "/recurs|\\bbfs\\b|\\bdfs\\b|breadth-first|depth-first|base case/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 116
+        },
+        "newIdNeeded": false,
+        "notes": "177 tagged active in 36 courses; 116 untagged keyword matches (tagging gap 50%). Job-ready path: first tagged in functions-deep; tagged in 13 of 27 later path courses; longest gap 3 courses."
+      },
+      {
+        "id": "story-structure",
+        "title": "STAR stories with your own actions and a result",
+        "statement": "Answer behavioral questions with a short true story: the situation and your task in a sentence or two, then most of the time on the actions you personally took (\"I\", not \"we\"), then a measurable result and what you learned. Keep it to about two minutes and prepare a bank of stories that cover conflict, failure, ownership and influence. The classic weak answer is a vague team summary with no decision of yours in it.",
+        "taughtIn": "interview-behavioral/story-bank/star-and-car; interview-behavioral/two-minute-story/i-and-numbers",
+        "retag": {
+          "query": "/\\bstar\\b|situation[\\s\\S]{0,40}task|behavioral|tell me about a time/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 44
+        },
+        "newIdNeeded": false,
+        "notes": "31 tagged active in 1 courses; 44 untagged keyword matches (tagging gap 80%). Never tagged in a job-ready path course."
+      },
+      {
+        "id": "edge-cases",
+        "title": "Clarify inputs and test edge cases aloud",
+        "statement": "Bugs cluster at the edges: empty input, one item, the exact limit and one past it, null or missing fields, duplicates, and the failure path (the database throws, the request times out). Pick test cases from those boundaries and from each equivalence class instead of many similar happy-path values. Off-by-one errors in pagination, ranges and date windows are the classic example a single boundary test would catch.",
+        "taughtIn": "interview-coding (problem framing)",
+        "retag": {
+          "query": "/off[- ]by[- ]one|edge case|boundary (case|value|condition)|empty (array|list|string|input)|fencepost/ over title+prompt+explanation+options+solution (lower-cased), active exercises; review each match before tagging",
+          "count": 501
+        },
+        "newIdNeeded": false,
+        "notes": "Shared with tooling: reuse that recap card; listed here because it must be retrieved in this track. 45 tagged active in 2 courses; 501 untagged keyword matches (tagging gap 97%). Job-ready path: first tagged in testing-quality; tagged in 1 of 17 later path courses; longest gap 16 courses."
+      }
+    ]
+  }
+}

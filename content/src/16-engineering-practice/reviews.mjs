@@ -14,7 +14,7 @@ export const warmup = quiz({
   options: [
     'Variable name "d" could be more descriptive',
     'GET /invoices/:id loads by id only, so a member of org A can read an org B invoice by guessing ids',
-    'This helper could be moved to utils/',
+    'This lookup helper could be moved to utils/ so the invoice and payment routes share one implementation',
     'Prefer async/await over .then() chains here',
   ],
   answer: 1,

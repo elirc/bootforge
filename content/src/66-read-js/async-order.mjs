@@ -224,7 +224,7 @@ const eventLoop = lesson('event-loop', 'Event-Loop Order in Real Code', eventLoo
     `),
     steps: [
       { text: '**Shape.** It is a loop of up to `attempts` tries. Success returns straight out of the loop (line 5); a failure is remembered in `lastError`.',
-        question: 'Why does line 5 say `return await task(n)` instead of `return task(n)`?', options: ['So a rejection is caught by the `catch` on line 6', 'It makes the call faster', 'It is required inside a `for` loop', 'So `task` receives the attempt number'], answer: 0 },
+        question: 'Why does line 5 say `return await task(n)` instead of `return task(n)`?', options: ['So a rejection is caught by the `catch` on line 6', 'It makes the call faster', 'It is required inside a `for` loop', 'So `task` receives the attempt number as its argument'], answer: 0 },
       { text: 'Without `await`, a rejected promise would be returned unchanged, the `try` would have nothing to catch, and the loop would never retry. **`return await` inside `try` is not redundant.**',
         question: 'With the defaults and a task that always fails, which sleeps happen?', options: ['100 ms, then 200 ms', '100, 200, then 400 ms', '100 ms three times', 'None: it fails at once'], answer: 0 },
       { text: 'The sleep is `baseMs * 2 ** (n - 1)`, and it runs only `if (n < attempts)`. So it sleeps 100 ms after try 1 and 200 ms after try 2. There is no sleep after the last try.',

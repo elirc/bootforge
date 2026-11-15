@@ -5,6 +5,7 @@ import practiceLab from './01-js-fundamentals/practice-lab.mjs';
 
 export default {
   id: 'js-fundamentals',
+  strict: true,
   order: 1,
   title: 'JavaScript Fundamentals',
   description:

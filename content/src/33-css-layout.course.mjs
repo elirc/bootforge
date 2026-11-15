@@ -8,6 +8,7 @@ import practiceLab from './33-css-layout/practice-lab.mjs';
 export default {
   id: 'css-layout',
   order: 33,
+  strict: true,
   track: 'frontend',
   title: 'CSS & Layout',
   description:

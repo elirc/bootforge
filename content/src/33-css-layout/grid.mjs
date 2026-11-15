@@ -258,7 +258,7 @@ The exercises resolve tracks as plain arrays of numbers, a simplified model of t
       export function autoFillCount(container, min, gap) {
         return Math.max(1, Math.floor((container + gap) / (min + gap)));
       }`,
-    hints: ['Add one gap to the container so every column can be counted as min + gap.'],
+    hints: ['Write the condition for n columns, n × min + (n − 1) × gap ≤ container, and solve it for n.', 'Add one gap to the container so every column can be counted as min + gap.'],
     explanation: 'n columns need n × min + (n − 1) × gap. Adding one extra gap to both sides gives n × (min + gap) ≤ container + gap, so a single division and floor finds n. The `max(1, ...)` matches the spec: at least one repetition, even if it overflows.',
     skills: ['css-layout'],
   }),

@@ -3,6 +3,7 @@ import nodePatterns from './08-node-core/node-patterns.mjs';
 import warmup from './08-node-core/warmup.mjs';
 import practiceLab from './08-node-core/practice-lab.mjs';
 import systemsView from './08-node-core/systems-view.mjs';
+import nodeIo from './08-node-core/node-io.mjs';
 import { applyMeta } from './08-node-core/_tags.mjs';
 
 // Concept skills (CONTENT_GUIDE "Concept skills"): lesson path -> skill -> slugs.
@@ -71,10 +72,11 @@ export default applyMeta(
   {
     id: 'node-core',
     order: 8,
+    strict: true,
     title: 'Node.js Core',
     description:
       'argv, env, paths, URLs, buffers, events, crypto, config, streams, and async patterns — the runtime machinery under every backend.',
-    modules: [{ ...runtime, lessons: [warmup, ...runtime.lessons] }, { ...nodePatterns, lessons: [...nodePatterns.lessons, systemsView] }, practiceLab],
+    modules: [{ ...runtime, lessons: [warmup, ...runtime.lessons] }, { ...nodePatterns, lessons: [...nodePatterns.lessons, systemsView] }, nodeIo, practiceLab],
   },
   TAGS,
   REVIEWS

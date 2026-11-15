@@ -61,7 +61,7 @@ Many exercises in this course give your function a **counted array**: a Proxy th
         'Each step copies the entire accumulator into a new array, so the total copying is 0 + 1 + … + (n−1)',
         'reduce itself always runs in O(n²)',
         'Spread syntax is evaluated twice per step',
-        'It is not quadratic. Spread is free because the engine shares memory.',
+        'It is not quadratic. Spread is free, because the engine shares the same memory between the old and new arrays.',
       ],
       answer: 0,
       hints: ["How many elements does step k copy into the new array?"],
@@ -152,7 +152,7 @@ Many exercises in this course give your function a **counted array**: a Proxy th
             { name: 'no duplicates', code: "assert.equal(mod.hasDuplicate(['a', 'b', 'c']), false); assert.equal(mod.hasDuplicate([]), false);" },
             { name: 'linear on 3000 distinct values', code: COUNTED + 'const [arr, box] = counted(Array.from({ length: 3000 }, (_, i) => "k" + i)); assert.equal(mod.hasDuplicate(arr), false); assert.ok(box.reads <= 9000, "read " + box.reads);' },
           ],
-          hints: ['Return true the moment a value is already in your Set.'],
+          hints: ["Nested loops compare every pair, which is quadratic. Remember what you have seen in a structure with constant-time lookups.", 'Return true the moment a value is already in your Set.'],
           why: 'Early return plus a Set gives O(n) worst case and often less, because it stops at the first repeat. The sort-then-compare-neighbours alternative is O(n log n) and mutates or copies the input. The double-loop version is O(n²).',
         },
         {
@@ -194,7 +194,7 @@ Many exercises in this course give your function a **counted array**: a Proxy th
             { name: 'null when unique', code: 'assert.equal(mod.firstRepeated([1, 2, 3]), null);' },
             { name: 'linear', code: COUNTED + 'const raw = Array.from({ length: 2500 }, (_, i) => i); raw.push(7); const [arr, box] = counted(raw); assert.equal(mod.firstRepeated(arr), 7); assert.ok(box.reads <= 7600, "read " + box.reads);' },
           ],
-          hints: ['Scan once and return the first value that is already in the Set.'],
+          hints: ["The answer is the value whose second sighting comes first, which you can spot during one left-to-right scan.", 'Scan once and return the first value that is already in the Set.'],
           why: 'The value to return is the one whose repeat you meet first while scanning. A Set lookup for each element finds it in one pass. The tempting `items.indexOf(x) !== i` check is another hidden scan per element.',
         },
         {
@@ -326,7 +326,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
         'Object keys are coerced to strings, so 1 and "1" collide. Map keeps key types distinct.',
         'Objects cannot hold more than 1,000 keys',
         'Map lookups are always exactly twice as fast',
-        'Objects lose their keys when the record is mutated',
+        'Objects silently lose their keys whenever one of the indexed records is mutated later on',
       ],
       answer: 0,
       hints: ["What type does a plain object turn every key into?"],
@@ -385,7 +385,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
             { name: 'later record wins', code: "const m = mod.indexBy([{ id: 1, v: 'old' }, { id: 1, v: 'new' }], 'id'); assert.equal(m.size, 1); assert.equal(m.get(1).v, 'new');" },
             { name: 'one pass', code: COUNTED + "const [arr, box] = counted(Array.from({ length: 1000 }, (_, i) => ({ id: i }))); const m = mod.indexBy(arr, 'id'); assert.equal(m.size, 1000); assert.ok(box.reads <= 2000, 'read ' + box.reads);" },
           ],
-          hints: ['Loop once and `map.set(r[key], r)`.'],
+          hints: ["One pass over the records is enough; a later record with the same key simply replaces the earlier one.", 'Loop once and `map.set(r[key], r)`.'],
           why: 'An index pays O(n) once so that every later lookup is O(1). Overwrite-on-duplicate is the natural Map behaviour. If duplicates are meaningful, you want groupBy (next), not an index.',
         },
         {
@@ -399,7 +399,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
             { name: 'empty input', code: 'assert.equal(mod.groupBy([], "t").size, 0);' },
             { name: 'one pass', code: COUNTED + "const [arr, box] = counted(Array.from({ length: 1200 }, (_, i) => ({ g: i % 7 }))); const g = mod.groupBy(arr, 'g'); assert.equal(g.size, 7); assert.ok(box.reads <= 2400, 'read ' + box.reads);" },
           ],
-          hints: ['Get the bucket; if missing, create it and set it; then push.'],
+          hints: ["Each key needs an array. Create it the first time you see the key, then add records in order.", 'Get the bucket; if missing, create it and set it; then push.'],
           why: 'groupBy is an index whose values are arrays, so duplicates accumulate instead of overwriting. A Map preserves group order by first appearance. The common anti-pattern of computing the unique keys first and then running `records.filter` per key is O(keys × n).',
         },
         {
@@ -443,6 +443,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
           tests: [
             { name: 'one call with unique ids', code: "assert.equal(typeof mod.loadPostAuthors, 'function', 'export loadPostAuthors'); const calls = []; const load = async (ids) => { calls.push(ids); return ids.filter((id) => id !== 3).reverse().map((id) => ({ id, name: 'u' + id })); }; const out = await mod.loadPostAuthors([{ authorId: 2 }, { authorId: 1 }, { authorId: 2 }, { authorId: 3 }], load); assert.deepStrictEqual(calls, [[2, 1, 3]]); assert.deepStrictEqual(out.map((p) => p.author), ['u2', 'u1', 'u2', null]);" },
             { name: 'no posts, no call', code: 'let called = false; const out = await mod.loadPostAuthors([], async () => { called = true; return []; }); assert.deepStrictEqual(out, []); assert.equal(called, false, "do not call the loader for zero ids");' },
+            { name: 'returns new posts and keeps their other fields', code: "const load = async (ids) => ids.map((id) => ({ id, name: 'n' + id })); const posts = Object.freeze([Object.freeze({ id: 10, authorId: 5, title: 'T' })]); const out = await mod.loadPostAuthors(posts, load); assert.deepStrictEqual(out, [{ id: 10, authorId: 5, title: 'T', author: 'n5' }]); assert.notEqual(out[0], posts[0], 'return new post objects');" },
           ],
           hints: ['De-duplicate with a Set, then call the loader once.', 'Index the result by id: the loader may return rows in any order.'],
           why: 'One round trip instead of one per post, and de-duplication keeps the request small. Indexing the response by id rather than by position matters because `WHERE id IN (...)` returns rows in whatever order the database likes, and missing rows would shift every later position.',
@@ -461,6 +462,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
           tests: [
             { name: 'chunks unique ids', code: "assert.equal(typeof mod.loadInChunks, 'function', 'export loadInChunks'); const calls = []; const m = await mod.loadInChunks([1, 2, 1, 3, 4, 5, 2], async (ids) => { calls.push(ids); return ids.map((id) => ({ id, v: id * 10 })); }, 2); assert.deepStrictEqual(calls, [[1, 2], [3, 4], [5]]); assert.equal(m.get(5).v, 50); assert.equal(m.size, 5);" },
             { name: 'sequential, never overlapping', code: ASYNC + "let active = 0; let maxActive = 0; await mod.loadInChunks([1, 2, 3, 4], async (ids) => { active++; maxActive = Math.max(maxActive, active); await flush(); active--; return ids.map((id) => ({ id })); }, 1); assert.equal(maxActive, 1, 'await each chunk before the next');" },
+            { name: 'one chunk when size exceeds the ids, none for no ids', code: "const calls = []; const load = async (ids) => { calls.push(ids); return ids.map((id) => ({ id, v: id * 2 })); }; const m = await mod.loadInChunks([4, 4, 5], load, 10); assert.deepStrictEqual(calls, [[4, 5]]); assert.ok(m instanceof Map, 'resolve to a Map'); assert.deepStrictEqual([...m.entries()], [[4, { id: 4, v: 8 }], [5, { id: 5, v: 10 }]]); const none = await mod.loadInChunks([], load, 3); assert.equal(calls.length, 1, 'no ids means no calls'); assert.equal(none.size, 0);" },
           ],
           hints: ['Step i by size and slice.', 'await inside a for loop runs the chunks one after another.'],
           why: 'Chunking turns 1,000 ids into a handful of capped requests instead of 1,000 single requests or one rejected giant request. Running the chunks sequentially is the polite default for a rate-limited API. Bounded parallelism comes later, in the rate-control module.',
@@ -479,6 +481,7 @@ Line by line: \`new Set(posts.map(...))\` de-duplicates author ids (ten posts by
           tests: [
             { name: 'one batched call, correct totals', code: "assert.equal(typeof mod.priceOrders, 'function', 'export priceOrders'); const calls = []; const load = async (ids) => { calls.push(ids); return [{ id: 'b', price: 5 }, { id: 'a', price: 2 }]; }; const out = await mod.priceOrders([{ id: 1, lines: [{ productId: 'a', qty: 3 }, { productId: 'b', qty: 1 }] }, { id: 2, lines: [{ productId: 'a', qty: 1 }] }], load); assert.deepStrictEqual(calls, [['a', 'b']]); assert.deepStrictEqual(out, [{ id: 1, total: 11 }, { id: 2, total: 2 }]);" },
             { name: 'missing product rejects', code: "await assert.rejects(mod.priceOrders([{ id: 1, lines: [{ productId: 'zz', qty: 1 }] }], async () => []), /unknown product zz/);" },
+            { name: 'empty orders and an order without lines', code: "const load = async (ids) => ids.map((id) => ({ id, price: 3 })); assert.deepStrictEqual(await mod.priceOrders([], load), []); assert.deepStrictEqual(await mod.priceOrders([{ id: 'o1', lines: [] }, { id: 'o2', lines: [{ productId: 'p', qty: 4 }] }], load), [{ id: 'o1', total: 0 }, { id: 'o2', total: 12 }]);" },
           ],
           hints: ['flatMap the lines to collect product ids, then de-duplicate.', 'After the single load, index by id and sum per order.'],
           why: 'The nesting (orders containing lines) tempts you to fetch inside two loops. Flattening first gives one de-duplicated request no matter how many orders share products. Failing loudly on a missing product beats silently pricing it at zero.',

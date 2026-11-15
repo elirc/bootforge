@@ -88,7 +88,7 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
       options: [
         'Add caching and read replicas in front of the primary database',
         'Partition the database by product id to spread writes',
-        'Put every write on a queue so the database is never blocked',
+        'Put every write on a queue so the database is never blocked by reads',
         'Switch from SQL to a write-optimized log store',
       ],
       answer: 0,
@@ -212,6 +212,7 @@ Traffic is never flat. Lunchtime, evenings, and product launches create **peaks*
           tests: [
             t('groups per path', "assert.equal(typeof mod.ratioByEndpoint, 'function', 'export ratioByEndpoint'); const log = [{ method: 'GET', path: '/feed' }, { method: 'POST', path: '/posts' }, { method: 'GET', path: '/feed' }, { method: 'HEAD', path: '/posts' }, { method: 'PUT', path: '/me' }]; assert.deepStrictEqual(mod.ratioByEndpoint(log), { '/feed': { reads: 2, writes: 0 }, '/posts': { reads: 1, writes: 1 }, '/me': { reads: 0, writes: 1 } });"),
             t('write hotspots sorted', "assert.equal(typeof mod.writeHotspots, 'function', 'export writeHotspots'); const w = (path) => ({ method: 'POST', path }); const log = [w('/b'), w('/a'), w('/c'), w('/c'), w('/c'), w('/a'), w('/b'), { method: 'GET', path: '/d' }, w('/e')]; assert.deepStrictEqual(mod.writeHotspots(log, 2), ['/c', '/a', '/b']); assert.deepStrictEqual(mod.writeHotspots(log, 4), []);"),
+            t("other methods are writes; ties sort by path", "const log = [{ method: 'DELETE', path: '/b' }, { method: 'PUT', path: '/a' }, { method: 'OPTIONS', path: '/c' }, { method: 'HEAD', path: '/c' }]; assert.deepStrictEqual(mod.ratioByEndpoint(log), { '/b': { reads: 0, writes: 1 }, '/a': { reads: 0, writes: 1 }, '/c': { reads: 1, writes: 1 } }); assert.deepStrictEqual(mod.writeHotspots(log, 1), ['/a', '/b', '/c']); assert.deepStrictEqual(mod.writeHotspots(log, 2), []);"),
           ],
           hints: ['`out[path] ??= { reads: 0, writes: 0 }` creates the bucket on first sight.', 'Reuse ratioByEndpoint inside writeHotspots, then filter and sort the entries.'],
           why: 'A system can be 50:1 read-heavy overall while one endpoint (say, view counters) is all writes. Per-endpoint numbers tell you which component needs a cache and which needs a write path designed for volume. The code is ordinary grouping; the design value is in looking at the breakdown.',
@@ -555,7 +556,7 @@ Line by line: 10M users times 5 actions is 50M actions per day. Dividing by 86,4
 
 ### Latency numbers worth knowing
 
-Rough orders of magnitude: reading memory takes ~100 ns, an SSD random read ~100 us, a round trip inside one data center ~0.5 ms, a disk seek ~10 ms, and a round trip across an ocean ~150 ms. The lesson: **network hops and disks dominate**, so a design that makes five sequential cross-region calls cannot meet a 100 ms target, whatever the code does. In **Performance & Caching** you measured the cost of hidden loops in code; here the same habit applies to hops between machines.
+Rough orders of magnitude: reading memory takes ~100 ns, a SATA SSD random read ~100 us (a local NVMe SSD can read in ~10–20 us), a round trip inside one data center ~0.5 ms (in the cloud, ~0.1–0.3 ms within one availability zone and ~0.5–2 ms between zones), a spinning-disk (HDD) seek ~10 ms, and a round trip across an ocean ~150 ms. The lesson: **network hops and disks dominate**, so a design that makes five sequential cross-region calls cannot meet a 100 ms target, whatever the code does. In **Performance & Caching** you measured the cost of hidden loops in code; here the same habit applies to hops between machines.
 
 All functions in this lesson are plain arithmetic on assumed inputs. They do not measure anything real; they model it.
 
@@ -591,7 +592,7 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
     quiz({
       slug: 'quiz-fanout-cost',
       prompt: 'A social app fans out on write: each new post is inserted into every follower\'s feed. A celebrity with 20 million followers posts 10 times a day. How many feed inserts does that one account cause per day?',
-      options: ['200 million', '20 million', '2 million', '10'],
+      options: ['200 million', '200 thousand', '2 million', '10'],
       answer: 0,
       hints: ['Inserts = posts x followers.'],
       explanation:
@@ -868,6 +869,7 @@ All functions in this lesson are plain arithmetic on assumed inputs. They do not
           tests: [
             t('chat estimate', "assert.equal(typeof mod.estimateChat, 'function', 'export estimateChat'); assert.deepStrictEqual(mod.estimateChat({ dau: 50000000, messagesPerUser: 40, bytesPerMessage: 100, peakFactor: 2, retentionDays: 30 }), { sendQps: 23149, peakSendQps: 46297, storageBytes: 6000000000000, deliveriesPerDay: 4000000000 });"),
             t('small numbers', "assert.deepStrictEqual(mod.estimateChat({ dau: 1000, messagesPerUser: 1, bytesPerMessage: 200, peakFactor: 3, retentionDays: 1 }), { sendQps: 1, peakSendQps: 1, storageBytes: 200000, deliveriesPerDay: 2000 });"),
+            t("an exact average is not rounded up again", "assert.deepStrictEqual(mod.estimateChat({ dau: 864000, messagesPerUser: 1, bytesPerMessage: 10, peakFactor: 1.5, retentionDays: 3 }), { sendQps: 10, peakSendQps: 15, storageBytes: 25920000, deliveriesPerDay: 1728000 }); assert.deepStrictEqual(mod.estimateChat({ dau: 100, messagesPerUser: 3, bytesPerMessage: 1.5, peakFactor: 2.5, retentionDays: 2 }), { sendQps: 1, peakSendQps: 1, storageBytes: 900, deliveriesPerDay: 600 });"),
           ],
           hints: ['Same QPS chain as qpsFromDau: per day, then per second, then peak.', 'Storage uses the daily total, not the peak.'],
           why: 'A chat app is write-heavy and delivery-heavy rather than read-heavy, so its estimate centers on send rate, deliveries and retention instead of a read ratio. It exercises the same arithmetic as the system estimate challenge in a different workload, which is the skill being reviewed: picking which numbers matter for the product.',

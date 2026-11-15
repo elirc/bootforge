@@ -8,6 +8,7 @@ import practiceLab from './46-debugging-craft/practice-lab.mjs';
 export default {
   id: 'debugging-craft',
   order: 46,
+  strict: true,
   track: 'tooling',
   title: 'Debugging Craft',
   description:

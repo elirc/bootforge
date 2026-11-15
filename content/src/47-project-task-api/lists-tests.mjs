@@ -59,9 +59,9 @@ The \`id\` breaks ties between tasks created in the same millisecond. Fetching \
     prompt: 'A user scrolls their task list with `LIMIT 20 OFFSET n` while a teammate keeps adding tasks. What goes wrong, and what fixes it?',
     options: [
       'New rows shift the offsets, so pages repeat or skip tasks; a keyset cursor on (created_at, id) fixes it',
-      'Nothing goes wrong; OFFSET is stable under inserts',
-      'The query gets slower, so add an index on title',
-      'SQLite rejects OFFSET above 100, so use a bigger LIMIT',
+      'Nothing goes wrong; OFFSET is stable under inserts because SQLite sorts by rowid first',
+      'The query gets slower as pages grow, so the fix is to add an index on the title column',
+      'SQLite rejects OFFSET values above 100, so the client has to switch to a bigger LIMIT and filter the extra rows',
     ],
     answer: 0,
     hints: ['OFFSET counts rows, and the rows before the offset can change.'],
@@ -256,6 +256,7 @@ export function decodeCursor(cursor) {
     tests: [
       t('round trip', `${has('encodeCursor')} ${has('decodeCursor')} const c = mod.encodeCursor(1700000000000, 42); assert.match(c, /^[A-Za-z0-9_-]+$/); assert.deepStrictEqual(mod.decodeCursor(c), { createdAt: 1700000000000, id: 42 }); assert.equal(c, Buffer.from('[1700000000000,42]').toString('base64url'));`),
       t('garbage gives null', `${has('decodeCursor')} ${B64} for (const bad of ['', 'not-base64!', enc({ createdAt: 1, id: 2 }), enc([1]), enc([1, 2, 3]), enc(['1', 2]), enc([1, 0]), enc([1.5, 2]), Buffer.from('{oops').toString('base64url')]) assert.equal(mod.decodeCursor(bad), null, bad);`),
+      t('zero and negative createdAt are valid; unsafe numbers are not', `${has('encodeCursor')} ${has('decodeCursor')} ${B64} assert.deepStrictEqual(mod.decodeCursor(mod.encodeCursor(0, 1)), { createdAt: 0, id: 1 }); assert.deepStrictEqual(mod.decodeCursor(mod.encodeCursor(-5, 3)), { createdAt: -5, id: 3 }); for (const bad of [undefined, null, enc([1, -2]), enc([2 ** 53, 1]), enc([1, 2 ** 53])]) assert.equal(mod.decodeCursor(bad), null, String(bad));`),
     ],
     hints: ['Wrap decoding in try/catch; `JSON.parse` throws on junk.', 'Check the decoded shape before trusting it.'],
     explanation: 'Cursors come back from clients, so they are untrusted input like any other. Base64url keeps them URL-safe and opaque, and strict shape checks after decoding mean a tampered cursor becomes a clean `400 invalid_cursor` instead of a crash or a weird query.',
@@ -309,6 +310,43 @@ export function listFiltered(db, ownerId, f) {
     ],
     hints: ['Only one of these becomes part of ORDER BY.'],
     explanation: 'Filters become placeholder conditions, `sort` becomes a whitelisted ORDER BY fragment, and the cursor becomes the keyset condition. Seeing them side by side shows that none of them put user text into SQL.',
+  }),
+  codeEx({
+    slug: 'attach-tags-batched',
+    title: 'Tags for a whole page in one query',
+    prompt: `\`listFiltered\` returns a page of \`[{ id, title }]\`, but the list screen also shows each task's tags. The first version called \`SELECT tag FROM task_tags WHERE task_id = ?\` once per task: 1 + N statements per request. Export \`withTags(db, page)\` (full schema) that returns a NEW array \`[{ id, title, tags }]\`:
+
+- same tasks, same order as \`page\`; \`tags\` sorted alphabetically, \`[]\` for a task without tags;
+- ONE statement for the whole page (\`WHERE task_id IN (?, ?, ...)\`), and no statement at all for an empty page;
+- bind the ids (only the \`?\` list is built dynamically) and do not modify \`page\` or its objects.`,
+    starter: S('withTags(db, page)'),
+    solution: `export function withTags(db, page) {
+  if (page.length === 0) return [];
+  const ids = page.map((t) => t.id);
+  const rows = db.prepare('SELECT task_id, tag FROM task_tags WHERE task_id IN (' + ids.map(() => '?').join(', ') + ') ORDER BY tag').all(...ids);
+  const byTask = new Map(ids.map((id) => [id, []]));
+  for (const row of rows) byTask.get(row.task_id).push(row.tag);
+  return page.map((t) => ({ ...t, tags: byTask.get(t.id) }));
+}`,
+    tests: [
+      t('tags sorted per task, page order kept', `${has('withTags')} ${WITH_SCHEMA} ${INS} ins(1, 1, 'a', { tags: ['work', 'q4'] }); ins(2, 1, 'b'); ins(3, 1, 'c', { tags: ['home'] }); ins(4, 2, 'd', { tags: ['secret'] }); assert.deepStrictEqual(mod.withTags(db, [{ id: 3, title: 'c' }, { id: 1, title: 'a' }, { id: 2, title: 'b' }]), [{ id: 3, title: 'c', tags: ['home'] }, { id: 1, title: 'a', tags: ['q4', 'work'] }, { id: 2, title: 'b', tags: [] }]);`),
+      t('edge: one statement for 40 tasks, none for an empty page', `${has('withTags')} ${WITH_SCHEMA} ${INS} for (let i = 100; i < 140; i++) ins(i, 1, 't' + i, { tags: ['x' + (i % 3), 'all'] }); let execs = 0; const sqls = []; const prep0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); const st = prep0(sql); return { all: (...a) => { execs++; return st.all(...a); }, get: (...a) => { execs++; return st.get(...a); }, iterate: (...a) => { execs++; return st.iterate(...a); }, run: (...a) => { execs++; return st.run(...a); } }; }; const page = Array.from({ length: 40 }, (_, k) => ({ id: 100 + k, title: 't' + (100 + k) })); const out = mod.withTags(db, page); assert.equal(out.length, 40); assert.deepStrictEqual(out[0].tags, ['all', 'x1']); assert.equal(execs, 1, 'ran ' + execs + ' statements for 40 tasks: load every tag of the page in one IN query'); assert.ok(sqls.every((s) => !/\\b1[0-3]\\d\\b/.test(s)), 'bind the ids: ' + sqls.join(' | ')); execs = 0; assert.deepStrictEqual(mod.withTags(db, []), []); assert.equal(execs, 0, 'an empty page needs no query');`),
+      t('the page is not modified', `${has('withTags')} ${WITH_SCHEMA} ${INS} ins(1, 1, 'a', { tags: ['x'] }); const page = Object.freeze([Object.freeze({ id: 1, title: 'a' })]); assert.deepStrictEqual(mod.withTags(db, page), [{ id: 1, title: 'a', tags: ['x'] }]);`),
+    ],
+    hints: ['Build one `?` per task id and pass the ids as parameters; `ORDER BY tag` gives sorted tags.', 'Start a Map with an empty list for every id, push each row into its task\'s list, then map the page to new objects.'],
+    explanation: 'One query loads the tags of the whole page, so the request costs 2 statements (the page and its tags) whatever the page size, instead of 1 + N. The Map pre-filled with empty lists keeps tagless tasks, and mapping the page in its own order preserves the sort the user asked for, which the IN query does not. Returning new objects keeps the input untouched for callers that reuse it.',
+    skills: ['n-plus-one', 'immutability'],
+  }),
+  fillEx({
+    slug: 'fill-count-statements',
+    title: 'Count the statements',
+    mode: 'text',
+    prompt: 'A request lists a page of 50 tasks with `listFiltered` (one statement) and then loads their tags. Fill in the total number of statements the request executes.',
+    template: 'Loading tags with one query per task: ___ statements. Loading tags with one `WHERE task_id IN (...)` query: ___ statements. With the batched version and an empty page (no tag query is needed): ___ statement(s).',
+    blanks: [['51'], ['2', 'two'], ['1', 'one']],
+    hints: ['Count the list query too.', 'In the loop version the count grows by one for every task on the page.'],
+    explanation: 'The loop costs 1 + N, so 51 for a page of 50, and doubling the page size doubles the queries. The batched version is 1 + 1 for any non-empty page and 1 when there is nothing to load. A count that grows with the number of rows is the signature of N+1.',
+    skills: ['n-plus-one'],
   }),
   codeEx({
     slug: 'list-page',
@@ -447,9 +485,9 @@ Line by line: one valid case proves the happy path, then one case per rule. The 
     slug: 'quiz-what-to-test',
     prompt: 'Which test gives the most confidence that `DELETE /tasks/:id` works?',
     options: [
-      'Call the handler with a fake repo: an existing id gives 204 with no body and the task is gone; a missing id gives 404; a malformed id gives 400 and the repo is untouched',
-      'Check that the handler function exists and has two parameters',
-      'Call the handler once with an existing id and check that no error was thrown',
+      'Use a fake repo: an existing id gives 204 and is gone; a missing id gives 404; a bad id gives 400 and the repo is untouched',
+      'Check that the handler function exists, takes two parameters, and returns without throwing for any id',
+      'Call the handler once with an existing id, then check that no error was thrown and that some status code was set on the res object',
       'Read the handler source and check it contains the string "204"',
     ],
     answer: 0,

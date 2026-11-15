@@ -2,60 +2,140 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Course, Exercise, Lesson, LessonLocation, PublicExercise, SearchResult } from '../shared/types.ts';
 // @ts-ignore - plain JS module shared with tooling
-import { checkpointKey, optionOrder, publicPieces, publicRight } from './interactive-core.mjs';
+import { checkpointKey, optionOrder, publicPieces, publicRight, publicView } from './interactive-core.mjs';
 // @ts-ignore - plain JS module shared with tooling
-import { TYPECHECK_RESULT, typeTestLabels } from './grade-core.mjs';
-// @ts-ignore - plain JS module shared with tooling
-import { assignTiers } from './tiers-core.mjs';
-// @ts-ignore - plain JS module shared with tooling
-import { deriveTitles } from './titles-core.mjs';
+import { TYPECHECK_ROW } from './grade-core.mjs';
 
 const BUILD_DIR = path.resolve(process.env.BOOTFORGE_CONTENT ?? 'content/build');
 
-const META_FILE = path.resolve(process.env.BOOTFORGE_META ?? 'content/course-meta.json');
-interface CourseMeta {
-  courses?: Record<string, { summary?: string; outcomes?: string[]; prerequisites?: string[] }>;
-  /** Lesson goals keyed by `course/module/lesson`. */
-  lessons?: Record<string, string>;
-}
+/** content/retired.json (next to the build dir): exercise ids taken out of circulation. */
+const RETIRED_FILE = path.resolve(process.env.BOOTFORGE_RETIRED ?? path.join(BUILD_DIR, '..', 'retired.json'));
 
 let courses: Course[] = [];
 const exerciseIndex = new Map<string, Exercise>();
+let retired = new Set<string>();
+
+/**
+ * Read the retired list: a JSON array of exercise ids, or of `{ id, reason }` objects.
+ * A missing file means nothing is retired; a malformed one is reported and ignored.
+ */
+export function readRetired(file = RETIRED_FILE): Set<string> {
+  if (!fs.existsSync(file)) return new Set();
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as unknown;
+    if (!Array.isArray(data)) throw new Error('expected an array');
+    return new Set(data.map((item) => (typeof item === 'string' ? item : (item as { id?: unknown })?.id)).filter((id): id is string => typeof id === 'string' && id.length > 0));
+  } catch (err) {
+    console.warn(`[content] ignoring ${file}: ${String((err as Error)?.message ?? err)}`);
+    return new Set();
+  }
+}
 
 export function loadContent(): void {
   courses = [];
   exerciseIndex.clear();
+  retired = readRetired();
   if (!fs.existsSync(BUILD_DIR)) {
     console.warn(`[content] build dir missing: ${BUILD_DIR} — run "npm run build:content"`);
     return;
   }
-  // Card summaries, outcomes, prerequisites and lesson goals live beside the builds, so adding them needs no regeneration.
-  let meta: CourseMeta = {};
-  try { if (fs.existsSync(META_FILE)) meta = JSON.parse(fs.readFileSync(META_FILE, 'utf8')) as CourseMeta; }
-  catch (error) { console.warn(`[content] could not read ${META_FILE}:`, error); }
   const files = fs.readdirSync(BUILD_DIR).filter((f) => f.endsWith('.json')).sort();
+  let hidden = 0;
   for (const f of files) {
     const course = JSON.parse(fs.readFileSync(path.join(BUILD_DIR, f), 'utf8')) as Course;
-    // Tiers and readable titles are derived here, so older build JSON needs no regeneration.
-    assignTiers(course);
-    deriveTitles(course);
-    const extra = meta.courses?.[course.id];
-    if (extra) {
-      if (typeof extra.summary === 'string') course.summary = extra.summary;
-      if (Array.isArray(extra.outcomes)) course.outcomes = extra.outcomes.filter((line) => typeof line === 'string');
-      if (Array.isArray(extra.prerequisites)) course.prerequisites = extra.prerequisites.filter((id) => typeof id === 'string');
-    }
-    for (const m of course.modules) for (const l of m.lessons) {
-      const goal = meta.lessons?.[`${course.id}/${m.id}/${l.id}`];
-      if (typeof goal === 'string') l.goal = goal;
-    }
     courses.push(course);
-    for (const m of course.modules)
-      for (const l of m.lessons)
+    // Every exercise stays resolvable by id (old progress, history and reviews point at it), but a
+    // retired one leaves its lesson, so practice pools, search, counts and completion never see it.
+    // A lesson (or module) left with no exercises goes too.
+    for (const m of course.modules) {
+      for (const l of m.lessons) {
         for (const ex of l.exercises) exerciseIndex.set(ex.id, ex);
+        if (retired.size) {
+          const before = l.exercises.length;
+          l.exercises = l.exercises.filter((ex) => !retired.has(ex.id));
+          hidden += before - l.exercises.length;
+        }
+      }
+      if (retired.size) m.lessons = m.lessons.filter((l) => l.exercises.length > 0);
+    }
+    if (retired.size) course.modules = course.modules.filter((m) => m.lessons.length > 0);
   }
   courses.sort((a, b) => a.order - b.order);
-  console.log(`[content] loaded ${courses.length} courses, ${exerciseIndex.size} exercises`);
+  const overlay = readConceptOverlay();
+  overlayMerges = overlay.merge;
+  overlayStats = applyConceptOverlay(overlay, exerciseIndex);
+  if (overlayStats.unknown.length) console.warn(`[content] concept overlay names ${overlayStats.unknown.length} unknown exercise id(s), e.g. ${overlayStats.unknown.slice(0, 3).join(', ')}`);
+  console.log(`[content] loaded ${courses.length} courses, ${exerciseIndex.size - hidden} exercises${hidden ? ` (${hidden} retired)` : ''}`);
+}
+
+// ---- Concept overlay (content/concept-overlay.json, wave 16) ----
+// Lets concept ids (key ideas) gain carriers without editing course specs:
+//   { "add": { "<exercise id>": ["concept", ...] }, "remove": { "<exercise id>": ["concept"] }, "merge": { "<old id>": "<new id>" } }
+// Applied to exercise.skills at load, after the build is read: merge renames ids everywhere, then remove, then add.
+// skills[0] (the module skill) is never touched. A missing file is an empty overlay; a malformed one is reported and ignored.
+const OVERLAY_FILE = path.resolve(process.env.BOOTFORGE_OVERLAY ?? path.join(BUILD_DIR, '..', 'concept-overlay.json'));
+
+export interface ConceptOverlay { add: Record<string, string[]>; remove: Record<string, string[]>; merge: Record<string, string> }
+export interface OverlayStats { added: number; removed: number; merged: number; unknown: string[] }
+let overlayStats: OverlayStats = { added: 0, removed: 0, merged: 0, unknown: [] };
+let overlayMerges: Record<string, string> = {};
+/** The overlay's `merge` map (old concept id -> new id), so stored reviews keyed by an old id can move. */
+export function conceptMerges(): Record<string, string> {
+  return overlayMerges;
+}
+
+export function readConceptOverlay(file = OVERLAY_FILE): ConceptOverlay {
+  const empty: ConceptOverlay = { add: {}, remove: {}, merge: {} };
+  if (!fs.existsSync(file)) return empty;
+  try {
+    const data = JSON.parse(fs.readFileSync(file, 'utf8')) as Partial<ConceptOverlay>;
+    const lists = (value: unknown) => Object.fromEntries(Object.entries(value && typeof value === 'object' ? value : {})
+      .map(([id, ids]) => [id, (Array.isArray(ids) ? ids : []).filter((x): x is string => typeof x === 'string' && x.length > 0)]));
+    const merge = Object.fromEntries(Object.entries(data.merge && typeof data.merge === 'object' ? data.merge : {}).filter(([, to]) => typeof to === 'string' && to.length > 0)) as Record<string, string>;
+    return { add: lists(data.add), remove: lists(data.remove), merge };
+  } catch (err) {
+    console.warn(`[content] ignoring ${file}: ${String((err as Error)?.message ?? err)}`);
+    return empty;
+  }
+}
+
+/** Applies an overlay to the exercises in `index` (mutating their `skills`). Pure apart from that; returns what changed. */
+export function applyConceptOverlay(overlay: ConceptOverlay, index: Map<string, Exercise>): OverlayStats {
+  const stats: OverlayStats = { added: 0, removed: 0, merged: 0, unknown: [] };
+  const merges = Object.keys(overlay.merge).length;
+  for (const id of new Set([...Object.keys(overlay.add), ...Object.keys(overlay.remove)])) if (!index.has(id)) stats.unknown.push(id);
+  for (const ex of index.values()) {
+    const add = overlay.add[ex.id], remove = overlay.remove[ex.id];
+    if (!merges && !add && !remove) continue;
+    const skills = ex.skills ?? [];
+    const head = skills.slice(0, 1), rest = skills.slice(1);
+    const drop = new Set(remove ?? []);
+    const next: string[] = [];
+    for (const id of rest) {
+      const renamed = overlay.merge[id] ?? id;
+      if (renamed !== id) stats.merged++;
+      if (drop.has(renamed) || drop.has(id)) { stats.removed++; continue; }
+      if (!next.includes(renamed) && renamed !== head[0]) next.push(renamed);
+    }
+    for (const id of add ?? []) if (!next.includes(id) && id !== head[0] && !drop.has(id)) { next.push(id); stats.added++; }
+    ex.skills = [...head, ...next];
+  }
+  return stats;
+}
+
+/** What the concept overlay changed at the last load (unknown = exercise ids it names that do not exist). */
+export function conceptOverlayStats(): OverlayStats {
+  return overlayStats;
+}
+
+/** True for an exercise listed in content/retired.json: resolvable by id, but no longer offered anywhere. */
+export function isRetired(id: string): boolean {
+  return retired.has(id);
+}
+
+/** The retired ids that exist in the loaded content. */
+export function retiredIds(): string[] {
+  return [...retired].filter((id) => exerciseIndex.has(id));
 }
 
 export function getCourses(): Course[] {
@@ -78,33 +158,37 @@ export function getLesson(
   return { lesson, courseTitle: course.title, moduleTitle: mod.title };
 }
 
-const KIND_LABEL: Record<string, string> = { code: 'Code exercise', quiz: 'Quiz', output: 'Predict the output', written: 'Written review', flashcard: 'Flashcard', parsons: 'Parsons problem', fill: 'Fill in the blanks', spot: 'Spot the bug', match: 'Matching', steps: 'Worked example' };
-
-/** A label that gives nothing away, for lists that may show an exercise before it is solved. */
-export function neutralTitle(ex: Exercise, lessonTitle: string): string {
-  return `${KIND_LABEL[ex.type] ?? 'Exercise'}: ${lessonTitle}`;
-}
-
-/** The exercise title, or a neutral label when the title was derived and the exercise is not solved yet. */
-export function listTitle(ex: Exercise, lessonTitle: string, solved: boolean): string {
-  return ex.titleDerived && !solved ? neutralTitle(ex, lessonTitle) : ex.title;
-}
-
 export function getExercise(id: string): Exercise | undefined {
   return exerciseIndex.get(id);
 }
 
+/** Active (not retired) exercises. */
 export function exerciseCount(): number {
-  return exerciseIndex.size;
+  return exerciseIndex.size - retiredIds().length;
 }
 
 /** Strip answers for the client. */
 export function toPublic(ex: Exercise): PublicExercise {
+  // B-5: hint texts never ride in a lesson/practice payload (reading them there skipped the assisted mark).
+  // The client gets the count; POST /api/hint records each hint and returns its text.
+  const view: PublicExercise & { back?: string } = { ...publicBody(ex), hints: [], hintCount: ex.hints?.length ?? 0 } as PublicExercise & { hintCount: number };
+  // B-6: a typed-recall card's back is its answer key; it arrives with the grade response (`back`), after the learner commits.
+  if (ex.type === 'flashcard' && ex.accept?.length) {
+    const { back: _back, ...rest } = view;
+    return rest as unknown as PublicExercise;
+  }
+  return view;
+}
+
+function publicBody(ex: Exercise): PublicExercise {
+  // Flashcards and the newer formats (estimate, diagram, interview, calibrate, review) strip their own answer keys.
+  const view = publicView(ex) as PublicExercise | undefined;
+  if (view) return view;
   if (ex.type === 'code') {
-    const { solution: _s, explanation: _e, tests, typeTests, ...rest } = ex;
-    // Type tests are an answer key: the client only sees their labels.
-    const typeNames = typeTests ? [TYPECHECK_RESULT as string, ...(typeTestLabels(typeTests) as { label: string }[]).map((l) => l.label)] : [];
-    return { ...rest, testNames: [...typeNames, ...tests.map((t) => t.name)] };
+    // Test names only: hidden cases are named by label ("hidden case 3 (edge: empty input)"), never by value.
+    // TypeScript submissions are also type-checked (server/grade-core.mjs), which is listed as the first check.
+    const { solution: _s, explanation: _e, tests, ...rest } = ex;
+    return { ...rest, testNames: [...(ex.language === 'ts' ? [TYPECHECK_ROW] : []), ...tests.map((t) => t.name)] };
   }
   if (ex.type === 'quiz') {
     const { answerIndex: _a, explanation: _e, options, ...rest } = ex;
@@ -189,11 +273,9 @@ export function searchContent(query: string): SearchResult[] {
       url: lessonLocation(course.id, mod.id, lesson.id)!.url, kind: 'lesson', score: matches(lesson.title) ? 3 : 1,
     });
     for (const ex of lesson.exercises) {
-      // Derived titles can hint at answers, so search neither matches on them nor shows them.
-      const title = ex.titleDerived ? neutralTitle(ex, lesson.title) : ex.title;
-      if (matches(`${context} ${lesson.title} ${ex.titleDerived ? '' : ex.title} ${plain(ex.prompt)}${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
-        title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
-        url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: !ex.titleDerived && matches(ex.title) ? 4 : 0,
+      if (matches(`${context} ${lesson.title} ${ex.title} ${plain(ex.prompt)}${(ex.skills ?? []).join(' ')} ${ex.format ?? ''}`)) results.push({
+        title: ex.title, excerpt: excerpt(ex.prompt), courseTitle: course.title,
+        url: lessonLocation(course.id, mod.id, lesson.id, ex.id)!.url, kind: 'exercise', score: matches(ex.title) ? 4 : 0,
       });
     }
   }

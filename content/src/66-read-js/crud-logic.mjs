@@ -124,7 +124,7 @@ const listHunts = await hunt(LIST, { prelude: ROWS, skills: ['pagination'] }, [
     explanation: '`!p.assignee` treats the parsed id `0` like "no filter". "Absent" was already encoded as `null` by `parseQuery`, so the filter must test exactly that: `p.assignee === null`. Truthiness checks on ids, counts and prices are a classic reading red flag.' },
   { slug: 'spot-search-case', title: 'Search is case-sensitive by accident',
     from: "q: (query.q ?? '').trim().toLowerCase(),", to: "q: (query.q ?? '').trim(),",
-    prompt: 'Searching for `spec` finds two tasks, but searching for `Spec` finds **none**, even though both titles contain "Spec". Click the line that causes it.',
+    prompt: 'Searching for `spec` finds two tasks, but searching for `Spec` finds **none**, even though search is meant to ignore case and both titles contain "spec". Click the line that causes it.',
     driver: "show({ q: 'spec' });\nshow({ q: 'Spec' });", buggy: '{"items":[1,4],"total":2,"page":1,"pages":1}\n{"items":[],"total":0,"page":1,"pages":1}', fixed: '{"items":[1,4],"total":2,"page":1,"pages":1}\n{"items":[1,4],"total":2,"page":1,"pages":1}',
     hints: ['The filter lowercases the title. What about the search term?'],
     explanation: 'A case-insensitive match needs **both** sides normalized. The filter lowercases the title (line 31), so the term must be lowercased when it is parsed. When a comparison normalizes one side, find where the other side is normalized.' },
@@ -184,7 +184,7 @@ const lists = lesson('list-endpoints', 'List Endpoints: Filters, Sorting & Pagin
     slug: 'quiz-desc-nulls', title: 'Where do the undated tasks go?', difficulty: 2, skills: ['code-reading', 'pagination'],
     reviewOf: ref('list-endpoints', 'fix-nulls-last'),
     prompt: 'In the **original** `listTasks`, the comparator puts `null` after values and is multiplied by `dir`. With `sort=due:desc`, where does task 3 (no due date) appear?',
-    options: ['First: multiplying by −1 also reverses "nulls last"', 'Last, as in ascending order', 'It is filtered out', 'In id order among the others'],
+    options: ['First: multiplying by −1 also reverses "nulls last"', 'Last: the null check runs before the direction flips the sign', 'It is filtered out', 'In id order among the others'],
     answer: 0,
     hints: ['`compare` returns 1 for "a is null". What is `-1 * 1`?'],
     explanation: 'The null branch returns `1` ("a after b"), and the direction turns it into `-1`, so in descending order nulls come **first**. This is exactly what the challenge fixes.',
@@ -307,7 +307,7 @@ const validation = lesson('validation', 'Validation & Normalization Code', valid
   ...signupHunts,
   fixEx({
     slug: 'fix-patch-validation', title: 'Fix: PATCH rejects partial updates', difficulty: 3, skills: ['code-reading', 'crud-validation'],
-    prompt: 'The edit endpoint receives a JSON **PATCH** body. Absent fields mean "leave unchanged". Users report that changing only the priority fails with "title is required", and clearing a due date is impossible. Fix `validateTaskPatch(patch)` to return `{ ok: true, value }` or `{ ok: false, errors }`, following these rules:\n\n- `title`: absent → unchanged; otherwise must be a string that is non-blank after trimming, stored trimmed (`null` → error `"title can\'t be empty"`).\n- `due`: absent → unchanged; `null` → clear it (keep `due: null` in `value`); otherwise a `"YYYY-MM-DD"` string.\n- `priority`: absent → unchanged; otherwise an integer 1–3.\n- any other field → error `"unknown field"` under that key.\n- `value` contains **only** the fields present in the patch. An empty patch is `{ ok: true, value: {} }`.\n\nError messages: `title can\'t be empty`, `due must be YYYY-MM-DD or null`, `priority must be 1-3`, `unknown field`.',
+    prompt: 'The edit endpoint receives a JSON **PATCH** body. Absent fields mean "leave unchanged". Users report that changing only the priority fails with "title can\'t be empty", and that editing only the title silently clears the due date. Fix `validateTaskPatch(patch)` to return `{ ok: true, value }` or `{ ok: false, errors }`, following these rules:\n\n- `title`: absent → unchanged; otherwise must be a string that is non-blank after trimming, stored trimmed (`null` → error `"title can\'t be empty"`).\n- `due`: absent → unchanged; `null` → clear it (keep `due: null` in `value`); otherwise a `"YYYY-MM-DD"` string.\n- `priority`: absent → unchanged; otherwise an integer 1–3.\n- any other field → error `"unknown field"` under that key.\n- `value` contains **only** the fields present in the patch. An empty patch is `{ ok: true, value: {} }`.\n\nError messages: `title can\'t be empty`, `due must be YYYY-MM-DD or null`, `priority must be 1-3`, `unknown field`.',
     buggy: code`
       export function validateTaskPatch(patch) {
         const errors = {};
@@ -352,13 +352,13 @@ const validation = lesson('validation', 'Validation & Normalization Code', valid
       t('unknown fields are rejected', `assert.deepStrictEqual(mod.validateTaskPatch({ title: 'x', ownerId: 9 }), { ok: false, errors: { ownerId: 'unknown field' } });`),
     ],
     hints: ['Distinguish "absent" (`!("title" in patch)`) from "present but empty/null". The buggy code treats them the same.', 'Only add a key to `value` when it was in the patch.', 'Check the whole set of keys against an allow-list for unknown fields.'],
-    explanation: 'PATCH validation is all about **presence**: `"key" in patch` (or `hasOwnProperty`) separates "not sent" from "sent as null/empty", and each has a different meaning. The buggy version used truthiness, so absent titles failed, `null` dates could not be sent, absent priorities became `priority: undefined`, and extra fields were silently ignored instead of rejected.',
+    explanation: 'PATCH validation is all about **presence**: `"key" in patch` (or `hasOwnProperty`) separates "not sent" from "sent as null/empty", and each has a different meaning. The buggy version used truthiness, so absent titles failed, an absent `due` was stored as `due: null` (every edit cleared the date), absent priorities became `priority: undefined`, and extra fields were silently ignored instead of rejected.',
   }),
   quiz({
     slug: 'quiz-absent-vs-null', title: 'Absent, null or empty?', difficulty: 2, skills: ['code-reading', 'crud-validation'],
     reviewOf: ref('validation', 'fix-patch-validation'),
     prompt: 'In a JSON PATCH body for a task, what is the conventional meaning of `{ "due": null }` compared with `{}`?',
-    options: ['`null` clears the due date; `{}` leaves it unchanged', 'Both leave it unchanged', 'Both clear it', '`null` is invalid; `{}` clears it'],
+    options: ['`null` clears the due date; `{}` leaves it unchanged', 'Both leave it unchanged', 'Both clear it', '`{}` clears the due date; `null` leaves it unchanged'],
     answer: 0,
     hints: ['A patch describes changes. Which of the two bodies mentions the field?'],
     explanation: 'In PATCH, a field that is **absent** is not changed, and a field set to **`null`** is explicitly cleared. Code that uses `if (patch.due)` can\'t tell the two apart, which is the bug the challenge fixes.',
@@ -446,7 +446,7 @@ ${await traceViz({
 
 - Adding floating-point dollars and fixing it with \`toFixed(2)\` at the end (which rounds 1.005 *down*).
 - Rounding in the wrong place (every line vs. once) without a rule. Two parts of a system then disagree by a cent.
-- Formatting \`305\` cents as \`$3.5\` (forgot to pad), or negative amounts as \`-$-3.-50\`.
+- Formatting \`305\` cents as \`$3.5\` (forgot to pad), or negative amounts as \`-$-4.-50\`.
 - Building date strings by hand without zero padding: \`'2026-3-9' > '2026-10-01'\` as strings.
 - \`<\` vs \`<=\` on due dates: is an invoice due *today* overdue?
 `;
@@ -458,7 +458,7 @@ const invoiceHunts = await hunt(INVOICE, { prelude: INV_DATA }, [
     driver: 'console.log(formatCents(305), formatCents(1200), formatCents(99));', buggy: '$3.5 $12.0 $0.99', fixed: '$3.05 $12.00 $0.99',
     hints: ['How many digits does `305 % 100` have?'],
     explanation: '`305 % 100` is `5`, which must be shown as `05`. Without `padStart(2, "0")`, single-digit cents lose their leading zero, so the amount reads as fifty cents. Integer cents are only half the story: formatting must be exact too.' },
-  { slug: 'spot-negative-format', title: 'Refunds print as -$-3.-50',
+  { slug: 'spot-negative-format', title: 'Refunds print as -$-4.-50',
     from: 'const abs = Math.abs(cents);', to: 'const abs = cents;',
     prompt: 'Credit notes are negative amounts. `formatCents(-350)` should print `-$3.50`, but the PDF shows `-$-4.-50`. Click the line that causes it.',
     driver: 'console.log(formatCents(-350), formatCents(350));', buggy: '-$-4.-50 $3.50', fixed: '-$3.50 $3.50',
@@ -550,7 +550,7 @@ const money = lesson('money-dates', 'Money, Dates & Totals', moneyMd, [
       { text: 'Line 2 builds midnight **UTC** for the calendar date: the trailing `Z` means UTC, so the server\'s time zone cannot shift the day.',
         question: 'What does `addDays("2026-01-30", 3)` return?', options: ['"2026-02-02"', '"2026-01-33"', '"2026-02-01"', 'It throws'], answer: 0 },
       { text: '`setUTCDate(33)` rolls over into February automatically: 30 Jan + 3 days = 2 Feb. `Date` handles month lengths and leap years.',
-        question: 'Why is `getUTCDate` used instead of `getDate`?', options: ['`getDate` uses the machine\'s local time zone, which can be a different calendar day', 'It is faster', '`getDate` returns the weekday', 'There is no difference'], answer: 0 },
+        question: 'Why is `getUTCDate` used instead of `getDate`?', options: ['`getDate` uses the machine\'s local time zone, which can be a different calendar day', 'It is faster', '`getDate` returns the day of the week (0 to 6), so the date math would count weekdays', 'There is no difference'], answer: 0 },
       { text: 'Local getters interpret the instant in the server\'s time zone, so midnight UTC is still "yesterday" in New York. Mixing UTC construction with local getters is a classic off-by-one-day bug. Line 4 turns the result back into a padded ISO date string that compares correctly.' },
     ],
     explanation: 'Calendar-date code that stays in UTC from construction to output never depends on where the server runs. When you read date code, check that the construction, the arithmetic and the output all use the same zone.',

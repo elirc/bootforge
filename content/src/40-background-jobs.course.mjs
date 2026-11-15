@@ -8,6 +8,7 @@ import practiceLab from './40-background-jobs/practice-lab.mjs';
 export default {
   id: 'background-jobs',
   order: 40,
+  strict: true,
   track: 'backend',
   title: 'Background Jobs & Queues',
   description:

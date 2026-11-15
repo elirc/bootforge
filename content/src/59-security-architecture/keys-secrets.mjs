@@ -187,11 +187,11 @@ Line by line: a key that verifies forever cannot cause early expiry. A key that 
     prompt: 'Interviewer: **"You sign outgoing webhooks with a shared secret per customer. A customer asks you to rotate it. How do you do that without breaking their receiver?"**',
     steps: [
       { text: 'The receiver verifies each delivery with the secret it has. If you switch secrets instantly, every delivery fails until the customer deploys the new secret.',
-        question: 'What should deliveries look like during the transition?', options: ['Carry two signatures, one per secret, so either verifies', 'Be paused until the customer confirms', 'Be sent unsigned'], answer: 0 },
+        question: 'What should deliveries look like during the transition?', options: ['Carry two signatures, one per secret, so either verifies', 'Be paused until the customer confirms the new secret by email', 'Be sent unsigned'], answer: 0 },
       { text: 'Generate the new secret, show it to the customer once, and start sending a signature header with **both** signatures (for example `v1=<old>,v1=<new>`). The customer\'s receiver keeps working with the old secret and can switch whenever it deploys.',
-        question: 'When can you stop signing with the old secret?', options: ['When the customer confirms, or after a stated grace period such as 7 days', 'Immediately after generating the new one', 'Never'], answer: 0 },
+        question: 'When can you stop signing with the old secret?', options: ['When the customer confirms, or after a stated grace period such as 7 days', 'Immediately after generating the new one, so the leaked secret stops working at once', 'Never'], answer: 0 },
       { text: 'End the overlap on confirmation or after a grace period you announced, then delete the old secret. Track it per customer: "secret 2 active since day X; secret 1 expires day Y".',
-        question: 'What changes if the old secret leaked?', options: ['Shorten the overlap to hours and tell the customer it is urgent', 'Nothing; keep the 7-day grace period', 'Keep signing with the leaked secret only'], answer: 0 },
+        question: 'What changes if the old secret leaked?', options: ['Shorten the overlap to hours and tell the customer it is urgent', 'Nothing; keep the 7-day grace period', 'Keep signing with the leaked secret only, until every customer has the new one'], answer: 0 },
       { text: 'A leak compresses the same schedule: the overlap protects availability, but its length is a security trade-off. Saying both halves ("normally a week; for a leak, hours, and we accept some failed deliveries that we retry later") is the complete answer. Course 42 covers how receivers verify signatures.' },
     ],
     hints: ['Both secrets valid at once, then a deliberate end to the overlap.'],
@@ -555,11 +555,11 @@ Line by line: the record names its KEK by id, so old and new KEKs can coexist du
     prompt: 'Interviewer: **"Users\' phone numbers are PII. Support needs to find a user by phone number, but a database dump should be useless. How do you store them?"**',
     steps: [
       { text: 'Requirements: confidentiality at rest beyond disk encryption, exact-match lookup by support, and the full number shown only when needed.',
-        question: 'How do you make a dump useless?', options: ['Encrypt the field with a data key wrapped by a KMS master key', 'Base64-encode the field', 'Store it in a separate table'], answer: 0 },
+        question: 'How do you make a dump useless?', options: ['Encrypt the field with a data key wrapped by a KMS master key', 'Base64-encode the field', 'Store it in a separate table with stricter database permissions'], answer: 0 },
       { text: 'The `phone` column holds `{ iv, tag, data }` encrypted with a per-tenant DEK; the wrapped DEK sits in a keys table and the master key stays in the KMS. A dump without KMS access is ciphertext.',
-        question: 'How can support search if the column is encrypted?', options: ['A blind index: HMAC of the normalized number in its own indexed column', 'Decrypt every row and compare', 'Search the ciphertext with LIKE'], answer: 0 },
+        question: 'How can support search if the column is encrypted?', options: ['A blind index: HMAC of the normalized number in its own indexed column', 'Decrypt every row and compare', 'Search the ciphertext with LIKE, since equal numbers encrypt the same way'], answer: 0 },
       { text: 'Normalize first (E.164, digits only), then `HMAC-SHA256(normalized, indexKey)`. Lookup computes the same value and hits the index. The index key is separate from the encryption keys.',
-        question: 'Support opens a user. What should they see?', options: ['A masked number, with full reveal behind a reason and an audit log entry', 'The full number always', 'Nothing at all'], answer: 0 },
+        question: 'Support opens a user. What should they see?', options: ['A masked number, with full reveal behind a reason and an audit log entry', 'The full number always, since support needs to call the customer back quickly', 'Nothing at all'], answer: 0 },
       { text: 'Default to `***-***-4821`; revealing calls a decrypt path that requires a ticket reason and writes an audit event. Logs pass through redaction so the number never reaches log storage. Per-tenant DEKs also mean a tenant\'s data can be crypto-shredded on offboarding, the mechanism course 58 drills.' },
     ],
     hints: ['Encryption for the dump, blind index for search, masking and audit for people.'],
@@ -909,6 +909,7 @@ Line by line: the record names its KEK by id, so old and new KEKs can coexist du
           assert.equal(open(dek, rec.blob).toString('utf8'), ['north', 'south'][i]);
           assert.equal(rec.wrappedDek.iv, Buffer.alloc(12, 200 + i).toString('base64'));
         });`),
+      t("empty input, and records under another key are skipped as they are", "const opts = { oldKekId: 'v1', oldKek: Buffer.alloc(32, 1), newKekId: 'v2', newKek: Buffer.alloc(32, 2), ivFor: () => Buffer.alloc(12, 7) }; assert.deepStrictEqual(mod.rewrapAll([], opts), { records: [], rewrapped: 0, skipped: 0, failed: [] }); const rec = { id: 'a', kekId: 'v9', wrappedDek: { iv: 'aa', tag: 'bb', data: 'cc' }, blob: { iv: 'dd', tag: 'ee', data: 'ff' } }; const before = JSON.stringify(rec); const r = mod.rewrapAll([rec], opts); assert.deepStrictEqual(r.records, [rec]); assert.equal(r.skipped, 1); assert.equal(r.rewrapped, 0); assert.deepStrictEqual(r.failed, []); assert.equal(JSON.stringify(rec), before, 'do not mutate the input');"),
     ],
     hints: ['Reuse `seal`/`open` helpers like the envelope exercise.', 'Map over the records with their index; return the original object for skipped and failed ones.', 'Spread the record (`{ ...r, ... }`) so the blob object is carried over untouched.'],
     explanation: 'This is why envelope encryption makes key rotation cheap: rotating the master key touches 60-byte wrappers, not terabytes of data, and can run as a background job that is safe to rerun (already-rewrapped records are simply skipped). Failures are reported rather than thrown, so one corrupted wrapper does not stop the batch, and someone investigates it.',

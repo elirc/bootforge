@@ -68,9 +68,9 @@ React re-runs the effect when **any** entry differs from the previous render's e
       slug: 'quiz-home-subscription',
       prompt: 'Where does "subscribe to the chat server for room `roomId`, and resubscribe when it changes" belong?',
       options: [
-        'The dropdown’s onChange handler, which unsubscribes the old room and subscribes the new one',
+        'The room-select dropdown’s onChange handler, before it calls setRoomId',
         'The render body',
-        'A useEffect with `[roomId]` deps (returning an unsubscribe cleanup)',
+        'A useEffect with `[roomId]` that returns an unsubscribe',
         'A useMemo keyed on roomId',
       ],
       answer: 2,
@@ -94,7 +94,7 @@ React re-runs the effect when **any** entry differs from the previous render's e
       slug: 'quiz-deps-none',
       prompt: 'What does `useEffect(() => { log(count); })` — NO second argument — do?',
       options: [
-        'Runs once after mount, like an empty dependency array',
+        'Runs once after mount',
         'Runs after every render of the component',
         'Never runs — the deps are missing',
         'Throws a lint error at runtime',
@@ -108,23 +108,23 @@ React re-runs the effect when **any** entry differs from the previous render's e
       prompt: 'With `useEffect(() => { fetchProfile(userId).then(setProfile); }, [])` and a `userId` prop that later changes, what happens?',
       options: [
         'The profile re-fetches for the new user',
-        'The effect never re-runs, so the component shows the OLD user’s profile',
-        'React sees that the effect read a changed prop, warns in the console, and re-runs it',
+        'Nothing: the effect never re-runs, so the old profile stays',
+        'React warns at runtime and re-runs it with the new user id the next time',
         'The component unmounts',
       ],
       answer: 1,
       explanation:
-        '`[]` promises React "I depend on nothing" — so the effect runs once, closing over the first `userId` forever. When the prop changes, nothing re-fires: stale data bug. The honest deps are `[userId]`; the lint rule (`exhaustive-deps`) exists precisely to catch this lie, because React itself does not track what the effect reads.',
+        '`[]` promises React "I depend on nothing" — so the effect runs once, closing over the first `userId` forever. When the prop changes, nothing re-fires: stale data bug. The honest deps are `[userId]`; the lint rule (`exhaustive-deps`) exists precisely to catch this lie.',
     }),
     quiz({
       slug: 'quiz-deps-object-literal',
       prompt:
         'Every render creates `const options = { retries: 3 };` and the component has `useEffect(connect, [options])`. How often does the effect run?',
       options: [
-        'Once: React compares the dependency object by its contents, and `{ retries: 3 }` never changes',
-        'After every render, because each render’s `options` is a new reference',
+        'Once, since the contents never change',
+        'After every render: each `options` is a new reference',
         'Only when `retries` changes',
-        'Never — objects are not allowed in deps',
+        'Never — objects are not allowed in a dependency array, so it is skipped',
       ],
       answer: 1,
       explanation:
@@ -264,7 +264,7 @@ React re-runs the effect when **any** entry differs from the previous render's e
           return changed;
         }
       `,
-      hints: ['Walk the indexes, collect the ones where Object.is fails.'],
+      hints: ['Walk the indexes, collect the ones where Object.is fails.', "const out = []; for (let i = 0; i < prev.length; i++) if (!Object.is(prev[i], next[i])) out.push(i); return out;"],
       explanation:
         'This is a real debugging tool people write as a custom hook (`useWhyDidYouUpdate`): log which dependency index actually changed between renders. Nine times out of ten the culprit index points at an inline object or arrow function.',
     }),
@@ -287,7 +287,7 @@ React re-runs the effect when **any** entry differs from the previous render's e
       options: [
         'useEffect with `[]` deps calling `track("page_view")`',
         'Call `track("page_view")` in the render body',
-        'useEffect with no dependency array, which runs only on the first render',
+        'useEffect with no dependency array',
         'In the first button handler the user clicks',
       ],
       answer: 0,
@@ -299,27 +299,27 @@ React re-runs the effect when **any** entry differs from the previous render's e
       prompt: '"Track the window width in state so the layout can respond." What is the right structure?',
       options: [
         'Read `window.innerWidth` directly in render — no state needed, it re-reads each render',
-        'An effect with `[]` that adds a resize listener calling `setWidth`, with a cleanup that removes it',
-        'An effect with `[width]` that re-reads `window.innerWidth` and calls `setWidth` whenever width changes',
+        'An effect with `[]` that adds a resize listener and removes it in cleanup',
+        'An effect with `[width]` that re-reads the width whenever width changes',
         'A setInterval polling the width every 100ms',
       ],
       answer: 1,
       explanation:
-        'Render reads of `window.innerWidth` miss resizes (nothing triggers a re-render), and the `[width]` effect is circular: it only runs after width changes, and nothing changes width. The listener-in-effect is the pattern: subscribe once on mount, push changes into state, unsubscribe on unmount. (Polling works but burns CPU for worse latency.)',
+        'Render reads of `window.innerWidth` miss resizes (nothing triggers a re-render), and option 3 is circular. The listener-in-effect is the pattern: subscribe once on mount, push changes into state, unsubscribe on unmount. (Polling works but burns CPU for worse latency.)',
     }),
     quiz({
       slug: 'quiz-two-effects-or-one',
       prompt:
         'One effect currently both (a) subscribes to the chat room from `[roomId]` and (b) sends an analytics event from `[theme]` — so theme changes re-subscribe the chat. What is the fix?',
       options: [
-        'Keep one effect with `[roomId, theme]` deps; that is already correct for both concerns',
+        'Merge deps into `[roomId, theme]` — it is already correct',
         'Split into two effects: one with `[roomId]`, one with `[theme]`',
         'Remove `theme` from the deps array and keep one effect',
         'Move both into the render body',
       ],
       answer: 1,
       explanation:
-        'Effects are grouped by SYNCHRONIZATION CONCERN, not by lifecycle moment. Two unrelated systems → two effects, each with its own minimal deps; now a theme change no longer tears down a chat connection. Removing `theme` from the deps makes the analytics read a stale theme.',
+        'Effects are grouped by SYNCHRONIZATION CONCERN, not by lifecycle moment. Two unrelated systems → two effects, each with its own minimal deps; now a theme change no longer tears down a chat connection. Omitting the dep (option 3) makes the analytics read a stale theme.',
     }),
     fnEx({
       slug: 'classify-code-home',
@@ -401,13 +401,13 @@ React re-runs the effect when **any** entry differs from the previous render's e
         'In development StrictMode, React mounts, unmounts, and remounts each component, so your `[]` effect runs twice. What is this designed to catch?',
       options: [
         'Slow effects that should be memoized',
-        'Effects without a cleanup, which double their subscriptions or timers when setup runs twice',
-        'Effects that use async functions',
-        'Effects that are missing a dependency array, which StrictMode flags by running them a second time',
+        'Effects without a cleanup, which then leave doubled subscriptions',
+        'Effects that use async functions, since they cannot be awaited by React',
+        'Missing dependency arrays',
       ],
       answer: 1,
       explanation:
-        'The remount simulates "this component can be set up and torn down at any time". Code that survives it — because every setup has a matching cleanup — is correct; code that double-subscribes reveals a real production bug (the same thing happens on fast route toggles). Fix the cleanup, never suppress the double-run. The remount happens to every effect, with or without a dependency array; it says nothing about which deps you listed.',
+        'The remount simulates "this component can be set up and torn down at any time". Code that survives it — because every setup has a matching cleanup — is correct; code that double-subscribes reveals a real production bug (the same thing happens on fast route toggles). Fix the cleanup, never suppress the double-run.',
     }),
     codeEx({
       slug: 'effects-challenge-scheduler',

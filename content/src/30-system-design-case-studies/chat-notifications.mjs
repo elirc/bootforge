@@ -89,7 +89,7 @@ Line by line: anything below \`expected\` or already buffered is a duplicate (re
     quiz({
       slug: 'quiz-receipt-order',
       prompt: 'A message\'s receipt is "read". Then a delayed "delivered" event for the same message arrives. What should the status become?',
-      options: ['Stay "read": receipts only move forward', 'Change to "delivered"', 'Change to "sent"', 'Throw an error'],
+      options: ['Stay "read": receipts only move forward', 'Change to "delivered", since that event arrived last', 'Change to "sent"', 'Throw an error'],
       answer: 0,
       hints: ['Being read implies being delivered.'],
       skills: ['consistency', 'reducers'],
@@ -141,8 +141,10 @@ Line by line: anything below \`expected\` or already buffered is a duplicate (re
       `,
       tests: [
         t('independent counters', "assert.equal(typeof mod.createSequencer, 'function', 'export createSequencer'); const s = mod.createSequencer(); assert.equal(s.current('a'), 0); assert.equal(s.next('a'), 1); assert.equal(s.next('a'), 2); assert.equal(s.next('b'), 1); assert.equal(s.next('a'), 3); assert.equal(s.current('a'), 3); assert.equal(s.current('b'), 1);"),
+        t("current does not advance", "const s = mod.createSequencer(); assert.equal(s.current('x'), 0); assert.equal(s.current('x'), 0); assert.equal(s.next('x'), 1, 'current must not issue numbers'); assert.equal(s.current('x'), 1); assert.equal(s.current('x'), 1); assert.equal(s.next('x'), 2);"),
+        t("two sequencers are independent", "const a = mod.createSequencer(); const b = mod.createSequencer(); a.next('c'); a.next('c'); assert.equal(b.next('c'), 1); assert.equal(b.current('c'), 1); assert.equal(a.current('c'), 2);"),
       ],
-      hints: ['A Map from conversation id to the last number.'],
+      hints: ['A Map from conversation id to the last number.', "next reads the stored number (default 0), adds 1, stores it and returns it; current only reads."],
       skills: ['consistency', 'partitioning'],
       explanation:
         'One counter per conversation means ordering work can be partitioned: each conversation lives on one owner (for example by hashing its id), so there is no global bottleneck. Global order across conversations is not a product requirement, so we do not pay for it.',
@@ -181,6 +183,7 @@ Line by line: anything below \`expected\` or already buffered is a duplicate (re
       tests: [
         t('releases consecutive runs', "assert.equal(typeof mod.createReorderBuffer, 'function', 'export createReorderBuffer'); const b = mod.createReorderBuffer(); assert.deepStrictEqual(b.receive({ seq: 2, text: 'b' }), []); assert.equal(b.pending(), 1); assert.deepStrictEqual(b.receive({ seq: 1, text: 'a' }).map((m) => m.text), ['a', 'b']); assert.deepStrictEqual(b.receive({ seq: 1, text: 'a' }), []); assert.deepStrictEqual(b.receive({ seq: 4, text: 'd' }), []); assert.deepStrictEqual(b.receive({ seq: 4, text: 'd' }), [], 'already buffered'); assert.deepStrictEqual(b.receive({ seq: 3, text: 'c' }).map((m) => m.text), ['c', 'd']); assert.equal(b.pending(), 0);"),
         t('custom start after reconnect', "const b = mod.createReorderBuffer(10); assert.deepStrictEqual(b.receive({ seq: 9 }), []); assert.deepStrictEqual(b.receive({ seq: 10 }).map((m) => m.seq), [10]);"),
+        t("returns the message objects and ignores old duplicates", "const b = mod.createReorderBuffer(); const m3 = { seq: 3, body: 'x' }; assert.deepStrictEqual(b.receive(m3), []); assert.deepStrictEqual(b.receive({ seq: 1 }), [{ seq: 1 }]); assert.deepStrictEqual(b.receive({ seq: 0 }), [], 'below expected'); assert.equal(b.pending(), 1); const out = b.receive({ seq: 2 }); assert.equal(out.length, 2); assert.equal(out[1], m3, 'deliver the buffered object itself'); assert.equal(b.pending(), 0); assert.deepStrictEqual(b.receive({ seq: 3 }), [], 'already delivered');"),
       ],
       hints: ['Track the next expected sequence number and a Map of early arrivals.', 'After buffering, loop while the expected number is in the Map.'],
       skills: ['consistency', 'idempotency'],
@@ -394,7 +397,7 @@ Line by line: a Set makes each online check O(1), which matters in a 10,000-memb
       prompt: 'The server pushes a message, the client\'s ack is lost, and the server redelivers the message after reconnecting. How should the system avoid showing it twice?',
       options: [
         'The client ignores message ids (or sequence numbers) it already has',
-        'The server must guarantee exactly-once delivery over the network',
+        'The server must guarantee exactly-once delivery over the network itself',
         'Never redeliver; lost acks mean lost messages',
         'Show duplicates and let the user delete one',
       ],
@@ -409,7 +412,7 @@ Line by line: a Set makes each online check O(1), which matters in a 10,000-memb
       prompt: 'A message is sent to a 10,000-member group whose online members are spread over 300 gateway servers. What is an efficient way to deliver it?',
       options: [
         'Send it once to each of the 300 gateways, which push it to their local members',
-        'Open 10,000 separate connections from the chat service',
+        'Open 10,000 separate connections from the chat service, one for each group member',
         'Store it and wait for each member to poll every second',
         'Send it to one gateway and let members find it',
       ],
@@ -472,6 +475,8 @@ Line by line: a Set makes each online check O(1), which matters in a 10,000-memb
       `,
       tests: [
         t('bounded per user', "assert.equal(typeof mod.createOfflineInbox, 'function', 'export createOfflineInbox'); const ib = mod.createOfflineInbox({ maxPerUser: 2 }); assert.equal(ib.enqueue('u', 'a'), 0); assert.equal(ib.enqueue('u', 'b'), 0); assert.equal(ib.enqueue('u', 'c'), 1); assert.equal(ib.enqueue('v', 'x'), 0); assert.equal(ib.size('u'), 2); assert.deepStrictEqual(ib.drain('u'), ['b', 'c']); assert.equal(ib.size('u'), 0); assert.deepStrictEqual(ib.drain('u'), []); assert.deepStrictEqual(ib.drain('v'), ['x']); assert.equal(ib.size('nobody'), 0);"),
+        t("cap of one keeps only the newest", "const ib = mod.createOfflineInbox({ maxPerUser: 1 }); assert.equal(ib.enqueue('u', 'a'), 0); assert.equal(ib.enqueue('u', 'b'), 1); assert.equal(ib.enqueue('u', 'c'), 1); assert.equal(ib.size('u'), 1); assert.deepStrictEqual(ib.drain('u'), ['c']);"),
+        t("drain empties only that user", "const ib = mod.createOfflineInbox({ maxPerUser: 5 }); ib.enqueue('u', 1); ib.enqueue('v', 2); ib.enqueue('u', 3); assert.deepStrictEqual(ib.drain('u'), [1, 3]); assert.equal(ib.size('v'), 1); ib.enqueue('u', 4); assert.deepStrictEqual(ib.drain('u'), [4], 'a drained inbox starts empty'); assert.deepStrictEqual(ib.drain('ghost'), []);"),
       ],
       hints: ['A Map from user to array.', 'push then shift when over the cap.'],
       skills: ['reliability', 'system-design'],
@@ -500,6 +505,8 @@ Line by line: a Set makes each online check O(1), which matters in a 10,000-memb
       `,
       tests: [
         t('detects repeats within the window', "assert.equal(typeof mod.createDedupe, 'function', 'export createDedupe'); const d = mod.createDedupe(2); assert.equal(d.seen('a'), false); assert.equal(d.seen('a'), true); assert.equal(d.seen('b'), false); assert.equal(d.seen('c'), false); assert.equal(d.seen('b'), true); assert.equal(d.seen('a'), false, 'a was forgotten when c arrived');"),
+        t("capacity of one", "const d = mod.createDedupe(1); assert.equal(d.seen('a'), false); assert.equal(d.seen('a'), true); assert.equal(d.seen('b'), false); assert.equal(d.seen('a'), false, 'a was forgotten'); assert.equal(d.seen('a'), true);"),
+        t("each dedupe has its own memory", "const x = mod.createDedupe(3); const y = mod.createDedupe(3); x.seen(1); x.seen(2); assert.equal(y.seen(1), false); assert.equal(x.seen(1), true); assert.equal(x.seen(2), true);"),
       ],
       hints: ['A Set iterates in insertion order, like a Map.', 'Delete the first value when the Set grows past capacity.'],
       skills: ['idempotency'],
@@ -644,7 +651,7 @@ Line by line: a Set makes each online check O(1), which matters in a 10,000-memb
           return out;
         }
       `,
-      hints: ['Iterate Object.entries of the sequence map.'],
+      hints: ['Iterate Object.entries of the sequence map.', "Use lastReadByConv[conv] ?? 0 for conversations with no read marker, and Math.max(0, ...) so a read marker ahead of the sequence gives 0."],
       skills: ['data-transformation'],
       explanation:
         'Sequence numbers make unread counts a subtraction instead of a COUNT query over messages. Storing one "last read seq" per user per conversation also replaces per-message read flags, which would cost a row for every message times every member.',

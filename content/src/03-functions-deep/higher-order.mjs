@@ -54,7 +54,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         'No difference — both run the function',
         '`greet` is a reference to the function; `greet()` calls it and produces its return value',
         '`greet` is a syntax error outside of a call',
-        '`greet()` returns the function itself',
+        '`greet()` returns the function itself, while plain `greet` runs it and hands back the result',
       ],
       answer: 1,
       explanation:
@@ -144,7 +144,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'applies an increment', code: "assert.equal(typeof mod.applyFn, 'function', 'export applyFn'); assert.equal(mod.applyFn((n) => n + 1, 4), 5);" },
             { name: 'applies an upper-caser', code: "assert.equal(mod.applyFn((s) => s.toUpperCase(), 'hi'), 'HI');" },
+            { name: "returns exactly what fn returns", code: "const seen = []; assert.deepStrictEqual(mod.applyFn((v) => { seen.push(v); return [v]; }, 0), [0]); assert.deepStrictEqual(seen, [0]); assert.equal(mod.applyFn(() => undefined, 5), undefined);" },
           ],
+          nudge: "applyFn does no work of its own; it hands x to the function it was given.",
           hint: 'The parameter fn IS a function — call it like any other: fn(x).',
           why: 'Parameters holding functions are called exactly like named functions. `applyFn` does nothing itself; it delegates all behavior to whatever function the caller passed — the essence of higher-order code.',
         },
@@ -173,7 +175,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'double and negate', code: "assert.equal(typeof mod.callBoth, 'function', 'export callBoth'); assert.deepStrictEqual(mod.callBoth((n) => n * 2, (n) => -n, 5), [10, -5]);" },
             { name: 'string pair', code: "assert.deepStrictEqual(mod.callBoth((s) => s.length, (s) => s[0], 'hey'), [3, 'h']);" },
+            { name: "f and g each run once, f first", code: "const calls = []; const r = mod.callBoth((v) => { calls.push('f' + v); return 1; }, (v) => { calls.push('g' + v); return 2; }, 9); assert.deepStrictEqual(r, [1, 2]); assert.deepStrictEqual(calls, ['f9', 'g9']);" },
           ],
+          nudge: "Call each function with the same x and keep both answers, f first.",
           hint: 'Build an array literal whose elements are the two call results.',
           why: 'Both functions receive the same input independently; packaging the results in an array returns two computations at once. Nothing about f or g is special — they are just two values you happen to call.',
         },
@@ -187,7 +191,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'true picks f', code: "assert.equal(typeof mod.pickAndCall, 'function', 'export pickAndCall'); assert.equal(mod.pickAndCall(true, (n) => n + 1, (n) => n - 1, 10), 11);" },
             { name: 'false picks g', code: 'assert.equal(mod.pickAndCall(false, (n) => n + 1, (n) => n - 1, 10), 9);' },
+            { name: "only the chosen function runs", code: "let fCalls = 0; let gCalls = 0; const f = (x) => { fCalls++; return x + 1; }; const g = (x) => { gCalls++; return x - 1; }; assert.equal(mod.pickAndCall(true, f, g, 10), 11); assert.equal(mod.pickAndCall(false, f, g, 10), 9); assert.deepStrictEqual([fCalls, gCalls], [1, 1]);" },
           ],
+          nudge: "flag decides which of the two functions runs; only one of them should be called.",
           hint: 'Select the function first (ternary), store it, then call the chosen one.',
           why: 'Selecting the function into a variable before calling separates the *choice* from the *call*. `(flag ? f : g)(x)` in one expression is the same thing — a function-valued expression can be invoked directly.',
         },
@@ -201,7 +207,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'three transforms', code: "assert.equal(typeof mod.runAll, 'function', 'export runAll'); assert.deepStrictEqual(mod.runAll([(n) => n + 1, (n) => n * 10, (n) => n - 2], 3), [4, 30, 1]);" },
             { name: 'empty list', code: 'assert.deepStrictEqual(mod.runAll([], 9), []);' },
+            { name: "results keep the order of fns", code: "assert.deepStrictEqual(mod.runAll([(x) => x * 3, () => 'k', (x) => -x], 2), [6, 'k', -2]); assert.deepStrictEqual(mod.runAll([(x) => x], undefined), [undefined]);" },
           ],
+          nudge: "Every element of fns is a function; call each one with x and collect the results in order.",
           hint: 'Loop over the array; each element is callable.',
           why: 'An array of functions is iterated like an array of anything else; each element gets called with the same input. This is exactly how an event emitter fires every registered listener.',
         },
@@ -215,7 +223,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'squares of indexes', code: "assert.equal(typeof mod.callNTimes, 'function', 'export callNTimes'); assert.deepStrictEqual(mod.callNTimes((i) => i * i, 4), [0, 1, 4, 9]);" },
             { name: 'zero times', code: 'assert.deepStrictEqual(mod.callNTimes((i) => i, 0), []);' },
+            { name: "negative n calls nothing", code: "let calls = 0; assert.deepStrictEqual(mod.callNTimes(() => { calls++; return 1; }, -3), []); assert.equal(calls, 0); assert.deepStrictEqual(mod.callNTimes((i) => 'i' + i, 2), ['i0', 'i1']);" },
           ],
+          nudge: "Call fn with each index from 0 up to n - 1; n of 0 or less means no calls.",
           hint: 'A counted for loop; pass the counter into fn each iteration.',
           why: 'The loop index becomes the argument, so the callback decides what to build from each position. This generator-of-results shape is how test fixtures and grids get built.',
         },
@@ -229,7 +239,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'mixed array', code: "assert.equal(typeof mod.countFunctions, 'function', 'export countFunctions'); assert.equal(mod.countFunctions([1, () => 1, 'x', function () {}, null]), 2);" },
             { name: 'no functions', code: "assert.equal(mod.countFunctions([1, 'a', {}]), 0);" },
+            { name: "classes, methods and async functions count; strings do not", code: "class A {} const obj = { m() {} }; assert.equal(mod.countFunctions([A, obj.m, () => 1, async () => 1, 'function', { call: 1 }, null]), 4);" },
           ],
+          nudge: "Look at each element and count the ones that are functions.",
           hint: "typeof v === 'function' is the test.",
           why: "Functions mixed into data are detected with `typeof v === 'function'` — the one reliable check. Counting with a loop and a guard is the same tally pattern used for any predicate.",
         },
@@ -245,7 +257,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -265,6 +277,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
             { name: 'mul multiplies', code: "assert.equal(mod.getOperation('mul')(3, 4), 12);" },
             { name: 'unknown → null', code: "assert.equal(mod.getOperation('pow'), null);" },
           ],
+          nudge: "Return the function itself, not the result of calling it.",
           hint: 'Store the three functions in an object; index it with the name.',
           why: 'The lookup returns the function itself — the caller decides when to invoke it. `table[name] ?? null` converts the `undefined` of a missing key into an explicit `null`, a cleaner contract.',
         },
@@ -283,6 +296,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
             { name: "calculate('mul', 4, 5) → 20", code: "assert.equal(mod.calculate('mul', 4, 5), 20);" },
             { name: 'unknown op → null', code: "assert.equal(mod.calculate('div', 1, 2), null);" },
           ],
+          nudge: "Find the function for op first; if there is none, the answer is null.",
           hint: 'Look up, guard against undefined, then call with both arguments.',
           why: 'This is the full dispatch-table pattern: lookup, guard, invoke. Compare it to a 3-branch if/else — the table version grows by adding a line of data, not a branch of logic.',
         },
@@ -296,7 +310,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'always 7', code: "assert.equal(typeof mod.makeConstant, 'function', 'export makeConstant'); const seven = mod.makeConstant(7); assert.equal(typeof seven, 'function', 'should return a function'); assert.equal(seven(), 7); assert.equal(seven(), 7);" },
             { name: "always 'x'", code: "assert.equal(mod.makeConstant('x')(), 'x');" },
+            { name: "arguments are ignored and the same value comes back", code: "const o = { a: 1 }; const f = mod.makeConstant(o); assert.equal(f(), o); assert.equal(f(1, 2, 3), o); assert.equal(mod.makeConstant(undefined)(), undefined);" },
           ],
+          nudge: "makeConstant returns a function, and that function always gives back v.",
           hint: 'Return an arrow function whose body is just v.',
           why: 'The returned arrow function remembers `v` from the enclosing call (a closure — next lessons dig in). Every invocation produces the same captured value, which is why this is called a constant function.',
         },
@@ -312,6 +328,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
             { name: 'non-function → fallback', code: "assert.equal(mod.safeCall('nope', 0), 0);" },
             { name: 'undefined → fallback', code: "assert.equal(mod.safeCall(undefined, 'default'), 'default');" },
           ],
+          nudge: "Only call maybeFn when it really is a function.",
           hint: 'Guard with typeof before calling — calling a non-function throws.',
           why: 'Calling something that is not a function throws a TypeError, so optional callbacks must be guarded. Libraries do exactly this for optional hooks: `if (typeof onDone === "function") onDone()`.',
         },
@@ -325,7 +342,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'calls the named function', code: "assert.equal(typeof mod.invokeMethod, 'function', 'export invokeMethod'); assert.equal(mod.invokeMethod({ shout: (s) => s.toUpperCase() + '!' }, 'shout', 'go'), 'GO!');" },
             { name: 'another name', code: "assert.equal(mod.invokeMethod({ half: (n) => n / 2 }, 'half', 10), 5);" },
+            { name: "falsy arguments and results pass through", code: "const obj = { id: (x) => x, wrap: (x) => [x] }; assert.equal(mod.invokeMethod(obj, 'id', 0), 0); assert.deepStrictEqual(mod.invokeMethod(obj, 'wrap', null), [null]);" },
           ],
+          nudge: "obj[name] is a function value; call it with arg.",
           hint: 'Bracket access gets the function; parentheses call it.',
           why: '`obj[name]` evaluates to the stored function and `(arg)` invokes it immediately — property access and call compose in one expression. Command patterns and plugin systems are this one line, dressed up.',
         },
@@ -339,7 +358,9 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           tests: [
             { name: 'flipped subtraction', code: "assert.equal(typeof mod.swapArgs, 'function', 'export swapArgs'); const rsub = mod.swapArgs((x, y) => x - y); assert.equal(rsub(2, 10), 8);" },
             { name: 'flipped concat', code: "assert.equal(mod.swapArgs((x, y) => x + y)('a', 'b'), 'ba');" },
+            { name: "the arguments really are swapped", code: "const pair = mod.swapArgs((a, b) => [a, b]); assert.deepStrictEqual(pair(1, 2), [2, 1]); assert.deepStrictEqual(pair('x'), [undefined, 'x']);" },
           ],
+          nudge: "Return a new two-argument function that calls fn with the arguments in the other order.",
           hint: 'Return an arrow taking (a, b) that calls fn with them reversed.',
           why: 'The wrapper receives the arguments, reorders them, and delegates. Taking a function in AND returning a function out is the full higher-order combo — `swapArgs` transforms behavior without knowing what fn does.',
         },
@@ -355,7 +376,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -402,7 +423,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
         { name: 'null → fallback', code: "assert.equal(mod.applyOrDefault(null, 4, 'none'), 'none');" },
         { name: 'string → fallback', code: "assert.equal(mod.applyOrDefault('oops', 4, -1), -1);" },
       ],
-      hints: ['Unlike safeCall, the function here also receives an argument.'],
+      hints: ["Check the type of fn before you call it.", 'Unlike safeCall, the function here also receives an argument.'],
       explanation:
         'Optional hooks with arguments follow the same guard-then-call shape: the typeof check protects the call, and the fallback gives callers a defined result either way. APIs with optional transform callbacks (e.g. a parser’s `reviver`) implement exactly this.',
     }),
@@ -423,6 +444,7 @@ Storing functions in an object keyed by name replaces a chain of \`if/else\` wit
       tests: [
         { name: 'matches a path', code: "assert.equal(typeof mod.route, 'function', 'export route'); const routes = { '/users': (req) => 'users:' + req.id, '*': () => '404' }; assert.equal(mod.route(routes, '/users', { id: 7 }), 'users:7');" },
         { name: 'falls back to *', code: "const routes = { '/users': () => 'u', '*': (req) => 'missing ' + req.id }; assert.equal(mod.route(routes, '/nope', { id: 1 }), 'missing 1');" },
+        { name: "only one handler runs, and the fallback gets req", code: "const hits = []; const routes = { '/a': (r) => { hits.push('a'); return 'A' + r.id; }, '*': (r) => { hits.push('*'); return 'none:' + r.id; } }; assert.equal(mod.route(routes, '/zzz', { id: 3 }), 'none:3'); assert.equal(mod.route(routes, '/a', { id: 1 }), 'A1'); assert.deepStrictEqual(hits, ['*', 'a']);" },
       ],
       hints: [
         'This is a dispatch table with a default.',
@@ -477,7 +499,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       options: [
         'The callback runs immediately, before map starts',
         '`map` decides when to call `fn` and what arguments it receives',
-        'The callback controls how many elements map visits',
+        'The callback controls how many elements map visits, and in what order',
         'The callback must call map back when it finishes',
       ],
       answer: 1,
@@ -488,7 +510,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       slug: 'quiz-callback-return',
       prompt: 'In `[1, 2, 3].filter(fn)`, what does `filter` do with each value `fn` returns?',
       options: [
-        'Collects the returned values into the result array',
+        'Collects the returned values into the result array, like map does',
         'Treats it as a boolean: truthy keeps the element, falsy drops it',
         'Ignores it — filter only cares that fn runs',
         'Uses it as the index of the next element to visit',
@@ -503,7 +525,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
       options: [
         'sort is unstable for small arrays',
         'Without a comparator, sort converts elements to strings and compares those',
-        'sort only works on strings and throws silently on numbers',
+        'sort only works on strings, and it fails silently when it is given numbers',
         'The array was already sorted by reference',
       ],
       answer: 1,
@@ -513,7 +535,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
     quiz({
       slug: 'quiz-foreach-return',
       prompt: 'You wrote `const out = [1, 2].forEach((n) => n * 2);` — what is `out`?',
-      options: ['`[2, 4]`', '`undefined` — forEach discards callback results; use map to collect them', '`[1, 2]`', '`2`'],
+      options: ['`[2, 4]`, because forEach collects every callback\'s return value in order', '`undefined`: forEach discards callback results; map collects them', '`[1, 2]`', '`2`'],
       answer: 1,
       explanation:
         'forEach exists purely for side effects: it ignores what the callback returns and itself returns undefined. When you want the transformed values, the contract you need is map. Choosing the host function IS choosing what happens to your return values.',
@@ -578,6 +600,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'passes the index', code: "assert.deepStrictEqual(mod.myMap(['a', 'b'], (s, i) => i + s), ['0a', '1b']);" },
             { name: 'empty array', code: 'assert.deepStrictEqual(mod.myMap([], (n) => n), []);' },
           ],
+          nudge: "Build a new array; each slot holds fn called with the element and its index.",
           hint: 'Loop with an index so you can pass (element, index) to fn.',
           why: 'You own the loop and the output array; the callback owns the transformation. Passing `(element, index)` in that order matches the real map contract, which is why the index-using test works.',
         },
@@ -592,6 +615,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'truthiness counts', code: "assert.deepStrictEqual(mod.myFilter(['a', '', 'b'], (s) => s), ['a', 'b']);" },
             { name: 'none match', code: 'assert.deepStrictEqual(mod.myFilter([1, 3], (n) => n > 10), []);' },
           ],
+          nudge: "Keep the elements for which fn returns something truthy.",
           hint: 'Push the ORIGINAL element when the callback result is truthy.',
           why: 'filter uses the callback as a yes/no judge — the element itself (not the callback result) lands in the output. The truthiness test (`if (fn(item))`, not `=== true`) matches the real contract.',
         },
@@ -604,7 +628,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'finds first match', code: "assert.equal(typeof mod.myFind, 'function', 'export myFind'); assert.equal(mod.myFind([1, 5, 8, 10], (n) => n > 4), 5);" },
             { name: 'no match → null', code: 'assert.equal(mod.myFind([1, 2], (n) => n > 99), null);' },
+            { name: "a falsy match is returned and the search stops there", code: "let calls = 0; assert.equal(mod.myFind([5, 0, 7], (x) => { calls++; return x === 0; }), 0); assert.equal(calls, 2); assert.equal(mod.myFind([], () => true), null);" },
           ],
+          nudge: "Stop at the first element that fn accepts; if none does, return null.",
           hint: 'Return from inside the loop the moment the callback says yes.',
           why: 'Returning early inside the loop both stops the search and delivers the answer — later elements are never even tested. That short-circuit is what makes find cheaper than filter + [0].',
         },
@@ -619,6 +645,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'one fails', code: 'assert.equal(mod.myEvery([2, 3, 6], (n) => n % 2 === 0), false);' },
             { name: 'empty → true', code: 'assert.equal(mod.myEvery([], () => false), true);' },
           ],
+          nudge: "One element that fails is enough to answer false.",
           hint: 'Hunt for a counterexample; if the loop finishes without one, return true.',
           why: 'every is "no counterexample exists": bail with false on the first failure, and if the loop completes, everything passed. The empty array returns true vacuously — there was nothing to fail.',
         },
@@ -633,6 +660,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'none match', code: 'assert.equal(mod.mySome([1, 3], (n) => n % 2 === 0), false);' },
             { name: 'empty → false', code: 'assert.equal(mod.mySome([], () => true), false);' },
           ],
+          nudge: "One element that passes is enough to answer true.",
           hint: 'The mirror image of every: return true on the first hit.',
           why: 'some short-circuits on the first success, every on the first failure — they are logical duals. Writing both makes the symmetry stick: `some(p)` is `!every(not p)`.',
         },
@@ -647,6 +675,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'builds a string', code: "assert.equal(mod.myReduce(['a', 'b'], (acc, s) => acc + s.toUpperCase(), ''), 'AB');" },
             { name: 'empty → init', code: 'assert.equal(mod.myReduce([], (acc, n) => acc + n, 42), 42);' },
           ],
+          nudge: "Keep one running value, starting at init, and replace it after each element.",
           hint: 'One running variable, reassigned to the callback result each step.',
           why: 'reduce threads a single value through every element: the callback receives yesterday’s accumulator and today’s element and returns tomorrow’s accumulator. Every fold — sums, maxes, grouping — is this three-line loop.',
         },
@@ -659,7 +688,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'counts longs', code: "assert.equal(typeof mod.myCount, 'function', 'export myCount'); assert.equal(mod.myCount(['hi', 'hello', 'hey'], (s) => s.length > 2), 2);" },
             { name: 'zero matches', code: 'assert.equal(mod.myCount([1, 2], (n) => n > 5), 0);' },
+            { name: "truthy results count, not only true", code: "assert.equal(mod.myCount([1, 2, 3, 4], (x) => x % 2), 2); assert.equal(mod.myCount(['', 'a', 'bb'], (s) => s.length), 2); assert.equal(mod.myCount([], () => true), 0);" },
           ],
+          nudge: "Count the elements for which fn returns something truthy.",
           hint: 'Like filter, but increment instead of pushing.',
           why: 'When only the tally matters, counting beats building a filtered array you would throw away. The predicate callback stays identical — only what the host does with a "yes" changes.',
         },
@@ -688,7 +719,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           starter: `export function ${p.slug.replace(/-(\w)/g, (_, c) => c.toUpperCase())}(arr, fn) {\n  // your code here\n}\n`,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -704,7 +735,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'sums prices', code: "assert.equal(typeof mod.sumBy, 'function', 'export sumBy'); assert.equal(mod.sumBy([{ price: 3 }, { price: 7 }], (p) => p.price), 10);" },
             { name: 'empty → 0', code: 'assert.equal(mod.sumBy([], (x) => x), 0);' },
+            { name: "negative and fractional scores", code: "assert.equal(mod.sumBy([{ v: -2 }, { v: 0.5 }, { v: 4 }], (o) => o.v), 2.5); assert.equal(mod.sumBy(['a', 'bcd'], (s) => s.length), 4);" },
           ],
+          nudge: "Add up the scores fn gives each item, starting from 0.",
           hint: 'Accumulate fn(item), not item itself.',
           why: 'The callback extracts the number to add, so one sumBy handles prices, quantities, or lengths — the host never needs to know the shape of the items.',
         },
@@ -720,6 +753,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
             { name: 'empty → null', code: 'assert.equal(mod.maxBy([], (x) => x), null);' },
             { name: 'tie keeps first', code: "assert.deepStrictEqual(mod.maxBy([{ n: 'a', v: 2 }, { n: 'b', v: 2 }], (x) => x.v), { n: 'a', v: 2 });" },
           ],
+          nudge: "Compare scores, but return the item that scored highest.",
           hint: 'Track the best item AND its score; strictly-greater keeps the first on ties.',
           why: 'Returning the item (not the score) is what makes maxBy useful — you usually want the row, not the number. Using `>` rather than `>=` makes ties stick with the earliest item, a deterministic, documentable choice.',
         },
@@ -733,7 +767,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'pairwise sums', code: "assert.equal(typeof mod.zipWith, 'function', 'export zipWith'); assert.deepStrictEqual(mod.zipWith([1, 2, 3], [10, 20, 30], (x, y) => x + y), [11, 22, 33]);" },
             { name: 'stops at shorter', code: "assert.deepStrictEqual(mod.zipWith(['a', 'b', 'c'], ['X'], (x, y) => x + y), ['aX']);" },
+            { name: "an empty side and non-numeric values", code: "assert.deepStrictEqual(mod.zipWith([], [1, 2], (a, b) => a + b), []); assert.deepStrictEqual(mod.zipWith(['a', 'b', 'c'], [1, 2], (x, n) => x + n), ['a1', 'b2']);" },
           ],
+          nudge: "Pair up elements at the same index, stopping when the shorter array runs out.",
           hint: 'Math.min of the lengths bounds the loop.',
           why: 'Walking two arrays in lockstep and letting the callback combine each pair handles labels+values, prices+quantities, anything parallel. Bounding by the shorter length avoids `undefined` leaking into the callback.',
         },
@@ -748,7 +784,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'splits evens/odds', code: "assert.equal(typeof mod.partition, 'function', 'export partition'); assert.deepStrictEqual(mod.partition([1, 2, 3, 4], (n) => n % 2 === 0), [[2, 4], [1, 3]]);" },
             { name: 'all pass', code: 'assert.deepStrictEqual(mod.partition([2, 4], (n) => n % 2 === 0), [[2, 4], []]);' },
+            { name: "truthy values pass, nothing passes, input unchanged", code: "const input = [0, 1, '', 'x']; assert.deepStrictEqual(mod.partition(input, (v) => v), [[1, 'x'], [0, '']]); assert.deepStrictEqual(input, [0, 1, '', 'x']); assert.deepStrictEqual(mod.partition([1, 2], () => false), [[], [1, 2]]);" },
           ],
+          nudge: "Every element goes into exactly one of two arrays, decided by fn.",
           hint: 'One loop, two buckets, push into whichever the predicate picks.',
           why: 'One pass fills both buckets — strictly better than calling filter twice, which runs the predicate on every element twice. The `[pass, fail]` tuple shape lets callers destructure: `const [valid, invalid] = partition(...)`.',
         },
@@ -762,7 +800,9 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           tests: [
             { name: 'doubles of indexes', code: "assert.equal(typeof mod.buildArray, 'function', 'export buildArray'); assert.deepStrictEqual(mod.buildArray(3, (i) => i * 2), [0, 2, 4]);" },
             { name: 'constant rows', code: "assert.deepStrictEqual(mod.buildArray(2, () => 'row'), ['row', 'row']);" },
+            { name: "n of 0 and computed values", code: "assert.deepStrictEqual(mod.buildArray(0, () => 1), []); assert.deepStrictEqual(mod.buildArray(3, (i) => i * i), [0, 1, 4]);" },
           ],
+          nudge: "Element i of the result is fn(i), for i from 0 to n - 1.",
           hint: 'Loop i from 0 to n-1 and collect fn(i).',
           why: 'Generating an array from a rule (instead of transforming an existing one) is the inverse of map. `Array.from({ length: n }, fn)` is the built-in spelling of the same idea.',
         },
@@ -778,7 +818,7 @@ Line by line: \`myMap\` owns the loop; the callback owns the per-element logic. 
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -915,7 +955,7 @@ The variable stays alive because the returned function still references it; the 
       prompt:
         'A closure captures an outer variable. When the inner function later reads it, what does it see?',
       options: [
-        'A frozen copy of the value from when the function was created',
+        'A frozen copy of the value from the moment the function was created',
         'The variable itself — its current value at the time of the call',
         'undefined, unless the outer function is still running',
         'A deep clone of the original value',
@@ -932,7 +972,7 @@ The variable stays alive because the returned function still references it; the 
         'Two functions sharing one count',
         'Two functions, each with its own independent count',
         'An error — count is already declared',
-        'Two functions that both start counting at 2',
+        'Two functions that both start counting at 2 on the first call',
       ],
       answer: 1,
       explanation:
@@ -945,7 +985,7 @@ The variable stays alive because the returned function still references it; the 
       options: [
         'Local variables are never garbage-collected',
         'The returned function still references it, so it stays reachable and alive',
-        'JavaScript copies locals to a global cache on return',
+        'JavaScript copies the locals into a hidden global cache when the outer function returns',
         'The engine keeps all variables alive for 60 seconds',
       ],
       answer: 1,
@@ -958,7 +998,7 @@ The variable stays alive because the returned function still references it; the 
         '`const inc = makeCounter();` — can outside code reset the internal `count` of `inc` directly (without calling functions the factory returned)?',
       options: [
         'Yes: inc.count = 0',
-        'Yes, via the global scope',
+        'Yes, through the global scope, where every closure variable is also stored by name',
         'No — the variable is only reachable through the functions that closed over it',
         'Only in strict mode',
       ],
@@ -972,8 +1012,8 @@ The variable stays alive because the returned function still references it; the 
       prompt: 'Why is memoize (cache results per argument) only safe to apply to functions that always return the same output for the same input?',
       options: [
         'Because Map keys must be strings',
-        'Because the cache REPLAYS old results — if the function could answer differently later, the cache would serve wrong answers',
-        'Because memoize changes the argument order',
+        'Because the cache REPLAYS old results; if the function could answer differently later, it serves wrong answers',
+        'Because memoize changes the argument order, so functions with several parameters receive them in a shuffled order',
         'It is safe for every function',
       ],
       answer: 1,
@@ -1047,7 +1087,9 @@ The variable stays alive because the returned function still references it; the 
           tests: [
             { name: 'counts 1, 2, 3', code: "assert.equal(typeof mod.makeCounter, 'function', 'export makeCounter'); const c = mod.makeCounter(); assert.equal(c(), 1); assert.equal(c(), 2); assert.equal(c(), 3);" },
             { name: 'instances independent', code: 'const a = mod.makeCounter(); const b = mod.makeCounter(); a(); a(); assert.equal(b(), 1);' },
+            { name: "a counter made later still starts at 1", code: "const a = mod.makeCounter(); a(); a(); a(); const b = mod.makeCounter(); assert.equal(b(), 1); assert.equal(a(), 4); assert.equal(b(), 2);" },
           ],
+          nudge: "The count has to survive between calls, so it lives in the outer function.",
           hint: 'Declare let count = 0 INSIDE makeCounter, before the return.',
           why: 'The state must be declared inside the factory so each call owns a fresh copy; the returned arrow mutates and reports it. Had `count` been module-level, all counters would share it.',
         },
@@ -1061,7 +1103,9 @@ The variable stays alive because the returned function still references it; the 
           tests: [
             { name: 'starts at start', code: "assert.equal(typeof mod.makeStepCounter, 'function', 'export makeStepCounter'); const c = mod.makeStepCounter(10, 5); assert.equal(c(), 10); assert.equal(c(), 15); assert.equal(c(), 20);" },
             { name: 'negative step', code: 'const c = mod.makeStepCounter(3, -1); assert.equal(c(), 3); assert.equal(c(), 2);' },
+            { name: "a step of 0 and fractional steps", code: "const z = mod.makeStepCounter(5, 0); assert.deepStrictEqual([z(), z(), z()], [5, 5, 5]); const h = mod.makeStepCounter(0, 0.5); assert.deepStrictEqual([h(), h(), h()], [0, 0.5, 1]);" },
           ],
+          nudge: "Remember the next value to hand out; after returning it, move it on by step.",
           hint: 'Capture a "next value" variable; return it, then advance it.',
           why: 'Parameters are captured by closures too — `start` and `step` configure the behavior forever. Returning the current value BEFORE advancing is the off-by-one detail the first test pins down.',
         },
@@ -1089,7 +1133,9 @@ The variable stays alive because the returned function still references it; the 
           tests: [
             { name: 'accumulates', code: "assert.equal(typeof mod.makeAccumulator, 'function', 'export makeAccumulator'); const acc = mod.makeAccumulator(100); assert.equal(acc(10), 110); assert.equal(acc(-30), 80);" },
             { name: 'starts where told', code: 'assert.equal(mod.makeAccumulator(0)(5), 5);' },
+            { name: "negative additions and separate totals", code: "const a = mod.makeAccumulator(10); const b = mod.makeAccumulator(10); assert.equal(a(-15), -5); assert.equal(b(1), 11); assert.equal(a(0), -5);" },
           ],
+          nudge: "The running total lives in makeAccumulator, starting at start.",
           hint: 'Like the counter, but the increment comes from the argument.',
           why: 'The returned function combines captured state (`total`) with fresh input (`n`) on every call — the general shape of all stateful closures: remembered past plus new present.',
         },
@@ -1103,7 +1149,9 @@ The variable stays alive because the returned function still references it; the 
           tests: [
             { name: 'sequential ids', code: "assert.equal(typeof mod.makeIdGenerator, 'function', 'export makeIdGenerator'); const next = mod.makeIdGenerator('user'); assert.equal(next(), 'user-1'); assert.equal(next(), 'user-2');" },
             { name: 'separate sequences', code: "const a = mod.makeIdGenerator('a'); const b = mod.makeIdGenerator('b'); a(); assert.equal(b(), 'b-1');" },
+            { name: "the prefix is used exactly as given", code: "const g = mod.makeIdGenerator(''); assert.equal(g(), '-1'); const h = mod.makeIdGenerator('a-b'); assert.equal(h(), 'a-b-1'); assert.equal(h(), 'a-b-2'); assert.equal(g(), '-2');" },
           ],
+          nudge: "Count calls inside the generator and build the id string from the prefix and the count.",
           hint: 'A counter whose result is formatted into a string with the captured prefix.',
           why: 'Two captures work together: the fixed `prefix` (never changes) and the mutable `n` (advances per call). Every ORM and test-fixture library has this function somewhere inside it.',
         },
@@ -1124,6 +1172,7 @@ The variable stays alive because the returned function still references it; the 
             { name: 'hint is first char', code: "assert.equal(mod.makeSecret('zebra').hint(), 'z');" },
             { name: 'secret not exposed as a property', code: "const s = mod.makeSecret('otter'); assert.equal(Object.values(s).includes('otter'), false, 'secret must live only in the closure');" },
           ],
+          nudge: "Keep secret in the closure and expose only the two methods.",
           hint: 'Both methods can read the `secret` parameter directly — no property needed.',
           why: 'Both returned functions close over the same `secret` parameter, giving controlled read access (hint) and comparison access (guess) while the raw value stays unreachable. This is encapsulation with zero syntax — just scope.',
         },
@@ -1137,7 +1186,9 @@ The variable stays alive because the returned function still references it; the 
           tests: [
             { name: 'allows n then denies', code: "assert.equal(typeof mod.makeLimiter, 'function', 'export makeLimiter'); const ok = mod.makeLimiter(2); assert.equal(ok(), true); assert.equal(ok(), true); assert.equal(ok(), false); assert.equal(ok(), false);" },
             { name: 'zero allows none', code: 'assert.equal(mod.makeLimiter(0)(), false);' },
+            { name: "limiters are independent and keep denying", code: "const a = mod.makeLimiter(1); const b = mod.makeLimiter(2); assert.deepStrictEqual([a(), a(), b(), b(), b(), a()], [true, false, true, true, false, false]);" },
           ],
+          nudge: "Keep track of how many calls are still allowed.",
           hint: 'Count down a captured "remaining" and gate on it.',
           why: 'The closure tracks how many allowances are left across calls — state no single invocation could keep on its own. Rate limiters, retry budgets, and feature-flag counters all reduce to this.',
         },
@@ -1153,7 +1204,7 @@ The variable stays alive because the returned function still references it; the 
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1181,6 +1232,7 @@ The variable stays alive because the returned function still references it; the 
       tests: [
         { name: 'fn runs exactly once', code: "assert.equal(typeof mod.once, 'function', 'export once'); let runs = 0; const init = mod.once(() => { runs += 1; return 'ready'; }); assert.equal(init(), 'ready'); assert.equal(init(), 'ready'); assert.equal(runs, 1);" },
         { name: 'first arguments win', code: 'const addOnce = mod.once((a, b) => a + b); assert.equal(addOnce(2, 3), 5); assert.equal(addOnce(100, 100), 5);' },
+        { name: "an undefined result is cached too", code: "let calls = 0; const f = mod.once(() => { calls++; return undefined; }); f(); f(); f(); assert.equal(calls, 1); const g = mod.once((a, b) => a + b); assert.equal(g(2, 3), 5); assert.equal(g(10, 10), 5);" },
       ],
       hints: [
         'You need TWO captured variables: a "did it run" flag and the stored result.',
@@ -1211,6 +1263,7 @@ The variable stays alive because the returned function still references it; the 
       tests: [
         { name: 'caches per argument', code: "assert.equal(typeof mod.memoize, 'function', 'export memoize'); let calls = 0; const square = mod.memoize((n) => { calls += 1; return n * n; }); assert.equal(square(4), 16); assert.equal(square(4), 16); assert.equal(calls, 1);" },
         { name: 'distinct args each computed', code: 'let calls = 0; const f = mod.memoize((n) => { calls += 1; return n + 1; }); f(1); f(2); f(1); assert.equal(calls, 2);' },
+        { name: "falsy results are cached", code: "let calls = 0; const m = mod.memoize((x) => { calls++; return x === 'z' ? 0 : null; }); m('z'); m('z'); m('y'); m('y'); assert.equal(calls, 2); assert.equal(m('z'), 0); assert.equal(m('y'), null);" },
       ],
       hints: [
         'A Map in the closure keyed by the argument.',
@@ -1243,8 +1296,9 @@ The variable stays alive because the returned function still references it; the 
       tests: [
         { name: 'counts invocations', code: "assert.equal(typeof mod.withCounter, 'function', 'export withCounter'); const w = mod.withCounter((n) => n * 2); assert.equal(w.call(3), 6); assert.equal(w.call(5), 10); assert.equal(w.count(), 2);" },
         { name: 'starts at zero', code: 'assert.equal(mod.withCounter((x) => x).count(), 0);' },
+        { name: "each wrapper counts its own calls", code: "const a = mod.withCounter((x) => x * 2); const b = mod.withCounter((x) => x); assert.equal(a.call(4), 8); a.call(1); b.call(0); assert.equal(a.count(), 2); assert.equal(b.count(), 1);" },
       ],
-      hints: ['Two functions sharing one captured `calls` variable.'],
+      hints: ["call and count must share one counter created inside withCounter.", 'Two functions sharing one captured `calls` variable.'],
       explanation:
         'Both returned functions close over the same `calls` binding — one writes it, one reads it. Shared private state between a small group of functions is the closure pattern that test spies and metrics wrappers are built on.',
     }),
@@ -1277,6 +1331,7 @@ The variable stays alive because the returned function still references it; the 
       tests: [
         { name: 'counts correctly', code: "assert.equal(typeof mod.makeCounter, 'function', 'export makeCounter'); const c = mod.makeCounter(); assert.equal(c(), 1); assert.equal(c(), 2);" },
         { name: 'two counters are independent', code: 'const a = mod.makeCounter(); const b = mod.makeCounter(); a(); a(); a(); assert.equal(b(), 1, "b must have its own count");' },
+        { name: "a third counter also starts at 1", code: "const a = mod.makeCounter(); a(); a(); const b = mod.makeCounter(); b(); const c = mod.makeCounter(); assert.equal(c(), 1); assert.equal(a(), 3); assert.equal(b(), 2);" },
       ],
       hints: [
         'Where is `count` declared — and therefore, how many of them exist?',
@@ -1387,7 +1442,7 @@ const addTen = partial(add, 10);
 addTen(5);  // 15
 \`\`\`
 
-\`partial\` stores the preset arguments in its closure and prepends them when the rest arrive. React's \`useCallback\`, Express route builders, and configured API clients are all factories under the hood.
+\`partial\` stores the preset arguments in its closure and prepends them when the rest arrive. Express route builders and configured API clients are factories of this kind. React's \`useCallback\` is related but different: it does not build a function for you; it **memoises** the function you pass in, returning the same function identity across renders until its dependencies change.
 
 ### Common mistakes
 
@@ -1399,7 +1454,7 @@ addTen(5);  // 15
       slug: 'quiz-factory-def',
       prompt: 'What does a function factory return?',
       options: [
-        'The result of running its configuration',
+        'The result of running its configuration once, stored as a plain value',
         'A new function specialized by the arguments the factory received',
         'A class instance',
         'A promise of a function',
@@ -1415,7 +1470,7 @@ addTen(5);  // 15
         'The same captured variable n',
         'Nothing — each factory call created its own closure',
         'A global adder registry',
-        'They are the same function object',
+        'They are the same function object, reused by both factory calls',
       ],
       answer: 1,
       explanation:
@@ -1427,7 +1482,7 @@ addTen(5);  // 15
       options: [
         'Running only part of a function body',
         'Producing a new function by fixing some arguments of an existing one',
-        'Calling a function with too few arguments and getting undefined',
+        'Calling a function with too few arguments, so the missing ones are undefined',
         'Splitting a function into two files',
       ],
       answer: 1,
@@ -1532,7 +1587,9 @@ addTen(5);  // 15
           tests: [
             { name: 'inside and outside', code: "assert.equal(typeof mod.makeBetween, 'function', 'export makeBetween'); const valid = mod.makeBetween(1, 10); assert.equal(valid(5), true); assert.equal(valid(11), false);" },
             { name: 'bounds inclusive', code: 'const v = mod.makeBetween(1, 10); assert.equal(v(1), true); assert.equal(v(10), true);' },
+            { name: "equal bounds and reversed bounds", code: "const one = mod.makeBetween(3, 3); assert.equal(one(3), true); assert.equal(one(2.9), false); const none = mod.makeBetween(5, 1); assert.equal(none(3), false);" },
           ],
+          nudge: "The returned predicate compares n with the min and max captured from the outer call.",
           hint: 'Return a boolean expression over the captured bounds.',
           why: 'Factory-built predicates plug straight into filter: `scores.filter(makeBetween(0, 100))`. The bounds are validated/captured once instead of being re-passed on every element.',
         },
@@ -1560,7 +1617,9 @@ addTen(5);  // 15
           tests: [
             { name: 'plucks names via map', code: "assert.equal(typeof mod.makePropGetter, 'function', 'export makePropGetter'); const getName = mod.makePropGetter('name'); assert.deepStrictEqual([{ name: 'a' }, { name: 'b' }].map(getName), ['a', 'b']);" },
             { name: 'missing key → undefined', code: "assert.equal(mod.makePropGetter('nope')({}), undefined);" },
+            { name: "falsy values and numeric keys", code: "assert.equal(mod.makePropGetter('n')({ n: 0 }), 0); assert.equal(mod.makePropGetter(1)(['a', 'b']), 'b'); assert.equal(mod.makePropGetter('x')({ x: false }), false);" },
           ],
+          nudge: "The returned function reads the captured key from whatever object it receives.",
           hint: 'Bracket access with the captured key.',
           why: 'The factory turns a string into an accessor function — data into behavior. Handed to map it becomes pluck, handed to a sorter it becomes a sort key; one capture, many uses.',
         },
@@ -1574,7 +1633,9 @@ addTen(5);  // 15
           tests: [
             { name: 'sorts by age', code: "assert.equal(typeof mod.makeComparator, 'function', 'export makeComparator'); const people = [{ age: 30 }, { age: 20 }, { age: 25 }]; people.sort(mod.makeComparator('age')); assert.deepStrictEqual(people, [{ age: 20 }, { age: 25 }, { age: 30 }]);" },
             { name: 'sorts by another key', code: "const rows = [{ qty: 2 }, { qty: 1 }]; rows.sort(mod.makeComparator('qty')); assert.deepStrictEqual(rows, [{ qty: 1 }, { qty: 2 }]);" },
+            { name: "returns a negative, zero or positive number", code: "const cmp = mod.makeComparator('n'); assert.ok(cmp({ n: 1 }, { n: 5 }) < 0); assert.equal(cmp({ n: 2 }, { n: 2 }), 0); assert.ok(cmp({ n: 9 }, { n: -1 }) > 0); assert.deepStrictEqual([{ n: 10 }, { n: 9 }, { n: 100 }].sort(cmp).map((o) => o.n), [9, 10, 100]);" },
           ],
+          nudge: "A sort comparator returns a negative number, zero or a positive number.",
           hint: 'Return a two-argument function; subtract the field values.',
           why: 'This factory manufactures callbacks for ANOTHER higher-order function (sort) — two lessons meeting. `rows.sort(makeComparator("qty"))` is the table-column-sort found in every admin UI.',
         },
@@ -1590,6 +1651,7 @@ addTen(5);  // 15
             { name: 'rounds to a cent', code: 'assert.equal(mod.makeDiscount(15)(999), 849);' },
             { name: '0% is identity', code: 'assert.equal(mod.makeDiscount(0)(555), 555);' },
           ],
+          nudge: "Capture pct; the returned function computes the price after the discount.",
           hint: 'Multiply by (100 - pct) / 100 and round.',
           why: 'The discount percentage is configuration decided at campaign setup; prices flow through at request time. Rounding inside the configured function keeps the money-in-integer-cents discipline in one place.',
         },
@@ -1603,7 +1665,9 @@ addTen(5);  // 15
           tests: [
             { name: 'repeats with dashes', code: "assert.equal(typeof mod.makeRepeater, 'function', 'export makeRepeater'); assert.equal(mod.makeRepeater('-')('ab', 3), 'ab-ab-ab');" },
             { name: 'n = 1 has no separator', code: "assert.equal(mod.makeRepeater(',')('x', 1), 'x');" },
+            { name: "zero copies and an empty separator", code: "assert.equal(mod.makeRepeater(', ')('x', 0), ''); assert.equal(mod.makeRepeater('')('ab', 2), 'abab');" },
           ],
+          nudge: "Capture sep; the returned function puts n copies of s together with sep between them.",
           hint: 'Array(n).fill(s).join(sep) builds it in one chain.',
           why: '`fill` makes n copies and `join` interleaves the captured separator — join with one element inserts nothing, which handles n = 1 for free. The factory fixes formatting style; callers fix content.',
         },
@@ -1619,7 +1683,7 @@ addTen(5);  // 15
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1635,7 +1699,9 @@ addTen(5);  // 15
           tests: [
             { name: 'preset addend', code: "assert.equal(typeof mod.partialOne, 'function', 'export partialOne'); const add10 = mod.partialOne((x, y) => x + y, 10); assert.equal(add10(5), 15);" },
             { name: 'preset string', code: "const tag = mod.partialOne((t, s) => '[' + t + '] ' + s, 'INFO'); assert.equal(tag('saved'), '[INFO] saved');" },
+            { name: "the preset argument comes first", code: "const div = mod.partialOne((a, b) => a / b, 12); assert.equal(div(4), 3); const pair = mod.partialOne((a, b) => [a, b], 'x'); assert.deepStrictEqual(pair('y'), ['x', 'y']);" },
           ],
+          nudge: "Remember fn and a now; the returned function supplies b later.",
           hint: 'Capture fn and a; wait for b.',
           why: 'The closure stores both the function AND its first argument, replaying them when the second arrives. Fixing the first argument of a logger, a fetcher, or a formatter is the most common partial application in real code.',
         },
@@ -1649,7 +1715,9 @@ addTen(5);  // 15
           tests: [
             { name: 'two preset, one later', code: "assert.equal(typeof mod.partialArgs, 'function', 'export partialArgs'); const f = mod.partialArgs((a, b, c) => a + b + c, 1, 2); assert.equal(f(3), 6);" },
             { name: 'no preset works too', code: 'const g = mod.partialArgs((a, b) => a * b); assert.equal(g(3, 4), 12);' },
+            { name: "calls do not leak arguments into each other", code: "const f = mod.partialArgs((...xs) => xs, 1, 2); assert.deepStrictEqual(f(3, 4), [1, 2, 3, 4]); assert.deepStrictEqual(f(), [1, 2]); assert.deepStrictEqual(f(5), [1, 2, 5]);" },
           ],
+          nudge: "The preset arguments go first, then whatever the new call passes.",
           hint: 'Rest-collect both argument batches; spread them back in order.',
           why: 'Rest parameters gather each batch into an array and spread stitches them together at call time — preset first, rest second. This generalizes partialOne to any arity, which is how bind(null, ...) behaves.',
         },
@@ -1663,7 +1731,9 @@ addTen(5);  // 15
           tests: [
             { name: '8% on 1000', code: "assert.equal(typeof mod.makeTax, 'function', 'export makeTax'); assert.equal(mod.makeTax(0.08)(1000), 1080);" },
             { name: 'rounds the tax', code: 'assert.equal(mod.makeTax(0.05)(333), 350);' },
+            { name: "a zero rate and a half cent of tax", code: "assert.equal(mod.makeTax(0)(999), 999); assert.equal(mod.makeTax(0.05)(10), 11); assert.equal(mod.makeTax(0.1)(0), 0);" },
           ],
+          nudge: "Only the tax part is rounded; then add it to the original cents.",
           hint: 'Capture the rate; round only the tax portion.',
           why: 'The jurisdiction’s rate is configuration; the price is data. One configured function per region beats threading the rate through every call site — and the rounding rule lives in exactly one place.',
         },
@@ -1677,7 +1747,9 @@ addTen(5);  // 15
           tests: [
             { name: 'clamps both ways', code: "assert.equal(typeof mod.makeClamp, 'function', 'export makeClamp'); const c = mod.makeClamp(0, 10); assert.equal(c(-5), 0); assert.equal(c(15), 10); assert.equal(c(7), 7);" },
             { name: 'different range', code: 'assert.equal(mod.makeClamp(1, 5)(99), 5);' },
+            { name: "values on the bounds stay", code: "const c = mod.makeClamp(-1, 1); assert.deepStrictEqual([c(-1), c(1), c(0), c(-5), c(5)], [-1, 1, 0, -1, 1]);" },
           ],
+          nudge: "Values below min become min, values above max become max.",
           hint: 'max raises the floor, min caps the ceiling — same as the fundamentals clamp, with captured bounds.',
           why: 'Compared to a three-argument clamp, the factory version pairs naturally with map (`values.map(makeClamp(0, 100))`) and guarantees every call uses the same bounds — they were fixed once, at creation.',
         },
@@ -1693,7 +1765,7 @@ addTen(5);  // 15
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1718,6 +1790,7 @@ addTen(5);  // 15
       tests: [
         { name: 'cycles and wraps', code: "assert.equal(typeof mod.makeCycler, 'function', 'export makeCycler'); const next = mod.makeCycler(['a', 'b', 'c']); assert.equal(next(), 'a'); assert.equal(next(), 'b'); assert.equal(next(), 'c'); assert.equal(next(), 'a');" },
         { name: 'single item repeats', code: "const next = mod.makeCycler(['x']); assert.equal(next(), 'x'); assert.equal(next(), 'x');" },
+        { name: "cyclers are independent and leave the array alone", code: "const items = ['a', 'b', 'c']; const x = mod.makeCycler(items); const y = mod.makeCycler(items); assert.deepStrictEqual([x(), x(), y(), x(), x()], ['a', 'b', 'a', 'c', 'a']); assert.deepStrictEqual(items, ['a', 'b', 'c']);" },
       ],
       hints: [
         'Capture a position counter alongside the items.',

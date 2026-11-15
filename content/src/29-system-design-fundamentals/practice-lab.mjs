@@ -826,7 +826,7 @@ Place the pairs you are sure of first. For the rest, ask what each right-hand it
   matchEx({
     slug: 'match-latency-orders', title: 'Latency numbers', difficulty: 1,
     prompt: 'Match each operation with its rough latency.',
-    pairs: [['read 1 KB from main memory', 'about 100 nanoseconds'], ['SSD random read', 'about 100 microseconds'], ['round trip inside one data center', 'about half a millisecond'], ['disk seek', 'about 10 milliseconds'], ['round trip California to Europe', 'about 150 milliseconds']],
+    pairs: [['read 1 KB from main memory', 'about 100 nanoseconds'], ['SATA SSD random read', 'about 100 microseconds'], ['round trip inside one data center', 'about half a millisecond'], ['local NVMe SSD read', 'about 10 to 20 microseconds'], ['spinning-disk (HDD) seek', 'about 10 milliseconds'], ['round trip California to Europe', 'about 150 milliseconds']],
     explanation: 'Each step is roughly an order of magnitude or more. Network hops and disks dominate latency budgets, so a design is judged first by how many sequential hops it makes.',
     skills: ['capacity-estimation'],
   }),

@@ -146,11 +146,11 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
     prompt: 'A dashboard is slow. You enable query logging for one page load and investigate.',
     steps: [
       { text: 'The log has 103 statements. Normalized and counted: `SELECT * FROM projects WHERE org_id = ?` x1, `SELECT * FROM users WHERE id = ?` x51, `SELECT COUNT(*) FROM tasks WHERE project_id = ?` x51.',
-        question: 'The page shows 51 projects. What does that suggest?', options: ['Two per-project lookups: owner and task count', 'The database is slow', 'The projects query is missing an index'], answer: 0 },
+        question: 'The page shows 51 projects. What does that suggest?', options: ['Two per-project lookups: owner and task count', 'The database is slow', 'The projects query is missing an index on owner_id'], answer: 0 },
       { text: 'Both repeated shapes run exactly once per project. That is two N+1 patterns: the owner (`users WHERE id = ?`) and the task count. Searching the code for the template that renders each project finds `project.owner.name` (a lazy relation) and `countTasks(project.id)`.',
         question: 'How many queries would the page need if both were batched?', options: ['3', '1', '51'], answer: 0 },
       { text: 'Batch the owners with one `IN (...)` query and the counts with one `GROUP BY project_id` query: 1 + 1 + 1 = 3 queries, no matter how many projects there are.',
-        question: 'How do you stop this from coming back?', options: ['A test asserting the page runs at most 3 queries with many projects', 'A comment in the template', 'Adding an index on users.id'], answer: 0 },
+        question: 'How do you stop this from coming back?', options: ['A test asserting the page runs at most 3 queries with many projects', 'A comment in the template', 'Adding an index on users.id so that each of the per-project lookups gets faster'], answer: 0 },
       { text: 'Add a query-budget test: seed 50+ projects, wrap the database in a counter, render, and assert `count <= 3`. Seeding many rows matters, because with one project the N+1 version also looks cheap.' },
     ],
     hints: ['Compare the repeat counts with the number of rows on the page.'],
@@ -224,6 +224,16 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
         c.reset();
         assert.equal(c.count(), 0);
         assert.deepStrictEqual(c.log(), []);`),
+      t('statements prepared before reset keep counting into the new log', `${has('createQueryCounter')}${DB}
+        const c = mod.createQueryCounter(db);
+        const s = c.db.prepare('SELECT 1 AS x');
+        s.get();
+        c.reset();
+        s.all();
+        assert.equal(c.count(), 1);
+        assert.deepStrictEqual(c.log(), ['SELECT 1 AS x']);
+        const other = mod.createQueryCounter(db);
+        assert.equal(other.count(), 0, 'counters are independent');`),
     ],
     hints: ['Wrap each statement method in a function that records, then delegates.', 'Store entries in an array you can replace on `reset`.'],
     explanation: 'Counting at execution time catches the common case of a statement prepared once and run in a loop. This tiny wrapper is all a query-budget test needs, and the same idea powers ORM query logs and APM tools.',
@@ -300,8 +310,17 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
         b.exec('SELECT 1');
         assert.throws(() => b.prepare("UPDATE users SET display_name = 'X' WHERE id = 1").run(), /budget/);
         assert.equal(db.prepare('SELECT display_name FROM users WHERE id = 1').get().display_name, 'Ada Lovelace');`),
+      t('the budget is shared and failed attempts do not use it', `${has('withQueryBudget')}${DB}
+        const b = mod.withQueryBudget(db, 3);
+        const s1 = b.prepare('SELECT 1 AS x');
+        const s2 = b.prepare('SELECT 2 AS y');
+        s1.get(); s2.all(); s1.get();
+        assert.equal(b.used(), 3);
+        assert.throws(() => s2.get(), /query budget exceeded: 4 > 3/);
+        assert.throws(() => s1.get(), /query budget exceeded: 4 > 3/);
+        assert.equal(b.used(), 3);`),
     ],
-    hints: ['Check the budget before calling the real method.'],
+    hints: ['Check the budget before calling the real method.', "Keep one counter for the whole wrapper, shared by every statement it prepares; check `n + 1 > max` first, and only then increment and run."],
     explanation: 'In development or tests, a hard budget turns an invisible N+1 into an immediate exception pointing at the query that crossed the line. Checking before executing means a blocked write never happens.',
     skills: ['observability'],
   }),
@@ -367,6 +386,18 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
           try { await mod.checkPostsWithAuthors(cand, () => fresh()); } catch { threw = true; }
           assert.ok(threw, 'your check should reject: ' + name);
         }`),
+      t('accepts an async correct version; rejects wrong order, missing posts, and raw column names', `${has('checkPostsWithAuthors')}${DB}
+        const SQL = 'SELECT p.id, p.title, u.id AS uid, u.display_name FROM posts p JOIN users u ON u.id = p.author_id WHERE p.deleted_at IS NULL ORDER BY p.id';
+        const shape = (rows) => rows.map((r) => ({ id: r.id, title: r.title, author: { id: r.uid, displayName: r.display_name } }));
+        await mod.checkPostsWithAuthors(async (d) => { await null; return shape(d.prepare(SQL).all()); }, () => fresh());
+        const reversed = (d) => shape(d.prepare(SQL.replace('ORDER BY p.id', 'ORDER BY p.id DESC')).all());
+        const firstFive = (d) => shape(d.prepare(SQL + ' LIMIT 5').all());
+        const rawNames = (d) => d.prepare(SQL).all().map((r) => ({ id: r.id, title: r.title, author: { id: r.uid, display_name: r.display_name } }));
+        for (const [name, cand] of [['reversed order', reversed], ['only the first five posts', firstFive], ['raw column names', rawNames]]) {
+          let threw = false;
+          try { await mod.checkPostsWithAuthors(cand, () => fresh()); } catch { threw = true; }
+          assert.ok(threw, 'your check should reject: ' + name);
+        }`),
     ],
     hints: ['Compute the expected result yourself with one JOIN on the raw database, before wrapping it.', 'Insert extra posts first: with only 5 posts, an N+1 version runs 6 queries, but you want the failure to be obvious.', 'Compare via `JSON.parse(JSON.stringify(got))` so null-prototype rows do not trip `deepStrictEqual`.'],
     explanation: 'A good N+1 test checks two things: the data is right, and the query count stays within budget at a realistic size. Computing expectations independently and seeding extra rows are what let it fail for the right reasons. The grader proves your test is not vacuous by feeding it broken implementations.',
@@ -417,6 +448,22 @@ The reliable defense is a test that asserts a **query budget**: "listing posts w
         mod.checkUserSession(make(), () => fresh());
         for (const [name, opts] of [['no caching', { noCache: true }], ['copies', { copies: true }], ['bad key', { badKey: true }], ['undefined for missing', { undef: true }]])
           assert.throws(() => mod.checkUserSession(make(opts), () => fresh()), undefined, 'should reject: ' + name);`),
+      t('accepts sessions keyed by number or selecting fewer columns', `${has('checkUserSession')}${DB}
+        const byNumber = (d) => { const map = new Map(); return { find(id) { if (map.has(id)) return map.get(id); const row = d.prepare('SELECT * FROM users WHERE id = ?').get(id); if (!row) return null; const u = { ...row }; map.set(id, u); return u; } }; };
+        const narrow = (d) => { const map = new Map(); return { find(id) { if (map.has(id)) return map.get(id); const row = d.prepare('SELECT id, display_name FROM users WHERE id = ?').get(id); if (!row) return null; const u = { id: row.id, display_name: row.display_name }; map.set(id, u); return u; } }; };
+        mod.checkUserSession(byNumber, () => fresh());
+        mod.checkUserSession(narrow, () => fresh());`),
+      t('rejects one-query-for-all, a query on every call, and an object for missing ids', `${has('checkUserSession')}${DB}
+        const make = (o = {}) => (d) => { const map = new Map(); let all = null; return { find(id) {
+          if (o.loadAll) { if (!all) all = new Map(d.prepare('SELECT * FROM users').all().map((r) => [r.id, { ...r }])); return all.get(id) ?? null; }
+          if (o.alwaysQuery) { const row = d.prepare('SELECT * FROM users WHERE id = ?').get(id); if (!row) return null; if (!map.has(id)) map.set(id, { ...row }); return map.get(id); }
+          if (map.has(id)) return map.get(id);
+          const row = d.prepare('SELECT * FROM users WHERE id = ?').get(id);
+          if (!row) return o.emptyMissing ? {} : null;
+          const u = { ...row }; map.set(id, u); return u; } }; };
+        mod.checkUserSession(make(), () => fresh());
+        for (const [name, opts] of [['loads every user at once', { loadAll: true }], ['queries on every call', { alwaysQuery: true }], ['object for missing ids', { emptyMissing: true }]])
+          assert.throws(() => mod.checkUserSession(make(opts), () => fresh()), undefined, 'should reject: ' + name);`),
     ],
     hints: ['Check identity with `assert.strictEqual(a, b)`, not deep equality.', 'Ask for two different ids, so a cache keyed on the wrong thing is caught.'],
     explanation: 'The same testing pattern as the N+1 challenge, applied to caching: count queries through a wrapper and assert the observable contract. Each rule maps to a distinct bug the grader plants, so a test that skips one rule lets that broken session through.',
@@ -450,7 +497,7 @@ function preloadComments(db, posts) {
 }
 \`\`\`
 
-Return early for no posts, since \`IN ()\` is a syntax error. Build one placeholder per id. Pre-fill the Map with an empty array for every post, so posts without comments get \`[]\`, not \`undefined\`. Each comment is appended to its post's array, and the final map attaches arrays without mutating the input posts.
+Return early for no posts: there is nothing to load, and an empty \`IN ()\` is a syntax error in PostgreSQL and MySQL (SQLite accepts it and matches nothing). Build one placeholder per id. Pre-fill the Map with an empty array for every post, so posts without comments get \`[]\`, not \`undefined\`. Each comment is appended to its post's array, and the final map attaches arrays without mutating the input posts.
 
 ## Aggregates
 
@@ -484,9 +531,9 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
       { text: 'Start: `posts` holds 50 rows with `author_id` values, many repeated. First, collect the ids: `const ids = [...new Set(posts.map((p) => p.author_id))]`.',
         question: 'Why the `Set`?', options: ['To send each author id once', 'Because IN requires sorted values', 'To keep the original order'], answer: 0 },
       { text: 'Duplicates would make the IN list longer for no reason. Next build the query: `"SELECT id, display_name FROM users WHERE id IN (" + ids.map(() => "?").join(", ") + ")"` and call `.all(...ids)`.',
-        question: 'What must happen when `posts` is empty?', options: ['Return early, because `IN ()` is a syntax error', 'Run the query with no params', 'Nothing special'], answer: 0 },
+        question: 'What must happen when `posts` is empty?', options: ['Return early: nothing to load, and many databases reject `IN ()`', 'Run the query anyway with no params, since SQLite accepts an empty list', 'Nothing special'], answer: 0 },
       { text: 'Guard the empty case. Now index the users: `const byId = new Map(users.map((u) => [u.id, u]))`.',
-        question: 'Which key attaches the right author to a post?', options: ['`byId.get(p.author_id)`', '`byId.get(p.id)`', '`users[i]` by position'], answer: 0 },
+        question: 'Which key attaches the right author to a post?', options: ['`byId.get(p.author_id)`', '`byId.get(p.id)`', '`users[i]` by position in the list'], answer: 0 },
       { text: 'Finish with `posts.map((p) => ({ ...p, author: byId.get(p.author_id) ?? null }))`. Two queries total, for 5 posts or 5,000.' },
     ],
     hints: ['Dedupe, guard, query, index, stitch.'],
@@ -524,6 +571,7 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
       { args: [[{ id: 1, author_id: 2 }, { id: 2, author_id: 9 }, { id: 3, author_id: 2 }], [{ id: 2, name: 'Grace' }], 'author_id', 'author'],
         expect: [{ id: 1, author_id: 2, author: { id: 2, name: 'Grace' } }, { id: 2, author_id: 9, author: null }, { id: 3, author_id: 2, author: { id: 2, name: 'Grace' } }] },
       { args: [[{ id: 5, post_id: 1 }], [{ id: 1, title: 'A' }, { id: 5, title: 'E' }], 'post_id', 'post'], expect: [{ id: 5, post_id: 1, post: { id: 1, title: 'A' } }] },
+      { args: [[{"id":1,"owner":3},{"id":2,"owner":null},{"id":3,"owner":0}],[{"id":0,"n":"zero"},{"id":3,"n":"c"}],"owner","user"], expect: [{"id":1,"owner":3,"user":{"id":3,"n":"c"}},{"id":2,"owner":null,"user":null},{"id":3,"owner":0,"user":{"id":0,"n":"zero"}}], label: "edge: a parent with id 0 and a null foreign key" },
     ],
     starter: S('stitchBelongsTo(children, parents, fk, as)'),
     solution: code`
@@ -532,7 +580,7 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
         return children.map((c) => ({ ...c, [as]: byId.get(c[fk]) ?? null }));
       }
     `,
-    hints: ['Index parents by id in a Map, then look up `child[fk]`.'],
+    hints: ['Index parents by id in a Map, then look up `child[fk]`.', "Spread each child into a new object so the inputs stay unchanged, and fall back with `?? null` so a missing parent is `null`, not `undefined`."],
     explanation: 'The second case is the classic bug guarded against: child 5 must get parent 1 (its `post_id`), not parent 5 (its own id). Looking up by the foreign key is the whole point.',
     skills: ['data-transformation'],
   }),
@@ -565,6 +613,11 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
         assert.equal(got[34].author.id, 2);
         assert.equal(s.log.length, 2);
         assert.ok(/IN \\(/.test(s.log[1]), 'the second query should use IN');`),
+      t('the IN list holds each author once', `${has('listPostsWithAuthors')}${DB}${SPY}
+        const s = spy(db);
+        const got = mod.listPostsWithAuthors(s);
+        assert.equal(s.log[1].split('?').length - 1, 3, 'authors 1, 2 and 4, once each: ' + s.log[1]);
+        assert.deepStrictEqual(got.map((p) => p.author.id), [1, 2, 1, 4, 2]);`),
     ],
     hints: ['Collect distinct `author_id` values with a `Set`.', 'Index users by id, then map posts to the output shape.'],
     explanation: 'Two queries regardless of page size, the signature of a correct preload. The second test seeds 35 posts to prove the count does not grow, which is how you should test any N+1 fix.',
@@ -587,6 +640,21 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
       t('counts per post in one query', `${has('listPostsWithCommentCounts')}${DB}${SPY}
         const s = spy(db);
         assert.deepStrictEqual(mod.listPostsWithCommentCounts(s), ${J(q(COUNTS_SQL))});
+        assert.equal(s.log.length, 1);`),
+      t('posts whose comments are all deleted still show 0', `${has('listPostsWithCommentCounts')}${DB}${SPY}
+        db.prepare("UPDATE comments SET deleted_at = 't' WHERE post_id = 2").run();
+        const s = spy(db);
+        const got = mod.listPostsWithCommentCounts(s);
+        assert.deepStrictEqual(got.map((p) => p.id), [1, 2, 3, 4, 6]);
+        assert.deepStrictEqual(got.map((p) => p.commentCount), [2, 0, 0, 1, 0]);
+        assert.equal(s.log.length, 1);`),
+      t('many comments, still one query, and the right titles', `${has('listPostsWithCommentCounts')}${DB}${SPY}
+        const ins = db.prepare("INSERT INTO comments (post_id, author_id, body) VALUES (3, 1, 'more')");
+        for (let i = 0; i < 10; i++) ins.run();
+        const s = spy(db);
+        const got = mod.listPostsWithCommentCounts(s);
+        assert.deepStrictEqual(got.find((p) => p.id === 3), { id: 3, title: 'Draft: Loops', commentCount: 10 });
+        assert.equal(got.find((p) => p.id === 6).commentCount, 0);
         assert.equal(s.log.length, 1);`),
     ],
     hints: ['LEFT JOIN keeps posts with no comments.', 'Put `c.deleted_at IS NULL` in the ON clause, and count `c.id`, not `*`.'],
@@ -635,7 +703,7 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
     template: "if (ids.length === 0) return [];\nconst marks = ids.map(() => ___).join(___);\nconst rows = db.prepare('SELECT * FROM comments WHERE post_id IN (' + marks + ')').all(___);",
     blanks: [["'?'", '"?"'], ["', '", '","', "','", '", "'], ['...ids']],
     hints: ['Each id becomes a `?`; the list needs commas between them.', 'Spread the array into the call.'],
-    explanation: '`ids.map(() => "?").join(", ")` produces `?, ?, ?`, and spreading `...ids` binds one value per placeholder. The early return avoids the `IN ()` syntax error.',
+    explanation: '`ids.map(() => "?").join(", ")` produces `?, ?, ?`, and spreading `...ids` binds one value per placeholder. The early return skips a pointless query whose empty `IN ()` PostgreSQL and MySQL would reject as a syntax error.',
     skills: ['injection-defense', 'n-plus-one'],
   }),
   codeEx({
@@ -775,6 +843,11 @@ When you only need a count or sum per parent, do not load children at all: \`LEF
         const s = spy(db);
         assert.deepStrictEqual(mod.newestComments(s, [], 3), {});
         assert.equal(s.log.length, 0);`),
+      t('unknown posts get [], deleted comments are skipped, perPost 0 gives none', `${has('newestComments')}${DB}${SPY}
+        const s = spy(db);
+        assert.deepStrictEqual(mod.newestComments(s, [4, 4, 99], 5), { 4: [{ id: 4, body: 'Inspiring' }], 99: [] });
+        assert.deepStrictEqual(mod.newestComments(s, [1], 0), { 1: [] });
+        assert.equal(s.log.length, 2);`),
     ],
     hints: ['Number comments within each post in a subquery, then keep `rn <= ?` outside it.', 'Pre-fill the result with `[]` for every requested id.'],
     explanation: 'Window functions restart numbering for each partition, so `rn <= 2` keeps two comments per post in a single query. This is the preload technique from the challenge applied to a harder relation: still one query for all parents, never one per parent.',

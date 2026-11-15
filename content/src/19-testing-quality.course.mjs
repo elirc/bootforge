@@ -8,6 +8,7 @@ import practiceLab from './19-testing-quality/practice-lab.mjs';
 export default {
   id: 'testing-quality',
   order: 19,
+  strict: true,
   title: 'Testing & Code Quality',
   description:
     'Master strict assertions, design test cases that catch real defects, author suites graded against correct and faulty implementations, and build code that is easy to test.',

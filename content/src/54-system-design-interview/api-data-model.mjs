@@ -149,11 +149,11 @@ Line by line: both paths are split into segments, the depth must match, paramete
     prompt: 'In-scope features: search the catalog, reserve a copy of a book, see and cancel your reservations. Sketch the API and predict each decision.',
     steps: [
       { text: 'Search first: `GET /books?query=dune&cursor=...` returning `{ items: [{ bookId, title, available }], nextCursor }`.',
-        question: 'Why a cursor instead of `?page=7`?', options: ['Results change while you page and deep offsets are slow; a cursor stays stable and cheap', 'Cursors are shorter to type', 'Page numbers are not allowed in REST'], answer: 0 },
+        question: 'Why a cursor instead of `?page=7`?', options: ['Results change while you page and deep offsets are slow; a cursor stays stable and cheap', 'Cursors are shorter to type', 'Page numbers are not allowed in REST, so the API style guide requires cursors for every list'], answer: 0 },
       { text: 'A cursor encodes "after this item", so inserts do not shift pages and the database seeks instead of skipping rows. Now reserving: `POST /reservations { bookId }`.',
-        question: 'The phone app times out and retries the reservation. How do you avoid two reservations?', options: ['Require an `Idempotency-Key` header and return the first result for a repeated key', 'Ask users not to tap twice', 'Use PUT for every request'], answer: 0 },
+        question: 'The phone app times out and retries the reservation. How do you avoid two reservations?', options: ['Require an `Idempotency-Key` header and return the first result for a repeated key', 'Ask users not to tap twice', 'Use PUT for every request, since PUT is always safe to repeat whatever the server does'], answer: 0 },
       { text: 'The server stores the key with the result, so a retry returns the same `201 { reservationId, pickupBy }`. Listing your own: `GET /me/reservations?cursor=...`.',
-        question: 'How should cancelling be expressed?', options: ['`DELETE /reservations/:reservationId`', '`POST /cancelReservation`', '`GET /reservations/:id?cancel=true`'], answer: 0 },
+        question: 'How should cancelling be expressed?', options: ['`DELETE /reservations/:reservationId`', '`POST /cancelReservation`', '`GET /reservations/:id?action=cancel&confirm=true`'], answer: 0 },
       { text: 'Final sketch:\n\n- `GET /books?query&cursor` -> `{ items, nextCursor }`\n- `POST /reservations { bookId }` + `Idempotency-Key` -> `201 { reservationId, pickupBy }`, `409` if no copy is available\n- `GET /me/reservations?cursor` -> `{ items, nextCursor }`\n- `DELETE /reservations/:reservationId` -> `204`\n\nFour endpoints, every list paginated, the only create made retry-safe, and the main error case (409) named.' },
     ],
     hints: ['Lists get cursors; creates get idempotency; the method is the verb.'],
@@ -455,6 +455,7 @@ Line by line: both paths are split into segments, the depth must match, paramete
           conflicts: ['GET /events/:'],
           missing: ['DELETE /holds/:', 'POST /bookings'],
           ok: false });`),
+      { name: "body on DELETE, case-insensitive verbs, bad methods and paths", code: "assert.equal(typeof mod.lintApi, 'function', 'export a function named lintApi');\nconst api = [{ method: 'DELETE', path: '/holds/:id', body: {} }, { method: 'PATCH', path: '/Users/:id/Update' }, { method: 'FETCH', path: 'items' }, { method: 'GET', path: '/events', returnsList: true, paginated: true }];\nassert.deepStrictEqual(mod.lintApi(api, ['DELETE /holds/:', 'GET /events']), {\n  problems: [\n    { key: 'DELETE /holds/:id', problem: 'DELETE should not have a body' },\n    { key: 'PATCH /Users/:id/Update', problem: 'verb in path: Update' },\n    { key: 'FETCH items', problem: 'bad method' },\n    { key: 'FETCH items', problem: 'path must start with /' },\n  ],\n  conflicts: [], missing: [], ok: false,\n});\nassert.deepStrictEqual(mod.lintApi([{ method: 'GET', path: '/events', returnsList: true, paginated: true }], []), { problems: [], conflicts: [], missing: [], ok: true });" },
     ],
     hints: ['Reuse your single-endpoint validator and flatten its results.', 'One Map of shape counts gives you both conflicts and coverage.', '`POST /bookings/create` has shape `POST /bookings/create`, so it does not cover `POST /bookings`.'],
     explanation: 'A whole-API lint mirrors what a reviewer does with your sketch: per-endpoint issues, ambiguous routes, and flows you promised in requirements but never exposed. The coverage check ties the API back to the functional requirements, which is the link interviewers look for.',
@@ -527,7 +528,7 @@ Line by line: the equality columns must be exactly the first \`k\` index columns
       { text: 'A unique, time-sortable id identifies each comment and doubles as a tie-breaker for cursors. Two comments can share `article_id` or `created_at`, so neither can be the key.',
         question: 'Which index serves pattern (1)?', options: ['`(article_id, created_at, id)`', '`(created_at, article_id)`', '`(body)`'], answer: 0 },
       { text: 'Equality on `article_id`, then order by `created_at`, with `id` as a tie-breaker so the cursor `(created_at, id)` is unique. Pattern (2) gets `(author_id, created_at, id)` the same way.',
-        question: 'At 100M comments a day, what is a sensible partition key?', options: ['`article_id`, so pattern (1) hits one partition', '`created_at`, so each day is one partition', 'The comment `body`'], answer: 0 },
+        question: 'At 100M comments a day, what is a sensible partition key?', options: ['`article_id`, so pattern (1) hits one partition', '`created_at`, so each day of comments is one partition', 'The comment `body`'], answer: 0 },
       { text: 'Partitioning by `article_id` keeps the hot read on one partition. Pattern (2) then spans partitions, so it is served by a separate per-author index table (or accepted as a scatter-gather because it is rarer). Partitioning by time would put all of today\'s writes on one hot partition. Say that trade-off out loud.' },
     ],
     hints: ['Patterns, key, indexes, partitioning: in that order.'],
@@ -571,6 +572,7 @@ Line by line: the equality columns must be exactly the first \`k\` index columns
     cases: [
       [COMMENTS_TABLE, COMMENT_PATTERNS],
       [{ name: 'rides', pk: ['ride_id'], indexes: [['rider_id', 'requested_at'], ['driver_id', 'requested_at']] }, [{ name: 'rider-history', where: ['rider_id'], orderBy: 'requested_at' }, { name: 'driver-history', where: ['driver_id'], orderBy: 'requested_at' }, { name: 'by-city', where: ['city'] }]],
+      [{"name":"orders","pk":["tenant_id","id"],"indexes":[["status","created_at"]]},[{"name":"by-tenant","where":["tenant_id"]},{"name":"by-id-only","where":["id"]},{"name":"status-newest","where":["status"],"orderBy":"created_at"},{"name":"by-created","where":["created_at"]}]],
     ].map((args) => ({ args, expect: uncoveredRef(...args) })),
     starter: S('uncoveredPatterns(table, patterns)'),
     solution: code`
@@ -774,6 +776,7 @@ Line by line: the equality columns must be exactly the first \`k\` index columns
         const tables = [{ name: 'comments', columns: ['id', 'article_id', 'created_at'], pk: ['id'], indexes: [['article_id', 'created_at']] }];
         const patterns = [{ name: 'a', table: 'comments', where: ['article_id'], orderBy: 'created_at' }, { name: 'b', table: 'comments', where: ['id'] }];
         assert.deepStrictEqual(mod.reviewSchema(tables, patterns), { missingColumns: [], unserved: [], suggestions: [], unusedIndexes: [] });`),
+      { name: "missing tables and columns, prefix-only serving, duplicate suggestions", code: "assert.equal(typeof mod.reviewSchema, 'function', 'export a function named reviewSchema');\nconst tables = [{ name: 'posts', columns: ['id', 'author_id', 'created_at', 'status'], pk: ['id'], indexes: [['author_id', 'created_at'], ['status']] }];\nconst patterns = [\n  { name: 'feed', table: 'posts', where: ['author_id'], orderBy: 'created_at' },\n  { name: 'drafts', table: 'posts', where: ['status', 'author_id'] },\n  { name: 'ghost', table: 'nope', where: ['x'] },\n  { name: 'typo', table: 'posts', where: ['auther_id'] },\n  { name: 'drafts-again', table: 'posts', where: ['status', 'author_id'] },\n];\nassert.deepStrictEqual(mod.reviewSchema(tables, patterns), {\n  missingColumns: ['ghost: no table nope', 'typo: auther_id'],\n  unserved: ['drafts', 'typo', 'drafts-again'],\n  suggestions: ['posts(status,author_id)', 'posts(auther_id)'],\n  unusedIndexes: ['posts(status)'],\n});" },
     ],
     hints: ['Index the tables by name first.', 'Track which secondary indexes served at least one pattern, keyed by table and position.', 'Suggestions are just the pattern\'s columns in order: equality first, ordering last.'],
     explanation: 'This review closes the loop between API, patterns, and schema: every pattern served, every index earning its write cost, and no pattern referring to data you never stored. Suggesting `(where..., orderBy)` is exactly the leftmost-prefix rule applied in reverse.',

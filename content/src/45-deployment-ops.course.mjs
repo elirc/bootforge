@@ -8,6 +8,7 @@ import practiceLab from './45-deployment-ops/practice-lab.mjs';
 export default {
   id: 'deployment-ops',
   order: 45,
+  strict: true,
   track: 'tooling',
   title: 'Deployment & Operations',
   description:

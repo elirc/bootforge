@@ -8,6 +8,7 @@ import practiceLab from './31-system-design-crud/practice-lab.mjs';
 
 export default {
   id: 'system-design-crud',
+  strict: true,
   order: 31,
   title: 'System Design for CRUD Apps',
   description:

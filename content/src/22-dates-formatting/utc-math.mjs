@@ -65,6 +65,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
             { args: ['2024-03-10T00:10:00Z', -20], expect: '2024-03-09T23:50:00.000Z' },
           ],
           sol: "export function addMinutes(iso, n) {\n  return new Date(Date.parse(iso) + n * 60000).toISOString();\n}",
+          nudge: "Work in epoch ms: parse, add, and serialise back with toISOString.",
           hint: 'One minute is 60,000 ms.',
           why: 'Parse, add n × 60,000 ms, serialize. The midnight-crossing cases need no special handling: the epoch number simply grows past the day boundary and toISOString renders whatever date that lands on.',
         },
@@ -90,6 +91,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
             { args: ['2024-03-01T00:00:00Z', -1], expect: '2024-02-29T00:00:00.000Z' },
           ],
           sol: "export function addDays(iso, n) {\n  return new Date(Date.parse(iso) + n * 86400000).toISOString();\n}",
+          nudge: "Here a day means exactly 24 hours, so this is the addMinutes pattern with a bigger unit.",
           hint: 'One day is 86,400,000 ms.',
           why: 'Epoch arithmetic handles the leap day in both directions — Feb 28 + 1 lands on Feb 29, and Mar 1 − 1 also lands on Feb 29 — without a single calendar check. In UTC every day is exactly 86,400,000 ms, which is precisely why this course never uses local-time methods.',
         },
@@ -114,6 +116,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
             { args: ['2024-03-10T00:00:00Z', '2024-03-11T02:00:00Z'], expect: 26 },
           ],
           sol: "export function hoursBetween(aIso, bIso) {\n  return (Date.parse(bIso) - Date.parse(aIso)) / 3600000;\n}",
+          nudge: "The sign matters: b before a must give a negative result, so watch the subtraction order.",
           hint: 'Subtract b − a (in that order) and divide by an hour in ms.',
           why: 'Keeping the sign tells callers the direction as well as the distance — negative means b precedes a. The 26-hour case shows why durations should not round-trip through "days + hours" prematurely: 26 is more honest than "1 day 2 hours" for arithmetic.',
         },
@@ -127,6 +130,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
             { args: ['2024-02-01T00:00:00Z', '2024-03-01T00:00:00Z'], expect: 29 },
           ],
           sol: "export function fullDaysBetween(aIso, bIso) {\n  return Math.floor((Date.parse(bIso) - Date.parse(aIso)) / 86400000);\n}",
+          nudge: "Only completed days count, so 1.9 days is 1.",
           hint: 'Divide the ms gap by 86,400,000 and Math.floor it.',
           why: 'Math.floor counts only fully elapsed 24-hour periods: 36 hours is 1 completed day, and 23:59:59 of progress is still 0. The February case quietly confirms 2024 is a leap year — 29 days separate the month boundaries.',
         },
@@ -155,6 +159,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
               return isoList.map((iso) => new Date(Date.parse(iso) + hours * 3600000).toISOString());
             }
           `,
+          nudge: "Apply the same single-instant shift to every element and return the new array.",
           hint: 'map each element through the parse → add → toISOString pipeline.',
           why: 'Lifting single-instant arithmetic over a list is just map — no loop bookkeeping. Rescheduling every reminder after a deadline slip is exactly this one-liner in real CRUD apps.',
         },
@@ -171,7 +176,7 @@ Differences work the same way in reverse: \`(Date.parse(b) - Date.parse(a)) / DA
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // epoch arithmetic: parse → add/subtract ms → toISOString\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -334,6 +339,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return NAMES[new Date(iso).getUTCDay()];
             }
           `,
+          nudge: "There is a UTC getter that returns 0-6 starting from Sunday.",
           hint: 'Index a fixed names array with getUTCDay().',
           why: 'getUTCDay returns 0–6 with Sunday first, so a parallel array of names turns the number into a label with no conditionals. A fixed array also keeps output independent of any locale machinery. Fun fact pinned by the second case: the Unix epoch began on a Thursday.',
         },
@@ -368,6 +374,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())).toISOString();
             }
           `,
+          nudge: "Keep the UTC year, month and date and throw away the time fields.",
           hint: 'Rebuild the instant from year/month/date only — Date.UTC fills the time with zeros.',
           why: 'Reading just the Y/M/D fields and rebuilding with Date.UTC zeroes the time components in one step. This "truncate to midnight" operation is the foundation of daily grouping, date-equality checks, and the day-boundary logic later in this course.',
         },
@@ -385,6 +392,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1) - 1).toISOString();
             }
           `,
+          nudge: "The last millisecond of today is one millisecond before tomorrow starts.",
           hint: 'Start of the NEXT day minus 1 ms — Date.UTC happily accepts day 32.',
           why: 'Next-midnight-minus-one-millisecond is more robust than hand-writing 23:59:59.999, and Date.UTC normalizes out-of-range fields (Dec 31 + 1 day rolls into Jan 1) so month and year boundaries cost nothing. For range queries, though, prefer half-open [start, nextStart) over inclusive .999 endpoints.',
         },
@@ -402,6 +410,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return new Date(Date.UTC(year, 1, 29)).getUTCDate() === 29;
             }
           `,
+          nudge: "Divisible by 4 is not enough: 1900 was not a leap year and 2000 was.",
           hint: 'Either implement div-by-4/100/400, or ask the Date engine whether Feb 29 of that year exists.',
           why: 'Date.UTC(year, 1, 29) builds "Feb 29"; in a non-leap year it rolls over to March 1, so getUTCDate comes back 1 instead of 29. Delegating to the engine sidesteps the century traps that 1900 (not leap) and 2000 (leap) exist to catch. The arithmetic version — year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0) — is equally correct.',
         },
@@ -419,6 +428,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return new Date(Date.UTC(year, month, 0)).getUTCDate();
             }
           `,
+          nudge: "Let the Date engine count instead of keeping a table, so February in leap years comes out right.",
           hint: 'Day 0 of the NEXT month is the last day of this one — and a 1-based month already IS the next 0-based month.',
           why: 'The day-0 trick: Date.UTC(year, month, 0) with a 1-based month is "day zero of the following 0-based month", i.e. the last day of the month you asked about, and getUTCDate reads its number. No lookup table, no leap-year special case — February sorts itself out.',
         },
@@ -473,6 +483,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
               return (dayStart - jan1) / 86400000 + 1;
             }
           `,
+          nudge: "Measure the distance from January 1 of the same UTC year, then decide whether January 1 is 0 or 1.",
           hint: 'Count whole days from Jan 1 of the same year, then add 1.',
           why: 'Measuring from Jan 1 at UTC midnight to the instant’s own UTC midnight gives an exact whole number of days (every UTC day is 86,400,000 ms), and + 1 shifts to 1-based counting. The 61-vs-60 pair for March 1 is the leap year made visible: 2024 squeezes an extra day in before March.',
         },
@@ -489,7 +500,7 @@ new Date(Date.UTC(2024, 2, 0)).getUTCDate(); // 29 — Feb 2024 has 29 days
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // UTC getters + Date.UTC only — no local-time methods\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

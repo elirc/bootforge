@@ -54,9 +54,9 @@ Line by line: \`parse\` pulls one raw line at a time and yields one record, skip
       prompt:
         'A read replica rebuilds its state after a crash by replaying the change log through `apply(state, event)`. Why must `apply` be pure?',
       options: [
-        'So that replaying the same log always produces exactly the same state',
+        'So replaying the same log always produces the same state, which lets rebuilds, snapshots and replicas agree',
         'Because impure functions cannot be passed to reduce',
-        'Pure functions run faster, which matters during replay',
+        'Pure functions run faster, which matters during replay because a very long log must be processed within seconds',
         'So the replica does not need a log at all',
       ],
       answer: 0,
@@ -70,9 +70,9 @@ Line by line: \`parse\` pulls one raw line at a time and yields one record, skip
       prompt:
         'A job processes a 50-million-line log with `lines.map(parse).filter(isError).map(toAlert)` on arrays. A colleague rewrites it as a lazy generator pipeline. What is the main gain?',
       options: [
-        'Memory: the generator pipeline holds roughly one item at a time',
-        'Speed: the generator version runs each line through fewer functions',
-        'Throughput: generators run the stages in parallel on several CPU cores',
+        'Memory: the array version builds a full intermediate array at each stage, while the generator pipeline holds roughly one item at a time',
+        'The generator version runs each line through fewer functions',
+        'Generators run the stages in parallel on several CPU cores',
         'There is no difference, because JavaScript optimizes both into the same code',
       ],
       answer: 0,
@@ -86,10 +86,10 @@ Line by line: \`parse\` pulls one raw line at a time and yields one record, skip
       prompt:
         'A message queue guarantees at-least-once delivery. A consumer applies `{ id: "e42", type: "deposited", amount: 100 }` to an account. What must the consumer do?',
       options: [
-        'Remember which event ids it has applied and skip any event it has already seen',
+        'Remember which event ids (or the highest sequence number) it has applied and skip any event it has already seen',
         'Nothing: "at least once" means exactly once in practice',
         'Apply every event twice, so that the count is predictable',
-        'Acknowledge the message before applying it so the queue never redelivers',
+        'Acknowledge the message before applying it, so the queue never redelivers it and duplicates cannot happen at all',
       ],
       answer: 0,
       skills: ['system-design', 'idempotency'],
@@ -102,9 +102,9 @@ Line by line: \`parse\` pulls one raw line at a time and yields one record, skip
       prompt:
         'A generator reads records from a paged API, and the consumer writes each record to a slow database. What stops the generator from fetching thousands of pages ahead and running out of memory?',
       options: [
-        'The generator body only runs when the consumer calls `next()`',
-        'Nothing does; the consumer has to add a separate rate limiter in front of the generator',
-        'The JavaScript engine pauses generators that use too much memory',
+        'Generators are pull-based: the generator body only runs when the consumer calls next(), so it can never get ahead of the consumer',
+        'Nothing; you must add a separate rate limiter',
+        'The JavaScript engine automatically pauses any generator that uses too much memory, then resumes it later once the consumer catches up',
         'The API refuses to send more pages',
       ],
       answer: 0,
@@ -631,6 +631,7 @@ for (let k = 0; k < 7; k++) first.push(it.next().value);
 assert.deepStrictEqual(first, [0, 0, 2, 3, 4, 6, 6]);
 `,
         },
+        { name: 'orders by key(), not by the raw values', code: "assert.equal(typeof mod.mergeSorted, 'function', 'export a generator function named mergeSorted'); assert.deepStrictEqual([...mod.mergeSorted(['ccc', 'dddd'], ['z', 'yy', 'xxxxx'], (s) => s.length)], ['z', 'yy', 'ccc', 'dddd', 'xxxxx']);" },
       ],
       skills: ['system-design', 'iterators'],
       hints: [

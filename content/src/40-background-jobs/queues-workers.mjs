@@ -45,7 +45,7 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
     prompt: 'A queue stores jobs in an array and takes from the front with `jobs.shift()`. It holds 1,000,000 jobs. What is the problem?',
     options: [
       'Each `shift()` moves every remaining element, so draining the queue is quadratic',
-      '`shift()` takes from the back, so the queue is really a stack',
+      '`shift()` takes from the back of the array, so the queue silently behaves like a stack',
       '`shift()` does not return the removed element',
       'Arrays cannot hold a million objects',
     ],
@@ -75,11 +75,11 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
     prompt: 'Follow one job through a slow worker and a lease expiry. Predict what the queue should do.',
     steps: [
       { text: 'The visibility timeout is 30 s. Worker A reserves job 7 at t=0 and gets token `7:1`. The lease lasts until t=30 s.',
-        question: 'Worker A is stuck in a slow API call. What happens at t=30 s?', options: ['The lease expires and job 7 becomes available again', 'Job 7 is deleted', 'Worker A is killed by the queue'], answer: 0 },
+        question: 'Worker A is stuck in a slow API call. What happens at t=30 s?', options: ['The lease expires and job 7 becomes available again', 'Job 7 is deleted', 'Worker A is killed by the queue so the job can move on'], answer: 0 },
       { text: 'At t=30 s the lease expires. At t=31 s worker B reserves job 7 and gets token `7:2`, with a lease until t=61 s.',
-        question: 'At t=40 s worker A finally finishes and calls `ack("7:1")`. What should the queue do?', options: ['Reject it: token 7:1 is no longer current', 'Delete job 7', 'Extend worker B\'s lease'], answer: 0 },
+        question: 'At t=40 s worker A finally finishes and calls `ack("7:1")`. What should the queue do?', options: ['Reject it: token 7:1 is no longer current', 'Delete job 7', 'Extend worker B\'s lease to cover worker A\'s ack'], answer: 0 },
       { text: 'If the queue accepted A\'s ack, it would delete job 7 while B is still running it. If B then failed, its retry would be lost. The token check rejects the stale ack.',
-        question: 'What does this scenario mean for the handler code?', options: ['It can run twice, so it must be idempotent', 'It always runs exactly once', 'It must finish within 1 second'], answer: 0 },
+        question: 'What does this scenario mean for the handler code?', options: ['It can run twice, so it must be idempotent', 'It always runs exactly once', 'It must finish within 1 second or it is dropped'], answer: 0 },
       { text: 'Workers A and B each ran job 7. Leases give **at-least-once** delivery, never exactly-once. That is why a later lesson makes handlers idempotent, and why the visibility timeout should comfortably exceed a normal run.' },
     ],
     hints: ['A lease is a time-limited claim, not ownership forever.'],
@@ -227,6 +227,7 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
         q.enqueue({ id: 'd' }, { delayMs: 900 });
         clock.set(1000);
         assert.deepStrictEqual([q.dequeue(), q.dequeue(), q.dequeue(), q.dequeue(), q.dequeue()].map((j) => j && j.id), ['a', 'b', 'c', 'd', null]);`),
+      t('delays count from enqueue time; nextRunAt includes jobs not yet ready', `${CLOCK} ${has('createDelayedQueue')} const clock = makeClock(100); const q = mod.createDelayedQueue(clock); q.enqueue({ id: 'a' }, { delayMs: 50 }); clock.advance(100); q.enqueue({ id: 'b' }, { delayMs: 10 }); assert.equal(q.nextRunAt(), 150); assert.deepStrictEqual(q.dequeue(), { id: 'a' }); assert.equal(q.nextRunAt(), 210); assert.equal(q.dequeue(), null); assert.equal(q.size(), 1); clock.advance(10); assert.deepStrictEqual(q.dequeue(), { id: 'b' }, 'ready exactly at its run time');`),
     ],
     hints: ['Store `{ job, runAt }` entries.', 'In `dequeue`, skip entries with `runAt > now` and keep the smallest `runAt`; a strict `<` keeps the earlier insertion on ties.'],
     explanation: 'Picking the oldest due job first prevents starvation: a job that has been ready for a minute should not wait behind one that became ready a second ago. Production queues keep delayed jobs in a sorted structure so this is O(log n), but the rule is the same.',
@@ -276,6 +277,7 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
         assert.equal(q.pop(), 'a');
         q.push('c', 2); q.push('d', -1); q.push('e', 1);
         assert.deepStrictEqual([q.pop(), q.pop(), q.pop(), q.pop()], ['c', 'b', 'e', 'd']);`),
+      t('the default priority is 0, above negative priorities', `${has('createPriorityQueue')} const q = mod.createPriorityQueue(); assert.equal(q.pop(), undefined); q.push('neg', -1); q.push('dflt'); q.push('neg2', -1); q.push('zero', 0); assert.equal(q.size(), 4); assert.deepStrictEqual([q.pop(), q.pop(), q.pop(), q.pop(), q.pop()], ['dflt', 'zero', 'neg', 'neg2', undefined]);`),
     ],
     hints: ['Give each entry an increasing sequence number to break ties.', 'Keep the list sorted on insert, or use a binary heap ordered by (priority desc, seq asc).'],
     explanation: 'A sequence number makes the order stable, so equal-priority jobs keep FIFO fairness. A binary heap gives O(log n) for both operations; the sorted-insert version here is simpler and fine for small queues.',
@@ -511,6 +513,7 @@ Time comes from an injected clock. Every queue in this course takes \`clock.now(
         q.enqueue({ id: 'x', payload: 1 });
         assert.equal(q.ack('x'), false);
         assert.deepStrictEqual(q.reserve(), { id: 'x', payload: 1, deliveries: 1 });`),
+      t('each job counts its own deliveries', `${CLOCK} ${has('createLeaseQueue')} const clock = makeClock(0); const q = mod.createLeaseQueue({ clock, visibilityMs: 100 }); q.enqueue({ id: 'a' }); q.enqueue({ id: 'b' }); assert.deepStrictEqual(q.reserve(), { id: 'a', deliveries: 1 }); clock.advance(99); assert.deepStrictEqual(q.reserve(), { id: 'b', deliveries: 1 }); clock.advance(1); assert.deepStrictEqual(q.reserve(), { id: 'a', deliveries: 2 }); assert.equal(q.reserve(), null, 'b is leased until 199'); assert.equal(q.ack('b'), true); assert.equal(q.size(), 1);`),
     ],
     hints: ['Track `leaseUntil` and a delivery count per entry.', 'A job is free when it was never leased or `leaseUntil <= now`.'],
     explanation: 'The visibility timeout trades latency for safety: a crashed worker\'s job comes back after the timeout. The delivery counter is the signal a later lesson uses to send repeatedly failing jobs to a dead-letter queue.',
@@ -610,7 +613,7 @@ When the queue is empty the worker sleeps before asking again. A short interval 
       { text: 'Call 1 reserves `welcome`, runs its handler, which resolves.',
         question: 'What does the queue receive after call 1?', options: ['ack for welcome', 'nack for welcome', 'nothing yet'], answer: 0 },
       { text: 'The handler resolved, so the worker acks and returns `"done"`. Call 2 reserves `resize`, and its handler rejects with "out of memory".',
-        question: 'What happens to the loop?', options: ['The error is caught, the job is nacked, and the loop continues', 'The worker process crashes', 'The job is acked'], answer: 0 },
+        question: 'What happens to the loop?', options: ['The error is caught, the job is nacked, and the loop continues', 'The worker process crashes and restarts, and the job is retried later', 'The job is acked'], answer: 0 },
       { text: 'The `try/catch` around the handler turns the rejection into `nack(id, "out of memory")` and returns `"failed"`. Call 3 runs the second `welcome` successfully. Call 4 finds nothing.',
         question: 'What does call 4 return?', options: ['"idle"', '"failed"', 'It throws'], answer: 0 },
       { text: 'An empty queue is a normal state, so `runOnce` returns `"idle"` and the loop sleeps before polling again. Final tally: done 2, failed 1.' },
@@ -878,6 +881,7 @@ When the queue is empty the worker sleeps before asking again. A short interval 
         assert.equal(await w.run({ id: 21 }), 42);
         assert.equal(w.inFlight(), 0);
         assert.equal(await w.shutdown(), 0);`),
+      t('shutdown resolves to the count in flight at the call', `${DEFER} ${has('createGracefulWorker')} const ds = []; const w = mod.createGracefulWorker(() => { const d = defer(); ds.push(d); return d.promise; }); const ps = [w.run({ id: 1 }), w.run({ id: 2 }), w.run({ id: 3 })]; await flush(); assert.equal(w.inFlight(), 3); ds[0].resolve('a'); await flush(); assert.equal(w.inFlight(), 2); const sd = w.shutdown(); ds[1].resolve('b'); ds[2].resolve('c'); assert.equal(await sd, 2); assert.deepStrictEqual(await Promise.all(ps), ['a', 'b', 'c']); assert.equal(w.inFlight(), 0);`),
     ],
     hints: ['Keep in-flight promises in a `Set` and delete each one when it settles.', '`Promise.allSettled` waits for both fulfilled and rejected promises.'],
     explanation: 'This is what a SIGTERM handler calls during a deploy: close the door, wait for the people already inside. `allSettled` matters because one failing job must not end the wait early while others are still running.',
@@ -1038,7 +1042,7 @@ A global limit is not enough when many tenants share one queue. If one customer 
       'About 20, matching the connection pool',
       '500, to maximize throughput',
       '1, to be safe',
-      'No limit; the pool will sort it out',
+      'No limit; the connection pool will sort it out',
     ],
     answer: 0,
     hints: ['What do jobs 21 to 500 do while they wait for a connection?'],
@@ -1158,6 +1162,7 @@ A global limit is not enough when many tenants share one queue. If one customer 
         const task = async (n) => { const release = await sem.acquire(); running++; peak = Math.max(peak, running); for (let i = 0; i < n; i++) await null; running--; release(); };
         await Promise.all([5, 1, 3, 2, 8, 1, 4].map(task));
         assert.equal(peak, 3); assert.equal(sem.active(), 0);`),
+      t('a mutex serves three waiters in FIFO order', `${DEFER} ${has('createSemaphore')} const sem = mod.createSemaphore(1); const order = []; const r0 = await sem.acquire(); assert.equal(sem.active(), 1); const ws = ['a', 'b', 'c'].map((name) => sem.acquire().then((release) => { order.push(name); return release; })); await flush(); assert.equal(sem.waiting(), 3); assert.deepStrictEqual(order, []); r0(); const ra = await ws[0]; assert.deepStrictEqual(order, ['a']); assert.equal(sem.active(), 1); ra(); const rb = await ws[1]; rb(); const rc = await ws[2]; assert.deepStrictEqual(order, ['a', 'b', 'c']); rc(); assert.equal(sem.active(), 0); const again = await sem.acquire(); assert.equal(sem.active(), 1); again();`),
     ],
     hints: ['Keep a count of held permits and a queue of `resolve` functions for waiters.', 'On release, if a waiter exists, resolve it with a new release function instead of decrementing the count.', 'Guard each release with a `used` flag.'],
     explanation: 'Handing the permit straight to the next waiter (instead of decrementing and letting anyone grab it) keeps the order fair. The one-shot guard matters in real code, where a release can accidentally be called from both a `catch` and a `finally`.',
@@ -1194,6 +1199,7 @@ A global limit is not enough when many tenants share one queue. If one customer 
         assert.deepStrictEqual(await mod.mapLimit([], 4, async (x) => x), []);
         assert.deepStrictEqual(await mod.mapLimit([1, 2], 10, async (x) => x + 1), [2, 3]);
         await assert.rejects(mod.mapLimit([1, 2, 3], 2, async (x) => { await null; if (x === 2) throw new Error('job 2 failed'); return x; }), /job 2 failed/);`),
+      t('a freed slot is reused at once, not after the whole batch', `${has('mapLimit')} const log = []; const out = await mod.mapLimit([6, 1, 1, 1], 2, async (n, i) => { log.push('start' + i); for (let k = 0; k < n; k++) await null; log.push('end' + i); return n + i; }); assert.deepStrictEqual(out, [6, 2, 3, 4]); assert.ok(log.indexOf('start2') < log.indexOf('end0'), 'item 2 starts while item 0 is still running: ' + log.join(' '));`),
     ],
     hints: ['Start `limit` "lanes"; each lane loops, taking the next unclaimed index.', 'Write each result into `results[i]` so order does not depend on finish time.'],
     explanation: 'The lane pattern needs no explicit semaphore: exactly `limit` loops exist, so at most `limit` calls run. Writing by index keeps results in input order even though calls finish in any order.',
@@ -1377,6 +1383,7 @@ A global limit is not enough when many tenants share one queue. If one customer 
         const out = await Promise.all(keys.map((k, i) => pool.run(k, make(k, (i % 4) + 1))));
         assert.deepStrictEqual(out, keys.map((k, i) => k + ((i % 4) + 1)));
         assert.equal(peak, 3); assert.equal(perKeyPeak, 2);`),
+      t('one slot runs tasks in FIFO order and stats count only waiting tasks', `${has('createPool')} const pool = mod.createPool({ concurrency: 1, perKey: 1 }); const started = []; const p1 = pool.run('a', async () => { started.push('a1'); return 'one'; }); const p2 = pool.run('b', async () => { started.push('b1'); return 'two'; }); const p3 = pool.run('a', async () => { started.push('a2'); throw new Error('three'); }); assert.deepStrictEqual(pool.stats(), { running: 1, waiting: 2 }); assert.equal(await p1, 'one'); assert.equal(await p2, 'two'); await assert.rejects(p3, /three/); assert.deepStrictEqual(started, ['a1', 'b1', 'a2']); for (let i = 0; i < 20; i++) await Promise.resolve(); assert.deepStrictEqual(pool.stats(), { running: 0, waiting: 0 });`),
     ],
     hints: ['Keep a waiting array plus a running count per key.', 'Write a `pump()` that scans the waiting list from the front, starting every eligible task while global slots remain.', 'Call `pump()` after enqueueing and after every task settles (use `finally`).'],
     explanation: 'This is a fair worker pool: the global limit protects shared resources and the per-key limit stops one tenant from taking every slot. Scanning past ineligible tasks is the key detail; a pool that waited on the first blocked task would idle while other tenants\' work sat in the queue.',

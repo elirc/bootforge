@@ -8,6 +8,7 @@ import practiceLab from './60-architecture-evolution/practice-lab.mjs';
 export default {
   id: 'architecture-evolution',
   order: 60,
+  strict: true,
   track: 'architecture',
   title: 'Architecture Review & Legacy Evolution',
   description:

@@ -83,7 +83,7 @@ ${await traceViz({
   notes: {
     7: 'A row as the database returns it.',
     33: ['`done: true` is applied.', '`title: undefined` is skipped, so the title is kept.'],
-    19: 'Back to a row: `done` is `1` again and the date is an ISO string.',
+    19: 'Back to a row: `done` is a number again (`1`, from the patch) and the date is an ISO string.',
   },
 })}
 
@@ -114,7 +114,7 @@ const mapperHunts = await hunt(MAPPER, { lang: 'ts', prelude: ROW, skills: ['dat
     prompt: 'The edit form builds its patch as `{ title: form.title, done: form.done }`. When the user only ticks "done", `form.title` is `undefined`, and the saved task has **no title**. Click the line that causes it.',
     driver: "const t1 = applyPatch(toTask(row), { title: undefined, done: true });\nconsole.log(JSON.stringify([t1.title, t1.done, t1.version]));", buggy: '[null,true,2]', fixed: '["Ship",true,2]',
     hints: ['`Object.entries({ title: undefined })` still yields the `title` entry.'],
-    explanation: '`Partial<T>` allows a key to be present with the value `undefined`, and `Object.entries` reports it, so the loop writes `undefined` over the real title. (JSON shows it as `null`.) "Present but undefined" must be treated like "absent". The same bug occurs with `{ ...task, ...patch }`.' },
+    explanation: '`Partial<T>` allows a key to be present with the value `undefined`, and `Object.entries` reports it, so the loop writes `undefined` over the real title. (Serialized to JSON, the `title` key disappears from the object entirely.) "Present but undefined" must be treated like "absent". The same bug occurs with `{ ...task, ...patch }`.' },
   { slug: 'spot-date-identity', title: '"Unsaved changes" that aren\'t',
     from: 'a.dueAt?.getTime() === b.dueAt?.getTime()', to: 'a.dueAt === b.dueAt',
     prompt: 'The editor compares the loaded task with the current draft to show an "Unsaved changes" banner. For tasks **with** a due date, the banner appears as soon as the page loads, even though nothing changed. Click the line that causes it.',
@@ -196,7 +196,7 @@ assert.deepStrictEqual(mod.diffTask(base, { ...base, ownerId: 9 }), []);`),
       ['`JSON.stringify({ a: undefined })`', 'The key disappears'],
       ['`JSON.parse(\'{"d":"2026-03-01"}\').d instanceof Date`', 'false'],
     ],
-    explanation: 'These five are behind most mapper bugs. None of them is caught by TypeScript, because each one is a valid operation on the declared types.',
+    explanation: 'These five are behind most mapper bugs. In a real mapper TypeScript does not catch them, because the operand is a variable whose declared (or cast) type makes the operation valid. Written as literals like this, `tsc --strict` does reject `new Date(null)` and flags `!!"0"` as always truthy.',
   }),
 ]);
 
@@ -398,7 +398,7 @@ const validators = lesson('validators', 'Reading a Validation Library', validato
     slug: 'quiz-optional-null', title: 'optional() and null', difficulty: 2, skills: ['code-reading', 'crud-validation'],
     reviewOf: ref('validators', 'fix-array-validator'),
     prompt: 'A client sends `{ "title": "x", "priority": null }` to the lesson\'s `createTask` schema. What is the result?',
-    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key, since `optional` treats `null` as absent', '`ok`, with `priority: null`', 'An error: unknown field `priority`'],
+    options: ['An error: `priority` "must be an integer"', '`ok`, with no `priority` key', '`ok`, with `priority: null`', 'An error: unknown field `priority`'],
     answer: 0,
     hints: ['Which values does `optional` treat as absent?'],
     explanation: '`optional` short-circuits only on `undefined`, so `null` is passed to `int()`, which rejects it. Whether `null` should mean "absent", "clear" or "invalid" is an API design decision. The code tells you which one this API made.',
@@ -530,9 +530,9 @@ const services = lesson('services', 'Service Layer: Authorization & Typed Errors
     slug: 'walk-guard-order', title: 'Why the guard order matters', skills: ['code-reading', 'authorization'],
     prompt: 'A teammate proposes moving the archived check in `renameTask` **above** the permission check, "because it is cheaper". Evaluate the change by reading.',
     steps: [
-      { text: 'With the proposed order, Lee (not the owner) renames archived task 2, which belongs to a teammate.',
-        question: 'What does Lee get back with the new order?', options: ['409 "archived tasks are read-only"', '403', '404', '200'], answer: 0 },
-      { text: 'Lee now learns that task 2 is archived, a fact about a record they are not allowed to edit. With the original order they get 403, which reveals nothing about state.',
+      { text: 'With the proposed order, Kim (not the owner) renames archived task 2, which belongs to her teammate Lee.',
+        question: 'What does Kim get back with the new order?', options: ['409 "archived tasks are read-only"', '403', '404', '200'], answer: 0 },
+      { text: 'Kim now learns that task 2 is archived, a fact about a record she is not allowed to edit. With the original order she gets 403, which reveals nothing about state.',
         question: 'Which principle does the original order follow?', options: ['Check existence (scoped), then permission, then state', 'Cheapest check first', 'State first, so the error is most specific', 'Order does not matter in pure functions'], answer: 0 },
       { text: 'Guards go from "may you know it exists?" to "may you act on it?" to "can it be acted on now?". Each step leaks only what the caller is entitled to learn. Here, "cheaper" is not a reason to reorder: both checks are field reads.' },
     ],

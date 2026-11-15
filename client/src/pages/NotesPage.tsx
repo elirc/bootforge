@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, errMsg, type NoteListItem } from '../api';
+import { useTitle } from '../title';
+import './browse.css';
 
 const lessonUrl = (n: NoteListItem) => `/lesson/${encodeURIComponent(n.courseId)}/${encodeURIComponent(n.moduleId)}/${encodeURIComponent(n.lessonId)}`;
 
@@ -14,8 +16,8 @@ function toMarkdown(groups: { title: string; notes: NoteListItem[] }[]): string 
   return parts.join('\n');
 }
 
-/** Progress › Library: every lesson note, grouped by course. */
-export function NotesSection() {
+export function NotesPage() {
+  useTitle('My notes');
   const [notes, setNotes] = useState<NoteListItem[] | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
@@ -55,12 +57,13 @@ export function NotesSection() {
 
   const shownCount = groups.reduce((sum, g) => sum + g.notes.length, 0);
 
-  return <section className="notes-page learning-section" aria-labelledby="notes-title">
-    <h2 id="notes-title">Lesson notes</h2>
-    <p className="muted">Everything you wrote in the notes box on lesson pages, grouped by course. Notes are stored only in your local BootForge database.</p>
+  return <div className="notes-page">
+    <p className="breadcrumb"><Link to="/courses">Courses</Link> / My notes</p>
+    <h1>My notes</h1>
+    <p className="muted">Everything you wrote in the “My notes” box on lesson pages, grouped by course. Notes are stored only in your local BootForge database.</p>
     {error && <p className="error" role="alert">Unable to load your notes: {error} <button className="btn secondary" onClick={() => setRetry((n) => n + 1)}>Try again</button></p>}
     {!notes && !error && <p className="muted" role="status">Loading notes…</p>}
-    {notes && notes.length === 0 && <div className="empty-state" role="status">No notes yet. Open any lesson and use the <strong>My notes</strong> box under the explanation. <Link to="/courses">Browse the path</Link></div>}
+    {notes && notes.length === 0 && <div className="empty-state" role="status">No notes yet. Open any lesson and use the <strong>My notes</strong> box under the explanation. <Link to="/courses">Browse courses</Link></div>}
     {notes && notes.length > 0 && <>
       <div className="notes-toolbar">
         <label className="field-label" htmlFor="notes-filter">Filter</label>
@@ -69,14 +72,14 @@ export function NotesSection() {
       </div>
       <p className="muted small" aria-live="polite">{shownCount === notes.length ? `${notes.length} ${notes.length === 1 ? 'note' : 'notes'}` : `${shownCount} of ${notes.length} notes match`}</p>
       {groups.map((group) => <section key={group.title} className="notes-group" aria-label={group.title}>
-        <h3 className="notes-course">{group.title}</h3>
+        <h2>{group.title}</h2>
         {group.notes.map((note) => <article key={`${note.moduleId}/${note.lessonId}`} className="surface-card note-card">
-          <h4>{note.missing ? <span>{note.lessonTitle} <span className="muted small">(lesson no longer exists)</span></span> : <Link to={lessonUrl(note)}>{note.lessonTitle}</Link>}</h4>
+          <h3>{note.missing ? <span>{note.lessonTitle} <span className="muted small">(lesson no longer exists)</span></span> : <Link to={lessonUrl(note)}>{note.lessonTitle}</Link>}</h3>
           {note.missing && <button type="button" className="btn ghost small" onClick={() => void api.saveNote(note.courseId, note.moduleId, note.lessonId, '').then(() => setRetry((n) => n + 1), (e) => setError(errMsg(e)))}>Delete this note</button>}
           <p className="note-body">{note.body}</p>
           {note.updatedAt && <p className="muted small">Updated {new Date(note.updatedAt).toLocaleString()}</p>}
         </article>)}
       </section>)}
     </>}
-  </section>;
+  </div>;
 }

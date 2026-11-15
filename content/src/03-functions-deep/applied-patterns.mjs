@@ -42,7 +42,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       slug: 'quiz-pure-def',
       prompt: 'Which two properties define a pure function?',
       options: [
-        'It is short, and it has a return statement',
+        'It is short, and it always has a return statement',
         'Same inputs → same output, and no side effects',
         'It uses const only, and never loops',
         'It is exported, and it has tests',
@@ -71,7 +71,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         'Its source code is publicly readable',
         'The call can be replaced by its result value without changing program behavior',
         'It can see variables through closures',
-        'It always returns a reference, never a copy',
+        'It always returns a reference to shared data rather than a fresh copy of the value',
       ],
       answer: 1,
       explanation:
@@ -82,8 +82,8 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
       prompt: 'Why are pure functions the easiest code to test?',
       options: [
         'They never throw exceptions',
-        'A test is just: call with inputs, assert on the return value — no setup, mocks, or cleanup',
-        'Test runners execute them faster',
+        'A test just calls it with inputs and asserts on the return value: no setup, mocks or cleanup',
+        'Test runners execute pure functions faster, because they can skip setting up mocks and cleanup',
         'They cannot contain bugs',
       ],
       answer: 1,
@@ -169,7 +169,9 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'appends', code: "assert.equal(typeof mod.appendItem, 'function', 'export appendItem'); assert.deepStrictEqual(mod.appendItem([1, 2], 3), [1, 2, 3]);" },
             { name: 'input untouched, new object returned', code: 'const input = [1, 2]; const out = mod.appendItem(input, 3); assert.deepStrictEqual(input, [1, 2]); assert.notStrictEqual(out, input);' },
+            { name: "an array item is added as one element", code: "assert.deepStrictEqual(mod.appendItem([1], [2, 3]), [1, [2, 3]]); assert.deepStrictEqual(mod.appendItem([], undefined), [undefined]);" },
           ],
+          nudge: "The input must stay unchanged, so build a new array.",
           hint: 'Spread the old array into a new literal, then the item.',
           why: 'Spread copies the elements into a brand-new array, so the caller\u2019s data is safe. push would be shorter — and wrong, because the test asserts the input survives.',
         },
@@ -198,7 +200,9 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'replaces one slot', code: "assert.equal(typeof mod.updateAt, 'function', 'export updateAt'); assert.deepStrictEqual(mod.updateAt([10, 20, 30], 1, 99), [10, 99, 30]);" },
             { name: 'input untouched', code: 'const input = [1, 2]; mod.updateAt(input, 0, 5); assert.deepStrictEqual(input, [1, 2]);' },
+            { name: "the first and last index", code: "assert.deepStrictEqual(mod.updateAt(['a', 'b', 'c'], 0, 'z'), ['z', 'b', 'c']); assert.deepStrictEqual(mod.updateAt(['a', 'b', 'c'], 2, null), ['a', 'b', null]);" },
           ],
+          nudge: "Build a new array that matches the old one except at index i.",
           hint: 'map every element; swap in the new value only at the matching index.',
           why: 'map visits every slot and the ternary swaps exactly one — a copy-with-one-change in a single expression. This is how reducers update one row of a list immutably.',
         },
@@ -229,6 +233,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
             { name: 'input untouched', code: "const input = { a: 1, b: 2 }; mod.removeProp(input, 'a'); assert.deepStrictEqual(input, { a: 1, b: 2 });" },
             { name: 'missing key → plain copy', code: "assert.deepStrictEqual(mod.removeProp({ a: 1 }, 'zzz'), { a: 1 });" },
           ],
+          nudge: "Never delete from obj itself; work on a copy.",
           hint: 'Copy first, then delete from the COPY.',
           why: 'delete is a mutation — but mutating your own fresh copy is fine; purity is about the caller\u2019s data. "Copy, then mutate the copy locally" is a legitimate and common implementation of a pure interface.',
         },
@@ -257,7 +262,9 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'sorts ascending', code: "assert.equal(typeof mod.sortCopy, 'function', 'export sortCopy'); assert.deepStrictEqual(mod.sortCopy([3, 1, 10, 2]), [1, 2, 3, 10]);" },
             { name: 'input order preserved', code: 'const input = [3, 1, 2]; mod.sortCopy(input); assert.deepStrictEqual(input, [3, 1, 2]);' },
+            { name: "numeric order, not text order", code: "assert.deepStrictEqual(mod.sortCopy([10, 9, 100, -1]), [-1, 9, 10, 100]);" },
           ],
+          nudge: "Sorting changes the array it runs on, so sort a copy, with a numeric comparator.",
           hint: 'Spread into a new array BEFORE sorting; remember the numeric comparator.',
           why: 'Two traps in one exercise: sort mutates (fixed by copying first) and sorts stringly by default (fixed by `(a, b) => a - b`). The modern built-in `toSorted` exists precisely because this pair of mistakes is so common.',
         },
@@ -271,7 +278,9 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           tests: [
             { name: 'reverses', code: "assert.equal(typeof mod.reverseCopy, 'function', 'export reverseCopy'); assert.deepStrictEqual(mod.reverseCopy([1, 2, 3]), [3, 2, 1]);" },
             { name: 'input untouched', code: 'const input = [1, 2, 3]; mod.reverseCopy(input); assert.deepStrictEqual(input, [1, 2, 3]);' },
+            { name: "short arrays still give a new array", code: "const one = [1]; const r = mod.reverseCopy(one); assert.deepStrictEqual(r, [1]); assert.notStrictEqual(r, one); assert.deepStrictEqual(mod.reverseCopy([]), []);" },
           ],
+          nudge: "Reversing changes the array it runs on, so reverse a copy.",
           hint: 'reverse() mutates — copy first.',
           why: 'Same copy-first discipline as sortCopy: the mutating built-in runs on a private copy, so the interface stays pure. If you remember ONE list — sort, reverse, splice, push, pop, shift mutate — you will avoid most purity bugs.',
         },
@@ -287,7 +296,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -304,7 +313,7 @@ Line by line: \`push\` mutates the array the caller handed in — a side effect 
         { name: 'missing key becomes true', code: "assert.deepStrictEqual(mod.toggleFlag({}, 'dark'), { dark: true });" },
         { name: 'input untouched', code: "const input = { on: true }; mod.toggleFlag(input, 'on'); assert.deepStrictEqual(input, { on: true });" },
       ],
-      hints: ['Spread plus a computed key whose value is the negation of the old one.'],
+      hints: ["Build a new object; the value at key becomes the opposite of the old one, with missing meaning false.", 'Spread plus a computed key whose value is the negation of the old one.'],
       explanation:
         'Read the old value, derive the new one, write it into a fresh object — the standard pure update, applied to a boolean. `!(obj[key] ?? false)` makes the missing-key behavior explicit; plain `!obj[key]` happens to work too but hides the decision.',
     }),
@@ -527,7 +536,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       prompt: 'What happens when a recursive function has no reachable base case?',
       options: [
         'It returns undefined after one pass',
-        'The engine detects the loop and returns early',
+        'The engine detects the endless recursion and returns undefined early',
         'Calls pile up until a RangeError: Maximum call stack size exceeded',
         'It silently converts into a while loop',
       ],
@@ -539,7 +548,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
       slug: 'quiz-two-parts',
       prompt: 'Which pair correctly names the two required parts of a recursive function?',
       options: [
-        'An accumulator and an iterator',
+        'An accumulator variable and an iterator that walks the input',
         'A base case and a recursive case that shrinks the input',
         'A try block and a catch block',
         'A loop and a return',
@@ -595,15 +604,15 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
     }),
     ...variants(
       [
-        { slug: 'rec-countdown-list', skills: ['recursion'], fn: 'countdownList', desc: 'returns the array [n, n-1, ..., 1] built recursively (n <= 0 → [])', cases: [{ args: [3], expect: [3, 2, 1] }, { args: [1], expect: [1] }, { args: [0], expect: [] }], sol: 'export function countdownList(n) {\n  if (n <= 0) return [];\n  return [n, ...countdownList(n - 1)];\n}', hint: 'This frame contributes n; the recursive call supplies the rest, spread after it.', why: 'The array literal `[n, ...rest]` places this frame’s contribution first and splices the recursively-built remainder after it. Building containers (not just numbers) recursively is the bridge to the tree exercises below.' },
-        { slug: 'rec-sum-to', skills: ['recursion'], fn: 'sumTo', desc: 'returns the sum 1 + 2 + ... + n (0 for n <= 0). Use recursion, not a loop', cases: [{ args: [3], expect: 6 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }, { args: [10], expect: 55 }], sol: 'export function sumTo(n) {\n  if (n <= 0) return 0;\n  return n + sumTo(n - 1);\n}', hint: 'Base: n <= 0 → 0. Step: n plus the sum below it.', why: 'The base case anchors at 0; each frame contributes its own n and delegates the rest. `n <= 0` (not `=== 0`) also terminates for negative inputs — a defensive base case.' },
-        { slug: 'rec-factorial', skills: ['recursion'], fn: 'factorial', desc: 'returns n! (factorial), with 0! = 1. Use recursion', cases: [{ args: [0], expect: 1 }, { args: [1], expect: 1 }, { args: [5], expect: 120 }], sol: 'export function factorial(n) {\n  if (n <= 1) return 1;\n  return n * factorial(n - 1);\n}', hint: 'Base: n <= 1 → 1. Step: n times the factorial below.', why: 'Multiplication replaces addition but the skeleton is identical to sumTo. The base returns 1 because 1 is the multiplicative identity — returning 0 would zero out every product.' },
-        { slug: 'rec-power', skills: ['recursion'], fn: 'power', desc: 'returns base raised to exp (exp a non-negative integer), recursively — power(2, 5) → 32, anything to the 0 → 1', cases: [{ args: [2, 5], expect: 32 }, { args: [3, 0], expect: 1 }, { args: [10, 2], expect: 100 }], sol: 'export function power(base, exp) {\n  if (exp === 0) return 1;\n  return base * power(base, exp - 1);\n}', hint: 'Shrink exp, keep base constant.', why: 'Only one of the two parameters shrinks toward the base case; the other rides along unchanged. Recognizing WHICH argument drives termination is a core recursion-reading skill.' },
-        { slug: 'rec-sum-array', skills: ['recursion'], fn: 'sumArray', desc: 'returns the sum of an array of numbers recursively: first element + sum of the rest ([] → 0)', cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[7]], expect: 7 }], sol: 'export function sumArray(nums) {\n  if (nums.length === 0) return 0;\n  return nums[0] + sumArray(nums.slice(1));\n}', hint: 'Head + recurse on the tail (slice(1)); empty array is the base.', why: 'The head/tail decomposition treats a list as "first thing + the rest" — the rest is a strictly shorter array, so the empty-array base case is guaranteed. This is THE pattern functional languages are built on.' },
-        { slug: 'rec-reverse-string', skills: ['recursion'], fn: 'reverseString', desc: "reverses a string recursively — reverseString('abc') → 'cba', '' → ''", cases: [{ args: ['abc'], expect: 'cba' }, { args: [''], expect: '' }, { args: ['ab'], expect: 'ba' }], sol: "export function reverseString(s) {\n  if (s === '') return '';\n  return reverseString(s.slice(1)) + s[0];\n}", hint: 'Reverse of (first + rest) is (reverse of rest) + first.', why: 'Moving the first character to the END of the reversed remainder flips the whole string. Where you place the per-frame work (before vs after the recursive result) controls the output order — compare with the unwind output exercise.' },
+        { slug: 'rec-countdown-list', skills: ['recursion'], fn: 'countdownList', desc: 'returns the array [n, n-1, ..., 1] built recursively (n <= 0 → [])', cases: [{ args: [3], expect: [3, 2, 1] }, { args: [1], expect: [1] }, { args: [0], expect: [] }], sol: 'export function countdownList(n) {\n  if (n <= 0) return [];\n  return [n, ...countdownList(n - 1)];\n}', nudge: "Every recursive function needs a stopping case; here it is n <= 0.", hint: 'This frame contributes n; the recursive call supplies the rest, spread after it.', why: 'The array literal `[n, ...rest]` places this frame’s contribution first and splices the recursively-built remainder after it. Building containers (not just numbers) recursively is the bridge to the tree exercises below.' },
+        { slug: 'rec-sum-to', skills: ['recursion'], fn: 'sumTo', desc: 'returns the sum 1 + 2 + ... + n (0 for n <= 0). Use recursion, not a loop', cases: [{ args: [3], expect: 6 }, { args: [1], expect: 1 }, { args: [0], expect: 0 }, { args: [10], expect: 55 }], sol: 'export function sumTo(n) {\n  if (n <= 0) return 0;\n  return n + sumTo(n - 1);\n}', nudge: "Every recursive function needs a stopping case; here it is n <= 0, which sums to 0.", hint: 'Base: n <= 0 → 0. Step: n plus the sum below it.', why: 'The base case anchors at 0; each frame contributes its own n and delegates the rest. `n <= 0` (not `=== 0`) also terminates for negative inputs — a defensive base case.' },
+        { slug: 'rec-factorial', skills: ['recursion'], fn: 'factorial', desc: 'returns n! (factorial), with 0! = 1. Use recursion', cases: [{ args: [0], expect: 1 }, { args: [1], expect: 1 }, { args: [5], expect: 120 }], sol: 'export function factorial(n) {\n  if (n <= 1) return 1;\n  return n * factorial(n - 1);\n}', nudge: "Stop when n is 0 or 1; otherwise use the factorial of a smaller number.", hint: 'Base: n <= 1 → 1. Step: n times the factorial below.', why: 'Multiplication replaces addition but the skeleton is identical to sumTo. The base returns 1 because 1 is the multiplicative identity — returning 0 would zero out every product.' },
+        { slug: 'rec-power', skills: ['recursion'], fn: 'power', desc: 'returns base raised to exp (exp a non-negative integer), recursively — power(2, 5) → 32, anything to the 0 → 1', cases: [{ args: [2, 5], expect: 32 }, { args: [3, 0], expect: 1 }, { args: [10, 2], expect: 100 }], sol: 'export function power(base, exp) {\n  if (exp === 0) return 1;\n  return base * power(base, exp - 1);\n}', nudge: "Anything to the power 0 is 1; that is where the recursion stops.", hint: 'Shrink exp, keep base constant.', why: 'Only one of the two parameters shrinks toward the base case; the other rides along unchanged. Recognizing WHICH argument drives termination is a core recursion-reading skill.' },
+        { slug: 'rec-sum-array', skills: ['recursion'], fn: 'sumArray', desc: 'returns the sum of an array of numbers recursively: first element + sum of the rest ([] → 0)', cases: [{ args: [[1, 2, 3]], expect: 6 }, { args: [[]], expect: 0 }, { args: [[7]], expect: 7 }], sol: 'export function sumArray(nums) {\n  if (nums.length === 0) return 0;\n  return nums[0] + sumArray(nums.slice(1));\n}', nudge: "An empty array sums to 0; otherwise split off the first element.", hint: 'Head + recurse on the tail (slice(1)); empty array is the base.', why: 'The head/tail decomposition treats a list as "first thing + the rest" — the rest is a strictly shorter array, so the empty-array base case is guaranteed. This is THE pattern functional languages are built on.' },
+        { slug: 'rec-reverse-string', skills: ['recursion'], fn: 'reverseString', desc: "reverses a string recursively — reverseString('abc') → 'cba', '' → ''", cases: [{ args: ['abc'], expect: 'cba' }, { args: [''], expect: '' }, { args: ['ab'], expect: 'ba' }], sol: "export function reverseString(s) {\n  if (s === '') return '';\n  return reverseString(s.slice(1)) + s[0];\n}", nudge: "The empty string is its own reverse; that is the stopping case.", hint: 'Reverse of (first + rest) is (reverse of rest) + first.', why: 'Moving the first character to the END of the reversed remainder flips the whole string. Where you place the per-frame work (before vs after the recursive result) controls the output order — compare with the unwind output exercise.' },
         { slug: 'rec-sum-digits', skills: ['recursion'], fn: 'sumDigits', desc: 'returns the sum of the decimal digits of a non-negative integer — sumDigits(1234) → 10', cases: [{ args: [1234], expect: 10 }, { args: [0], expect: 0 }, { args: [9], expect: 9 }], sol: 'export function sumDigits(n) {\n  if (n < 10) return n;\n  return (n % 10) + sumDigits(Math.floor(n / 10));\n}', hint: 'n % 10 peels the last digit; Math.floor(n / 10) is the rest.', why: 'The input shrinks by a factor of 10 each frame, so even huge numbers recurse only as deep as their digit count. Single-digit numbers ARE their own digit sum — the base case.' },
-        { slug: 'rec-repeat-string', skills: ['recursion'], fn: 'repeatString', desc: "builds n copies of s recursively — repeatString('ab', 3) → 'ababab', n <= 0 → ''", cases: [{ args: ['ab', 3], expect: 'ababab' }, { args: ['x', 0], expect: '' }, { args: ['hi', 1], expect: 'hi' }], sol: "export function repeatString(s, n) {\n  if (n <= 0) return '';\n  return s + repeatString(s, n - 1);\n}", hint: 'One copy now, n - 1 copies recursively.', why: 'The count parameter plays the sumTo role while the string rides along. Base case returns the empty string — the identity for concatenation, just as 0 was for addition and 1 for multiplication.' },
-        { slug: 'rec-fib', skills: ['recursion'], fn: 'fib', desc: 'returns the nth Fibonacci number (fib(0) = 0, fib(1) = 1, each next is the sum of the previous two). Recursion is fine for the small n tested', cases: [{ args: [0], expect: 0 }, { args: [1], expect: 1 }, { args: [7], expect: 13 }, { args: [10], expect: 55 }], sol: 'export function fib(n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}', hint: 'TWO base cases (0 and 1), two recursive calls.', why: 'With two recursive calls per frame the call tree doubles — fine for n = 10, catastrophic for n = 50. This is the classic motivation for memoize from the closures lesson: cache fib and the tree collapses to a line.' },
+        { slug: 'rec-repeat-string', skills: ['recursion'], fn: 'repeatString', desc: "builds n copies of s recursively — repeatString('ab', 3) → 'ababab', n <= 0 → ''", cases: [{ args: ['ab', 3], expect: 'ababab' }, { args: ['x', 0], expect: '' }, { args: ['hi', 1], expect: 'hi' }], sol: "export function repeatString(s, n) {\n  if (n <= 0) return '';\n  return s + repeatString(s, n - 1);\n}", nudge: "Zero or fewer copies is the empty string; that is the stopping case.", hint: 'One copy now, n - 1 copies recursively.', why: 'The count parameter plays the sumTo role while the string rides along. Base case returns the empty string — the identity for concatenation, just as 0 was for addition and 1 for multiplication.' },
+        { slug: 'rec-fib', skills: ['recursion'], fn: 'fib', desc: 'returns the nth Fibonacci number (fib(0) = 0, fib(1) = 1, each next is the sum of the previous two). Recursion is fine for the small n tested', cases: [{ args: [0], expect: 0 }, { args: [1], expect: 1 }, { args: [7], expect: 13 }, { args: [10], expect: 55 }], sol: 'export function fib(n) {\n  if (n <= 1) return n;\n  return fib(n - 1) + fib(n - 2);\n}', nudge: "fib(0) and fib(1) are given; every other value comes from the two before it.", hint: 'TWO base cases (0 and 1), two recursive calls.', why: 'With two recursive calls per frame the call tree doubles — fine for n = 10, catastrophic for n = 50. This is the classic motivation for memoize from the closures lesson: cache fib and the tree collapses to a line.' },
       ],
       (p) =>
         fnEx({
@@ -617,7 +626,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // base case first, then the recursive case\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -635,6 +644,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
             { name: 'already flat', code: 'assert.deepStrictEqual(mod.flatten([1, 2]), [1, 2]);' },
             { name: 'empty and nested empties', code: 'assert.deepStrictEqual(mod.flatten([[], [1, []]]), [1]);' },
           ],
+          nudge: "An element is either an array (flatten it too) or a plain value (keep it).",
           hint: 'For each item: array → recurse and spread the result; otherwise push it.',
           why: 'The recursion depth matches the nesting depth — unknown at write time, which is why a fixed number of loops cannot do this. Array.isArray is the branch between "more structure" (recurse) and "actual value" (base case per item).',
         },
@@ -648,7 +658,9 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
           tests: [
             { name: 'sums a small tree', code: "assert.equal(typeof mod.treeSum, 'function', 'export treeSum'); const tree = { value: 1, children: [{ value: 2, children: [] }, { value: 3, children: [{ value: 4, children: [] }] }] }; assert.equal(mod.treeSum(tree), 10);" },
             { name: 'leaf only', code: 'assert.equal(mod.treeSum({ value: 7, children: [] }), 7);' },
+            { name: "deep chains and negative values", code: "const tree = { value: 1, children: [{ value: -4, children: [{ value: 10, children: [] }] }, { value: 0, children: [] }] }; assert.equal(mod.treeSum(tree), 7);" },
           ],
+          nudge: "A node contributes its own value plus the sums of its children.",
           hint: 'Own value + treeSum of each child.',
           why: 'A leaf\u2019s empty children array skips the loop, so the base case is implicit — no if needed. Each node trusts the recursive call to total its entire subtree; you reason about ONE level and the structure handles the rest.',
         },
@@ -663,7 +675,9 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
           tests: [
             { name: 'counts leaves', code: "assert.equal(typeof mod.countLeaves, 'function', 'export countLeaves'); const tree = { value: 1, children: [{ value: 2, children: [] }, { value: 3, children: [{ value: 4, children: [] }, { value: 5, children: [] }] }] }; assert.equal(mod.countLeaves(tree), 3);" },
             { name: 'root alone is a leaf', code: 'assert.equal(mod.countLeaves({ value: 1, children: [] }), 1);' },
+            { name: "leaves at different depths", code: "const t = { value: 0, children: [{ value: 1, children: [] }, { value: 2, children: [{ value: 3, children: [] }, { value: 4, children: [] }] }] }; assert.equal(mod.countLeaves(t), 3);" },
           ],
+          nudge: "A node with no children is one leaf; any other node is the total of its children.",
           hint: 'Explicit base case: empty children → 1. Interior nodes contribute 0 of their own.',
           why: 'Unlike treeSum, interior nodes add nothing — only the base case produces a count. Comparing the two functions shows how the base case and the combining step are the two dials you turn to compute different tree facts.',
         },
@@ -679,6 +693,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
             { name: 'leaf → 1', code: 'assert.equal(mod.maxDepth({ value: 1, children: [] }), 1);' },
             { name: 'takes the DEEPEST branch', code: 'const tree = { value: 1, children: [{ value: 2, children: [] }, { value: 3, children: [{ value: 4, children: [] }] }] }; assert.equal(mod.maxDepth(tree), 3);' },
           ],
+          nudge: "A leaf has depth 1; a parent is one deeper than its deepest child.",
           hint: 'Max over children\u2019s depths, plus 1 for this node. A leaf\u2019s max-over-nothing is 0.',
           why: 'Starting `deepest` at 0 makes the leaf case fall out of the loop naturally: no children → 1 + 0. The combiner here is max instead of sum — same recursive skeleton, third different answer.',
         },
@@ -694,6 +709,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
             { name: 'root match', code: 'assert.equal(mod.treeIncludes({ value: 1, children: [] }, 1), true);' },
             { name: 'absent → false', code: 'const tree = { value: 1, children: [{ value: 2, children: [] }] }; assert.equal(mod.treeIncludes(tree, 99), false);' },
           ],
+          nudge: "The target is in the tree if it is at this node or in any child subtree.",
           hint: 'Check this node first; then return true the moment ANY child subtree reports true.',
           why: 'Short-circuiting inside the loop stops the search as soon as any subtree succeeds — the recursive cousin of myFind. The final `return false` is reached only when this node and every subtree have all missed.',
         },
@@ -709,7 +725,7 @@ A leaf (empty \`children\`) skips the loop — the base case can be implicit.
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -840,8 +856,8 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
       slug: 'quiz-why-compose',
       prompt: 'What is the main engineering benefit of building behavior from small composed functions?',
       options: [
-        'Composed code always runs faster',
-        'Each small step is independently testable and reusable, and the pipeline makes order explicit',
+        'Composed code always runs faster, because the engine can inline every small function in the chain',
+        'Each small step is testable and reusable on its own, and the pipeline makes the order explicit',
         'It avoids using any variables',
         'It prevents all runtime errors',
       ],
@@ -903,7 +919,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'g first, f second', code: "assert.equal(typeof mod.compose2, 'function', 'export compose2'); const f = mod.compose2((n) => n * 2, (n) => n + 1); assert.equal(f(5), 12);" },
             { name: 'string pair', code: "assert.equal(mod.compose2((s) => s + '!', (s) => s.toUpperCase())('hi'), 'HI!');" },
+            { name: "f receives the result of g", code: "const seen = []; const h = mod.compose2((v) => { seen.push('f:' + v); return v + '!'; }, (v) => { seen.push('g:' + v); return v * 2; }); assert.equal(h(5), '10!'); assert.deepStrictEqual(seen, ['g:5', 'f:10']);" },
           ],
+          nudge: "Return a new function that runs g first and feeds its result to f.",
           hint: 'Return an arrow; nest the calls with g on the inside.',
           why: 'The inner call g(x) evaluates first and its result feeds f — right-to-left, matching mathematical f ∘ g. The test (5 + 1) × 2 = 12 pins the order down.',
         },
@@ -948,6 +966,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
             { name: 'no fns → identity', code: 'assert.equal(mod.pipe()(7), 7);' },
             { name: 'reusable result', code: 'const inc2 = mod.pipe((n) => n + 1, (n) => n + 1); assert.equal(inc2(0), 2); assert.equal(inc2(10), 12);' },
           ],
+          nudge: "Feed x through each function in turn, left to right; with no functions, x comes back unchanged.",
           hint: 'Rest-collect the fns; the returned function reduces over them with x as the seed.',
           why: 'reduce\u2019s accumulator plays the role of "the value so far", seeded with the input; each function replaces it. With no functions, reduce returns the seed untouched — identity for free, no special case needed.',
         },
@@ -961,7 +980,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'right to left', code: "assert.equal(typeof mod.compose, 'function', 'export compose'); const f = mod.compose((n) => n * 2, (n) => n + 1); assert.equal(f(5), 12);" },
             { name: 'three functions', code: "assert.equal(mod.compose((s) => s + 'c', (s) => s + 'b', (s) => s + 'a')(''), 'abc');" },
+            { name: "one function, and string steps right to left", code: "assert.equal(mod.compose((x) => x + 1)(1), 2); assert.equal(mod.compose((s) => s + 'a', (s) => s + 'b', (s) => s + 'c')(''), 'cba');" },
           ],
+          nudge: "compose runs the same functions as pipe, but starting from the last one.",
           hint: 'Same as pipe but with reduceRight.',
           why: 'reduceRight walks the array from the end, so the LAST listed function touches x first — exactly the mathematical convention. pipe and compose differ by one word; pick per readability and stay consistent.',
         },
@@ -975,7 +996,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'double three times', code: "assert.equal(typeof mod.applyN, 'function', 'export applyN'); assert.equal(mod.applyN((n) => n * 2, 3, 1), 8);" },
             { name: 'zero times → unchanged', code: 'assert.equal(mod.applyN((n) => n + 1, 0, 5), 5);' },
+            { name: "n of 1 and string transforms", code: "assert.equal(mod.applyN((s) => s + '*', 1, 'a'), 'a*'); assert.equal(mod.applyN((x) => x - 1, 5, 0), -5);" },
           ],
+          nudge: "Apply fn n times in a row, each time to the previous result.",
           hint: 'pipeline(x, [fn, fn, fn]) — but with a counted loop.',
           why: 'Composing a function with ITSELF n times is iteration expressed as composition. applyN(f, 0, x) = x again shows identity as composition\u2019s zero — the same value pipe() returned.',
         },
@@ -991,7 +1014,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1007,7 +1030,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'flips a predicate', code: "assert.equal(typeof mod.negate, 'function', 'export negate'); const isOdd = mod.negate((n) => n % 2 === 0); assert.equal(isOdd(3), true); assert.equal(isOdd(4), false);" },
             { name: 'works with filter', code: 'const notEmpty = mod.negate((s) => s.length === 0); assert.deepStrictEqual(["a", "", "b"].filter(notEmpty), ["a", "b"]);' },
+            { name: "returns real booleans for the given argument", code: "const isEmpty = mod.negate((s) => s.length); assert.strictEqual(isEmpty(''), true); assert.strictEqual(isEmpty('a'), false);" },
           ],
+          nudge: "Return a new predicate that gives the opposite answer of pred.",
           hint: 'Wrap the call in ! inside a new arrow.',
           why: 'negate composes a boolean NOT onto any predicate, so you define isEven once and derive isOdd. This is how myReject related to myFilter — now expressed as a reusable transformer.',
         },
@@ -1021,7 +1046,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'both must hold', code: "assert.equal(typeof mod.allPass, 'function', 'export allPass'); const valid = mod.allPass([(n) => n > 0, (n) => n < 10]); assert.equal(valid(5), true); assert.equal(valid(-1), false); assert.equal(valid(15), false);" },
             { name: 'empty → true', code: 'assert.equal(mod.allPass([])(999), true);' },
+            { name: "any single failure makes it false", code: "const p = mod.allPass([(n) => n > 0, (n) => n < 10, (n) => n % 2 === 0]); assert.deepStrictEqual([2, 4, 5, 12, -2].map((n) => p(n)), [true, true, false, false, false]);" },
           ],
+          nudge: "The combined predicate passes only when every predicate in the list passes.",
           hint: 'The returned predicate calls every() over the array with x.',
           why: 'allPass combines predicates with logical AND, producing a single function filter can use. Validation rule lists become one gate: `rows.filter(allPass(rules))`.',
         },
@@ -1035,7 +1062,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'one hit is enough', code: "assert.equal(typeof mod.anyPass, 'function', 'export anyPass'); const flagged = mod.anyPass([(s) => s.includes('error'), (s) => s.includes('fail')]); assert.equal(flagged('task failed'), true); assert.equal(flagged('all good'), false);" },
             { name: 'empty → false', code: "assert.equal(mod.anyPass([])('x'), false);" },
+            { name: "either predicate can be the one that passes", code: "const p = mod.anyPass([(s) => s.startsWith('a'), (s) => s.endsWith('z')]); assert.deepStrictEqual(['abc', 'xyz', 'mid', 'az'].map((s) => p(s)), [true, true, false, true]);" },
           ],
+          nudge: "The combined predicate passes when at least one predicate in the list passes.",
           hint: 'some() instead of every().',
           why: 'The OR-combinator mirrors allPass exactly — every/some are the duals from the callbacks lesson resurfacing at the combinator level. Empty-case conventions (true for AND, false for OR) follow the identity of each boolean operation.',
         },
@@ -1049,7 +1078,9 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           tests: [
             { name: 'two steps per element', code: "assert.equal(typeof mod.mapPipe, 'function', 'export mapPipe'); assert.deepStrictEqual(mod.mapPipe([1, 2, 3], [(n) => n * 10, (n) => n + 1]), [11, 21, 31]);" },
             { name: 'no fns → copy', code: 'assert.deepStrictEqual(mod.mapPipe([1, 2], []), [1, 2]);' },
+            { name: "functions apply in order and the input is unchanged", code: "const input = [1, 2]; assert.deepStrictEqual(mod.mapPipe(input, [(x) => x + 1, (x) => x * 10]), [20, 30]); assert.deepStrictEqual(input, [1, 2]);" },
           ],
+          nudge: "Each element goes through all of fns in order, and the results form a new array.",
           hint: 'map outside, reduce (the pipeline) inside.',
           why: 'Two higher-order tools nested: map supplies each element, and the inner reduce runs the pipeline on it. Equivalent to arr.map(pipe(...fns)) — composition lets the two spellings coexist.',
         },
@@ -1064,6 +1095,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
             { name: 'already clean', code: "assert.equal(mod.sanitize('ok'), 'ok');" },
             { name: 'multiple words', code: "assert.equal(mod.sanitize('My First Post'), 'my-first-post');" },
           ],
+          nudge: "Do the three steps in order: trim, lower-case, then replace runs of spaces with one dash.",
           hint: 'trim first (so outer spaces don\u2019t become dashes), then lowercase, then split on whitespace runs and join with -.',
           why: 'Each step is a one-liner you could test alone; the export just names their composition. Splitting on /\\s+/ handles runs of spaces that a replaceAll of single spaces would turn into repeated dashes — the step boundaries make such fixes local.',
         },
@@ -1079,7 +1111,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1097,7 +1129,7 @@ Why bother? Small functions are easy to test and reuse; pipelines make the *orde
         { name: 'null becomes the fallback', code: "const f = mod.withDefault(() => null, 'fallback'); assert.equal(f('x'), 'fallback');" },
         { name: 'falsy 0 is NOT replaced', code: 'const f = mod.withDefault(() => 0, 99); assert.equal(f(1), 0);' },
       ],
-      hints: ['The ?? operator replaces only null/undefined — exactly the contract.'],
+      hints: ["Only null and undefined trigger the fallback; 0, empty strings and false are real results.", 'The ?? operator replaces only null/undefined — exactly the contract.'],
       explanation:
         'withDefault composes a nullish-guard onto any function, the same way negate composed a NOT onto predicates. Using `??` (not `||`) keeps legitimate falsy results like 0 and "" — the distinction firstResult made manually, now packaged as a reusable combinator.',
     }),
@@ -1257,7 +1289,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       prompt:
         'In a module:\n```js\nconst user = { name: "Ada", getName() { return this.name; } };\nconst f = user.getName;\nf();\n```\nWhat happens at `f()`?',
       options: [
-        "Returns 'Ada' — f remembers user",
+        "Returns 'Ada', because f remembers the object it was read from",
         'A TypeError: this is undefined, so this.name blows up',
         "Returns undefined silently",
         "Returns the string 'name'",
@@ -1272,7 +1304,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       options: [
         'Arrows cannot concatenate strings',
         'The arrow has no own `this`; it inherits the surrounding (module) scope\u2019s this — not the object',
-        'Object literals forbid arrow properties',
+        'Object literals forbid arrow function properties, so the method silently becomes undefined at runtime',
         'this.name is a syntax error in arrows',
       ],
       answer: 1,
@@ -1298,7 +1330,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       options: [
         'Throws — this cannot be overridden',
         'Invokes greet with `this` explicitly set to otherUser',
-        'Permanently binds greet to otherUser',
+        'Permanently binds greet to otherUser for every later call',
         'Copies greet onto otherUser',
       ],
       answer: 1,
@@ -1311,9 +1343,9 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
         'Inside a method `start() { setTimeout(() => this.tick(), 100); }` — why is the ARROW the right choice for the callback?',
       options: [
         'Arrows run faster in timers',
-        'The arrow inherits `this` from start(), so this.tick() still targets the object; a regular function callback would get its own undefined this',
+        'The arrow inherits `this` from start(), so this.tick() still targets the object; a regular function would not',
         'setTimeout only accepts arrow functions',
-        'It is not — a regular function would behave identically',
+        'It is not needed: a regular function callback would receive the very same `this` from setTimeout and behave identically',
       ],
       answer: 1,
       explanation:
@@ -1389,7 +1421,9 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           tests: [
             { name: 'inc and reset', code: "assert.equal(typeof mod.makeCounterObj, 'function', 'export makeCounterObj'); const c = mod.makeCounterObj(); assert.equal(c.inc(), 1); assert.equal(c.inc(), 2); assert.equal(c.reset(), 0);" },
             { name: 'state is a visible property', code: 'const c = mod.makeCounterObj(); c.inc(); assert.equal(c.count, 1);' },
+            { name: "reset then inc, and objects are independent", code: "const a = mod.makeCounterObj(); const b = mod.makeCounterObj(); a.inc(); a.inc(); assert.equal(a.reset(), 0); assert.equal(a.inc(), 1); assert.equal(b.count, 0);" },
           ],
+          nudge: "The methods change this.count on the object they are called on.",
           hint: 'Method shorthand; both methods read/write this.count.',
           why: 'Unlike the closure counter, the state is a public property and the methods reach it through `this` — the object-oriented spelling of the same idea. Which to use is a design choice: closures hide state, `this` exposes it.',
         },
@@ -1402,7 +1436,9 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           tests: [
             { name: 'adds and counts', code: "assert.equal(typeof mod.makePlaylist, 'function', 'export makePlaylist'); const p = mod.makePlaylist(); p.add('a'); p.add('b'); assert.equal(p.size(), 2);" },
             { name: 'add chains', code: "const p = mod.makePlaylist(); assert.equal(p.add('x').add('y').size(), 2);" },
+            { name: "playlists are independent", code: "const a = mod.makePlaylist(); const b = mod.makePlaylist(); a.add('x').add('y'); assert.equal(a.size(), 2); assert.equal(b.size(), 0); assert.deepStrictEqual(b.songs, []);" },
           ],
+          nudge: "add changes this.songs and returns the object itself so calls can chain.",
           hint: 'return this at the end of add enables p.add(x).add(y).',
           why: 'Returning `this` from a mutator is what makes fluent chains work: each `.add()` evaluates back to the playlist, so the next `.add()` has a receiver. jQuery, query builders, and test matchers all chain this way.',
         },
@@ -1434,6 +1470,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
             { name: 'scale chains into area', code: 'assert.equal(mod.makeRect(2, 3).scale(2).area(), 24);' },
             { name: 'scale mutates dimensions', code: 'const r = mod.makeRect(1, 1); r.scale(5); assert.equal(r.width, 5); assert.equal(r.height, 5);' },
           ],
+          nudge: "area reads this.width and this.height; scale changes them and returns the object.",
           hint: 'scale touches this.width and this.height, then returns this.',
           why: 'The chain `makeRect(2,3).scale(2).area()` only works because scale returns the mutated receiver — the test would get `undefined.area()` otherwise. Query/transform methods return values; fluent mutators return `this`.',
         },
@@ -1446,7 +1483,9 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           tests: [
             { name: 'prefixes and joins', code: "assert.equal(typeof mod.makeLogger, 'function', 'export makeLogger'); const l = mod.makeLogger('APP'); l.log('start').log('done'); assert.equal(l.output(), 'APP: start\\nAPP: done');" },
             { name: 'prefix is changeable state', code: "const l = mod.makeLogger('A'); l.log('one'); l.prefix = 'B'; l.log('two'); assert.equal(l.output(), 'A: one\\nB: two');" },
+            { name: "loggers do not share lines", code: "const a = mod.makeLogger('A'); const b = mod.makeLogger('B'); a.log('1'); b.log('2'); assert.deepStrictEqual(a.lines, ['A: 1']); assert.deepStrictEqual(b.lines, ['B: 2']);" },
           ],
+          nudge: "log builds the line from this.prefix every time it is called.",
           hint: 'log reads this.prefix at CALL time — a property, not a captured constant.',
           why: 'Because the prefix is a property read through `this` on every call, changing `l.prefix` changes future lines — behavior a closure-captured prefix could never have. Property state is mutable and public; closure state is fixed at capture unless you expose mutators. Pick deliberately.',
         },
@@ -1464,7 +1503,9 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           tests: [
             { name: 'add, complete, pending', code: "assert.equal(typeof mod.makeTodoList, 'function', 'export makeTodoList'); const list = mod.makeTodoList(); list.add('a').add('b').complete('a'); assert.deepStrictEqual(list.pending(), ['b']);" },
             { name: 'completing a missing todo is a no-op', code: "const list = mod.makeTodoList(); list.add('x').complete('zzz'); assert.deepStrictEqual(list.pending(), ['x']);" },
+            { name: "pending keeps insertion order; lists are independent", code: "const t = mod.makeTodoList(); t.add('a').add('b').add('c'); t.complete('b'); assert.deepStrictEqual(t.pending(), ['a', 'c']); assert.deepStrictEqual(mod.makeTodoList().pending(), []);" },
           ],
+          nudge: "Each todo is an object with text and done; pending returns the texts of the unfinished ones.",
           hint: 'find + mutate for complete; filter + map for pending.',
           why: 'Methods combine the array callbacks you built earlier (find, filter, map) with `this`-held state. Mutating the found todo is fine HERE because the object owns its own state — contrast with the pure-functions lesson, where the data belonged to the caller.',
         },
@@ -1480,7 +1521,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
           starter: p.starter,
           solution: p.sol,
           tests: p.tests,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1511,6 +1552,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       tests: [
         { name: 'greet uses the object', code: "assert.equal(typeof mod.makeUser, 'function', 'export makeUser'); const u = mod.makeUser('Ada'); assert.equal(u.greet(), 'Hi, I am Ada');" },
         { name: 'greet follows a renamed property', code: "const u = mod.makeUser('Ada'); u.name = 'Grace'; assert.equal(u.greet(), 'Hi, I am Grace');" },
+        { name: "this is the receiver at call time", code: "const a = mod.makeUser('Ada'); const b = mod.makeUser('Bo'); assert.equal(b.greet(), 'Hi, I am Bo'); b.greet = a.greet; assert.equal(b.greet(), 'Hi, I am Bo', 'a borrowed method greets as its new owner');" },
       ],
       hints: [
         'Arrows inherit this from where they are WRITTEN — here, the module (undefined).',
@@ -1530,6 +1572,7 @@ Use **regular functions (shorthand) for methods** — they need the caller-suppl
       tests: [
         { name: 'bound function works receiverless', code: "assert.equal(typeof mod.getBoundGreeter, 'function', 'export getBoundGreeter'); const user = { name: 'Ada', greet() { return 'Hi ' + this.name; } }; const f = mod.getBoundGreeter(user); assert.equal(f(), 'Hi Ada');" },
         { name: 'survives being passed as a callback', code: "const user = { name: 'Bo', greet() { return 'Hi ' + this.name; } }; const run = (cb) => cb(); assert.equal(run(mod.getBoundGreeter(user)), 'Hi Bo');" },
+        { name: "bound to the user object itself, read at call time", code: "const user = { name: 'Ana', greet() { return 'Hi ' + this.name; } }; const f = mod.getBoundGreeter(user); user.name = 'Bo'; assert.equal(f(), 'Hi Bo'); const other = { name: 'Cy', greet: user.greet }; assert.equal(mod.getBoundGreeter(other)(), 'Hi Cy');" },
       ],
       hints: [
         'user.greet alone would lose this the moment it is called plainly.',

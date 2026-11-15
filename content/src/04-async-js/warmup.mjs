@@ -207,7 +207,7 @@ Line 1 creates \`jobs\`, which only \`add\` and \`runAll\` can reach — that is
       difficulty: 2,
       prompt:
         'let status = "idle"; const report = () => status; status = "busy"; — what does report() return when it is finally called?',
-      options: ['"idle", because the closure captured the value at creation', '"busy", because the closure reads the variable when it runs', 'undefined', 'It throws a ReferenceError'],
+      options: ['"idle", because the closure captured the value when it was created', '"busy", because the closure reads the variable when it runs', 'undefined', 'It throws a ReferenceError'],
       answer: 1,
       skills: ['closures'],
       hints: ['A closure keeps a live link to the variable, not a copy of its value.'],

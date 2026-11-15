@@ -252,7 +252,7 @@ The blank takes a function and a dependency list, and the goal is to keep the **
     template: 'An error boundary shows a ___ when a child throws during render. Errors thrown in event ___ are not caught by boundaries. To suspend, a component throws a ___.',
     blanks: [['fallback'], ['handlers', 'handler'], ['promise', 'thenable']],
     hints: ['These terms come from the last module.'],
-    explanation: 'Boundaries replace a failed subtree with a fallback. Handlers run after rendering, so they need their own try/catch. Suspense relies on a thrown promise that the boundary waits for.',
+    explanation: 'Boundaries replace a failed subtree with a fallback. Handlers run after rendering, so they need their own try/catch. Suspense waits on a pending promise: app code hands it over with `use(promise)` or a Suspense-enabled library, and internally (as the course model shows) it travels to the boundary like a thrown value.',
     skills: ['error-handling'],
   }),
 ]);

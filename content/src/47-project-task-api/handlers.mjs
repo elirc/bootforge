@@ -1,5 +1,5 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, ref, S, has, RES, REPO, CLOCK, TASK } from './_task.mjs';
+import { t, ref, S, has, RES, REPO, CLOCK, TASK, WITH_SCHEMA, INS } from './_task.mjs';
 
 const M = 'handlers';
 
@@ -34,6 +34,18 @@ function makeGetTask({ repo }) {
 \`\`\`
 
 Tests pass a fake in-memory repo; the real app passes the SQLite repo from the last module. Same handler, different wiring.
+
+## Three layers, three jobs
+
+As the API grows, keep each kind of decision in one layer:
+
+| Layer | Owns | Never does |
+|---|---|---|
+| route handler | parsing \`req\`, choosing the status code and body | SQL, business rules |
+| service | business rules that need one or more repository calls ("complete a task", "only the owner may rename") | read \`req\`/\`res\` or write SQL |
+| repository | SQL, placeholders, row-to-object mapping | HTTP status codes |
+
+A handler that calls \`db.prepare(...)\` itself cannot be tested without a database and spreads SQL across the codebase. A service reports "not found" by throwing a domain error such as \`NotFoundError\`; only the handler turns it into \`404\`. Do not add a layer that merely forwards a call: when a handler needs exactly one repository call and no rule, calling the repository directly is fine.
 
 ## One error shape
 
@@ -78,7 +90,7 @@ Line by line: path params always arrive as **strings**, so \`parseId\` turns \`"
       '201 Created, header Location: /tasks/12, body: the new task',
       '200 OK, body: { success: true }',
       '204 No Content',
-      '302 Found, redirect to /tasks/12',
+      '302 Found, header Location: /tasks/12, so the client follows it',
     ],
     answer: 0,
     hints: ['A new resource was created, and the client will want to know where it lives.'],
@@ -103,7 +115,7 @@ Line by line: path params always arrive as **strings**, so \`parseId\` turns \`"
         options: ['`req.body.ownerId`', '`req.user.id`', 'A query parameter'], answer: 1 },
       { text: 'Identity comes from authentication, never from the body. Build the task with defaults and `clock.now()`, then `const created = repo.create(task)`.',
         question: 'What does the response need besides status 201 and the body?',
-        options: ['A Location header pointing at the new task', 'A Set-Cookie header', 'Nothing else'], answer: 0 },
+        options: ['A Location header pointing at the new task', 'A Set-Cookie header holding the new task id', 'Nothing else'], answer: 0 },
       { text: 'Final version:\n\n```js\nfunction makeCreateTask({ repo, clock, validate }) {\n  return (req, res) => {\n    const result = validate(req.body);\n    if (!result.ok) return res.status(400).json({ error: { code: \'validation_failed\', message: \'invalid task\', fields: result.errors } });\n    const now = clock.now();\n    const v = result.value;\n    const created = repo.create({ ownerId: req.user.id, title: v.title, /* defaults... */ createdAt: now, updatedAt: now });\n    res.status(201).set(\'Location\', `/tasks/${created.id}`).json(created);\n  };\n}\n```' },
     ],
     hints: ['Validate, build, store, respond.'],
@@ -143,8 +155,9 @@ ${CONVENTION}`,
     tests: [
       t('basic error', `${has('sendError')} ${RES} const res = mkRes(); const out = mod.sendError(res, 404, 'not_found', 'task not found'); assert.equal(out, res); assert.equal(res.statusCode, 404); assert.deepStrictEqual(res.body, { error: { code: 'not_found', message: 'task not found' } });`),
       t('with fields', `${has('sendError')} ${RES} const res = mkRes(); mod.sendError(res, 400, 'validation_failed', 'invalid task', { title: 'title is required' }); assert.deepStrictEqual(res.body, { error: { code: 'validation_failed', message: 'invalid task', fields: { title: 'title is required' } } });`),
+      t('no fields key without fields, any status', `${has('sendError')} ${RES} const res = mkRes(); assert.equal(mod.sendError(res, 409, 'version_conflict', 'task was changed'), res); assert.equal(res.statusCode, 409); assert.equal(res.ended, true); assert.deepStrictEqual(res.body, { error: { code: 'version_conflict', message: 'task was changed' } }); assert.equal(Object.hasOwn(res.body.error, 'fields'), false);`),
     ],
-    hints: ['Build the inner error object, then add `fields` conditionally.'],
+    hints: ['Build the inner error object, then add `fields` conditionally.', "`res.status(status).json(...)` already returns `res`, so you can return that chain directly."],
     explanation: 'A single helper guarantees the error shape stays identical across every handler. Leaving `fields` out when there is nothing to report keeps bodies minimal.',
     skills: ['error-contracts'],
   }),
@@ -230,8 +243,9 @@ ${REPO_NOTE}`,
     tests: [
       t('lists only the user\'s tasks', `${has('makeListTasks')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 5 }), task({ id: 2 }), task({ id: 3, ownerId: 2 })]); const res = mkRes(); await mod.makeListTasks({ repo })({ method: 'GET', user: { id: 1 }, query: {}, headers: {} }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body.data.map((x) => x.id), [2, 5]); assert.equal(res.body.count, 2);`),
       t('empty list', `${has('makeListTasks')} ${RES} ${REPO} const repo = mkRepo([]); const res = mkRes(); await mod.makeListTasks({ repo })({ method: 'GET', user: { id: 1 }, query: {}, headers: {} }, res); assert.deepStrictEqual(res.body, { data: [], count: 0 });`),
+      t('ids sort as numbers', `${has('makeListTasks')} ${RES} ${REPO} ${TASK} const repo = mkRepo([task({ id: 10, ownerId: 2 }), task({ id: 9, ownerId: 2 }), task({ id: 100, ownerId: 2 }), task({ id: 1 })]); const res = mkRes(); await mod.makeListTasks({ repo })({ method: 'GET', user: { id: 2 }, query: {}, headers: {} }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body.data.map((x) => x.id), [9, 10, 100]); assert.equal(res.body.count, 3); assert.deepStrictEqual(repo.calls.filter((c) => c[0] === 'list'), [['list', 2]]);`),
     ],
-    hints: ['Use `req.user.id`, not a query parameter, to choose whose tasks to list.'],
+    hints: ['Use `req.user.id`, not a query parameter, to choose whose tasks to list.', "Sort with a comparator, `(a, b) => a.id - b.id`; the default `sort()` compares ids as strings."],
     explanation: 'The list is scoped by the authenticated user, so nobody can list another user\'s tasks by changing a URL. Wrapping the array in `{ data, count }` leaves room for paging fields later without breaking clients.',
     skills: ['http-semantics', 'authorization'],
   }),
@@ -244,6 +258,73 @@ ${REPO_NOTE}`,
     hints: ['Which status means "created"? Which header says where it lives?'],
     explanation: '`201 Created` with a `Location` header is the standard answer to a successful POST that creates a resource. The body is the stored task, including the id the repository assigned.',
     skills: ['http-semantics'],
+  }),
+  codeEx({
+    slug: 'extract-task-reader',
+    title: 'Move the SQL out of the handler',
+    prompt: `This handler mixes HTTP and SQL, so it cannot be tested without a database:
+
+\`\`\`js
+app.get('/tasks/:id', (req, res) => {
+  const row = db.prepare('SELECT id, title, status FROM tasks WHERE id = ' + req.params.id).get();
+  if (!row || row.owner_id !== req.user.id) return res.status(404).json({ error: 'nope' });
+  res.json(row);
+});
+\`\`\`
+
+Split it into two exports:
+
+- \`makeTaskReader(db)\` returns \`{ findForOwner(id, ownerId) }\`, the repository part: ONE parameterized query on the full schema's \`tasks\` table, scoped by owner, returning a plain \`{ id, title, status }\` or \`null\` when the task is missing or belongs to someone else.
+- \`makeGetTaskHandler({ tasks })\` returns the handler. It receives only \`tasks\` (anything with a \`findForOwner\` method), never \`db\`. An id that is not a positive integer string answers \`400\` \`{ error: { code: 'invalid_id', message: 'id must be a positive integer' } }\` without calling \`tasks\`. Otherwise it calls \`tasks.findForOwner(id, req.user.id)\` with a NUMBER id: \`null\` → \`404\` \`{ error: { code: 'not_found', message: 'task not found' } }\`, else \`200\` with exactly the object \`findForOwner\` returned.
+
+${CONVENTION}`,
+    starter: 'export function makeTaskReader(db) {\n  // return { findForOwner(id, ownerId) { ... } }\n}\n\nexport function makeGetTaskHandler({ tasks }) {\n  // return (req, res) => { ... }\n}\n',
+    solution: `export function makeTaskReader(db) {
+  return {
+    findForOwner(id, ownerId) {
+      const row = db.prepare('SELECT id, title, status FROM tasks WHERE id = ? AND owner_id = ?').get(id, ownerId);
+      return row ? { id: row.id, title: row.title, status: row.status } : null;
+    },
+  };
+}
+
+export function makeGetTaskHandler({ tasks }) {
+  return (req, res) => {
+    const raw = req.params.id;
+    const id = typeof raw === 'string' && /^[1-9]\\d*$/.test(raw) ? Number(raw) : null;
+    if (id === null) return res.status(400).json({ error: { code: 'invalid_id', message: 'id must be a positive integer' } });
+    const task = tasks.findForOwner(id, req.user.id);
+    if (!task) return res.status(404).json({ error: { code: 'not_found', message: 'task not found' } });
+    return res.status(200).json(task);
+  };
+}`,
+    tests: [
+      t('the reader runs one owner-scoped, parameterized query on real SQLite', `assert.equal(typeof mod.makeTaskReader, 'function', 'export a function named makeTaskReader'); ${WITH_SCHEMA} ${INS} ins(7, 1, 'Ana task', { status: 'doing' }); ins(8, 2, 'Ben task'); const sqls = []; const prep0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return prep0(sql); }; const tasks = mod.makeTaskReader(db); assert.deepStrictEqual(plain(tasks.findForOwner(7, 1)), { id: 7, title: 'Ana task', status: 'doing' }); assert.equal(tasks.findForOwner(8, 1), null, "Ben's task must look missing to Ana"); assert.equal(tasks.findForOwner(99, 1), null); assert.ok(sqls.every((s) => !/\\b(7|8|99)\\b/.test(s)), 'bind the id and owner with placeholders: ' + sqls.join(' | '));`),
+      t('edge: the handler works with a fake reader and no database at all', `assert.equal(typeof mod.makeGetTaskHandler, 'function', 'export a function named makeGetTaskHandler'); ${RES} const calls = []; const found = { id: 7, title: 'From the fake', status: 'todo' }; const tasks = { findForOwner(id, ownerId) { calls.push([id, ownerId]); return id === 7 ? found : null; } }; const handler = mod.makeGetTaskHandler({ tasks }); const ok = mkRes(); await handler({ method: 'GET', params: { id: '7' }, user: { id: 1 }, headers: {} }, ok); assert.equal(ok.statusCode, 200); assert.equal(ok.body, found, 'respond with the object the reader returned; the handler must not query anything itself'); const missing = mkRes(); await handler({ method: 'GET', params: { id: '9' }, user: { id: 1 }, headers: {} }, missing); assert.equal(missing.statusCode, 404); assert.deepStrictEqual(missing.body, { error: { code: 'not_found', message: 'task not found' } }); assert.deepStrictEqual(calls, [[7, 1], [9, 1]], 'call tasks.findForOwner(numberId, req.user.id)');`),
+      t('a bad id is a 400 and never reaches the reader', `assert.equal(typeof mod.makeGetTaskHandler, 'function', 'export a function named makeGetTaskHandler'); ${RES} let called = 0; const handler = mod.makeGetTaskHandler({ tasks: { findForOwner() { called++; return null; } } }); for (const id of ['abc', '0', '7 OR 1=1']) { const res = mkRes(); await handler({ method: 'GET', params: { id }, user: { id: 1 }, headers: {} }, res); assert.equal(res.statusCode, 400, id); assert.equal(res.body.error.code, 'invalid_id'); } assert.equal(called, 0);`),
+    ],
+    hints: ['The reader is the only code that sees SQL: `WHERE id = ? AND owner_id = ?` does the ownership check in the query.', 'The handler only parses, calls `tasks.findForOwner(id, req.user.id)` and picks a status; it never receives `db`.'],
+    explanation: 'Splitting along the layer boundary turns one untestable function into two easy ones: the reader is tested against real SQLite, and the handler against a five-line fake with no database. Moving the owner check into the WHERE clause also fixes the original bugs, the concatenated id and the owner comparison against a column the query never selected. The handler test passes a fake and checks it received the call, which a handler that queried the database itself could not satisfy.',
+    skills: ['layering', 'injection-defense'],
+  }),
+  parsonsEx({
+    slug: 'parsons-thin-handler',
+    title: 'A thin rename handler',
+    prompt: 'Arrange the lines into `makeRenameTask({ service })`: parse the id (400 on a bad one), let the service apply the rules and save, then answer 200 with the task it returns. The handler never touches SQL.',
+    lines: [
+      'function makeRenameTask({ service }) {',
+      '  return (req, res) => {',
+      '    const id = parseId(req.params.id);',
+      '    if (id === null) return res.status(400).json({ error: { code: "invalid_id", message: "id must be a positive integer" } });',
+      '    const task = service.rename(req.user.id, id, req.body.title);',
+      '    return res.status(200).json(task);',
+      '  };',
+      '}',
+    ],
+    distractors: ['    const task = db.prepare("UPDATE tasks SET title = ? WHERE id = ? RETURNING *").get(req.body.title, id);'],
+    hints: ['The id must be valid before anything uses it.', 'Which line would put SQL in the route layer?'],
+    explanation: 'The handler parses, guards and delegates; the service decides whether this user may rename this task and calls the repository. The distractor writes SQL in the handler and skips the ownership rule entirely, which is exactly what the layer split prevents.',
+    skills: ['layering'],
   }),
   codeEx({
     slug: 'create-task-handler',
@@ -318,7 +399,7 @@ ${CONVENTION}`,
       t('409 for a taken email', `${has('makeSignup')} ${RES} const users = { create() { return { ok: false, reason: 'email_taken' }; } }; const validate = (b) => ({ ok: true, value: b }); const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: { email: 'ana@x.com', name: 'A' }, headers: {} }, res); assert.equal(res.statusCode, 409); assert.deepStrictEqual(res.body, { error: { code: 'email_taken', message: 'email already registered' } });`),
       t('400 without calling create', `${has('makeSignup')} ${RES} let called = false; const users = { create() { called = true; } }; const validate = () => ({ ok: false, errors: { email: 'bad' } }); const res = mkRes(); await mod.makeSignup({ users, validate })({ method: 'POST', body: {}, headers: {} }, res); assert.equal(res.statusCode, 400); assert.deepStrictEqual(res.body.error.fields, { email: 'bad' }); assert.equal(called, false);`),
     ],
-    hints: ['Same skeleton as POST /tasks, plus one more failure branch from the repository result.'],
+    hints: ['Same skeleton as POST /tasks, plus one more failure branch from the repository result.', "Check the two failures in order: validation first (400), then the result of `users.create` (409). Only then set `Location` to `/users/<id>` and respond 201."],
     explanation: 'The create pattern transfers to a second resource. The new piece is mapping a repository failure reason to an HTTP status: a uniqueness clash is a `409 Conflict`, not a `400`, because the input was well formed but collides with existing state.',
     skills: ['http-semantics', 'error-contracts'],
     reviewOf: ref(M, 'create-read', 'create-task-handler'),
@@ -374,9 +455,9 @@ Read it top to bottom: each line can end the request with one specific status, a
     slug: 'quiz-patch-vs-put',
     prompt: 'A client wants to change only a task\'s priority. Why does this API use `PATCH` instead of `PUT`?',
     options: [
-      'PATCH sends only the changed fields; PUT replaces the whole resource, so the client would have to resend every field',
-      'PUT is not allowed in REST APIs',
-      'PATCH responses are cached and PUT responses are not',
+      'PATCH sends only the changed fields; PUT replaces the whole resource, so every field must be resent',
+      'PUT is not allowed in REST APIs, so a strict client library would refuse to send it',
+      'PATCH responses are cached by browsers and proxies, while PUT responses never are',
       'PATCH is faster because it skips validation',
     ],
     answer: 0,
@@ -460,7 +541,7 @@ ${REPO_NOTE}`,
       { args: [null], expect: null },
       { args: ['*'], expect: null },
     ],
-    hints: ['One regex with an optional `W/` prefix and a captured digit group.'],
+    hints: ['One regex with an optional `W/` prefix and a captured digit group.', "Anchor the pattern with `^` and `$` and check `typeof header === 'string'` first, so `undefined`, `3` (no quotes) and `\"3\"x` all give `null`."],
     explanation: 'ETag values are quoted, and some proxies add the weak `W/` prefix. Parsing strictly means a malformed header is treated like a missing one, which the handler answers with `428`.',
     skills: ['http-semantics'],
   }),
@@ -512,7 +593,7 @@ ${REPO_NOTE}`,
       t('second call is a no-op', `${has('makeCompleteTask')} ${SEEDED} ${CLOCK} const h = mod.makeCompleteTask({ repo, clock: makeClock(900) }); await h({ method: 'POST', params: { id: '1' }, headers: {} }, mkRes()); const res = mkRes(); await h({ method: 'POST', params: { id: '1' }, headers: {} }, res); assert.equal(res.statusCode, 200); assert.equal(res.body.version, 2); assert.equal(repo.calls.filter((c) => c[0] === 'update').length, 1);`),
       t('errors', `${has('makeCompleteTask')} ${SEEDED} ${CLOCK} const h = mod.makeCompleteTask({ repo, clock: makeClock() }); const a = mkRes(); await h({ params: { id: '9' }, headers: {} }, a); assert.equal(a.statusCode, 404); const b = mkRes(); await h({ params: { id: 'nine' }, headers: {} }, b); assert.equal(b.statusCode, 400);`),
     ],
-    hints: ['Check for `done` before writing anything.'],
+    hints: ['Check for `done` before writing anything.', "Read `clock.now()` once and use it for both `completedAt` and `updatedAt`, and bump `version` from the task you loaded."],
     explanation: 'Returning the unchanged task when it is already done makes the action idempotent: a retried request (a double click, a flaky network) does not bump the version again or move `completedAt`. Both calls get the same successful answer.',
     skills: ['idempotency', 'http-semantics'],
   }),
@@ -572,7 +653,7 @@ ${CONVENTION}`,
       t('not_found and conflict', `${has('sendRepoResult')} ${RES} const a = mkRes(); mod.sendRepoResult(a, { ok: false, reason: 'not_found' }); assert.equal(a.statusCode, 404); assert.equal(a.body.error.code, 'not_found'); const b = mkRes(); mod.sendRepoResult(b, { ok: false, reason: 'conflict' }); assert.equal(b.statusCode, 409); assert.deepStrictEqual(b.body, { error: { code: 'version_conflict', message: 'task was changed by someone else' } });`),
       t('unknown reason is a 500 without details', `${has('sendRepoResult')} ${RES} const res = mkRes(); mod.sendRepoResult(res, { ok: false, reason: 'disk on fire' }); assert.equal(res.statusCode, 500); assert.deepStrictEqual(res.body, { error: { code: 'internal', message: 'internal error' } });`),
     ],
-    hints: ['Three explicit branches plus a fallback.'],
+    hints: ['Three explicit branches plus a fallback.', "Put the quotes into the ETag value, as in `` `\"${result.task.version}\"` ``, and let any unexpected reason fall through to the 500 response."],
     explanation: 'Translating repository reasons in one place keeps every handler consistent. The fallback hides unexpected internal reasons behind a generic `500`, so internal details never leak to clients.',
     skills: ['error-contracts'],
   }),
@@ -674,6 +755,7 @@ ${REPO_NOTE}`,
     tests: [
       t('sorts ids into buckets', `${has('makeBulkComplete')} ${RES} ${REPO} ${TASK} ${CLOCK} const repo = mkRepo([task({ id: 1 }), task({ id: 2, status: 'done' }), task({ id: 3, status: 'doing', version: 2 })]); const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock(70) })({ method: 'POST', body: { ids: [3, 9, 2, 1, 3] }, headers: {} }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { completed: [3, 1], skipped: [2], notFound: [9] }); assert.equal(repo.get(3).version, 3); assert.equal(repo.get(1).completedAt, 70);`),
       t('validation', `${has('makeBulkComplete')} ${RES} ${REPO} ${CLOCK} const repo = mkRepo(); for (const body of [{}, { ids: [] }, { ids: ['1'] }, { ids: [0] }, { ids: Array.from({ length: 51 }, (_, i) => i + 1) }]) { const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock() })({ body, headers: {} }, res); assert.equal(res.statusCode, 400, JSON.stringify(body)); }`),
+      t('updates use the clock and the next version; bad ids give the exact error', `${has('makeBulkComplete')} ${RES} ${REPO} ${TASK} ${CLOCK} const repo = mkRepo([task({ id: 4, status: 'doing', version: 7 }), task({ id: 5, status: 'done', version: 2, completedAt: 9 })]); const res = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock(500) })({ method: 'POST', body: { ids: [5, 4] }, headers: {} }, res); assert.deepStrictEqual(res.body, { completed: [4], skipped: [5], notFound: [] }); const t4 = repo.get(4); assert.deepStrictEqual([t4.status, t4.completedAt, t4.updatedAt, t4.version], ['done', 500, 500, 8]); assert.deepStrictEqual([repo.get(5).version, repo.get(5).completedAt], [2, 9]); assert.equal(repo.calls.filter((c) => c[0] === 'update').length, 1); const bad = mkRes(); await mod.makeBulkComplete({ repo, clock: makeClock() })({ body: { ids: [1.5] }, headers: {} }, bad); assert.equal(bad.statusCode, 400); assert.deepStrictEqual(bad.body, { error: { code: 'validation_failed', message: 'ids must be 1-50 positive integers' } });`),
     ],
     hints: ['Validate the whole array first.', '`new Set(ids)` keeps first-seen order while dropping repeats.'],
     explanation: 'A bulk action reuses the single-task rules (skip what is already done, bump the version when writing) and reports per-item outcomes instead of failing the whole request. Like the single complete action, repeating the request is harmless: everything lands in `skipped` the second time.',
@@ -727,7 +809,7 @@ Handlers and repositories can throw: a bug, a constraint violation, a lost datab
     options: [
       '405 Method Not Allowed with header Allow: DELETE, GET, PATCH',
       '404 Not Found',
-      '400 Bad Request',
+      '400 Bad Request, with an error body that names the unsupported method',
       '501 Not Implemented with no headers',
     ],
     answer: 0,
@@ -929,6 +1011,89 @@ ${CONVENTION}`,
     hints: ['`await` inside `try` catches both sync throws and rejected promises.', 'Only trust 4xx errors that carry a code; everything else is a 500.'],
     explanation: 'Awaiting inside `try` turns both thrown errors and rejected promises into one catch path. The server log gets the full error for debugging, while the client gets either a deliberate 4xx or a generic 500 that reveals nothing about SQLite or the code.',
     skills: ['error-handling', 'error-contracts'],
+  }),
+  codeEx({
+    slug: 'service-not-found',
+    title: 'A service that speaks domain errors',
+    prompt: `Split "complete a task" into a service and a handler. Export three things:
+
+- \`class NotFoundError extends Error\`, with \`name\` \`'NotFoundError'\` and \`code\` \`'not_found'\`.
+- \`makeTaskService({ tasks, clock })\` returning \`{ complete(ownerId, id) }\`. \`tasks\` is a repository with \`findForOwner(id, ownerId)\` (a task or \`null\`) and \`save(task)\` (returns the saved task). When \`findForOwner\` returns \`null\`, throw \`new NotFoundError('task not found')\` and save nothing. A task whose \`status\` is already \`'done'\` is returned as is, without saving. Otherwise return \`tasks.save({ ...task, status: 'done', completedAt: clock.now() })\`. The service knows nothing about HTTP.
+- \`makeCompleteHandler({ service })\` returning \`(req, res)\` for \`POST /tasks/:id/complete\`: call \`service.complete(req.user.id, Number(req.params.id))\` and answer \`200\` with the task. If the service throws a \`NotFoundError\` (check with \`instanceof\`), answer \`404\` \`{ error: { code: 'not_found', message: err.message } }\`. Any other error is rethrown unchanged, so the app's error wrapper turns it into a 500.
+
+${CONVENTION}`,
+    starter: "export class NotFoundError extends Error {\n  // your code here\n}\n\nexport function makeTaskService({ tasks, clock }) {\n  // your code here\n}\n\nexport function makeCompleteHandler({ service }) {\n  // your code here\n}\n",
+    solution: `export class NotFoundError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'NotFoundError';
+    this.code = 'not_found';
+  }
+}
+
+export function makeTaskService({ tasks, clock }) {
+  return {
+    complete(ownerId, id) {
+      const task = tasks.findForOwner(id, ownerId);
+      if (!task) throw new NotFoundError('task not found');
+      if (task.status === 'done') return task;
+      return tasks.save({ ...task, status: 'done', completedAt: clock.now() });
+    },
+  };
+}
+
+export function makeCompleteHandler({ service }) {
+  return (req, res) => {
+    try {
+      const task = service.complete(req.user.id, Number(req.params.id));
+      return res.status(200).json(task);
+    } catch (err) {
+      if (err instanceof NotFoundError) return res.status(404).json({ error: { code: 'not_found', message: err.message } });
+      throw err;
+    }
+  };
+}`,
+    tests: [
+      t('the service throws NotFoundError for a missing or foreign task and saves nothing', `assert.equal(typeof mod.makeTaskService, 'function', 'export a function named makeTaskService'); assert.equal(typeof mod.NotFoundError, 'function', 'export a class named NotFoundError'); const saved = []; const tasks = { findForOwner: (id, ownerId) => (id === 1 && ownerId === 1 ? { id: 1, ownerId: 1, status: 'todo', completedAt: null } : null), save: (x) => { saved.push(x); return x; } }; const service = mod.makeTaskService({ tasks, clock: { now: () => 500 } }); for (const [owner, id] of [[1, 9], [2, 1]]) { let caught; try { service.complete(owner, id); } catch (e) { caught = e; } assert.ok(caught instanceof mod.NotFoundError, 'throw a NotFoundError (not return null or a status code) when the repository finds nothing'); assert.ok(caught instanceof Error); assert.equal(caught.code, 'not_found'); assert.equal(caught.message, 'task not found'); } assert.deepStrictEqual(saved, []);`),
+      t('the service completes once, using the injected clock', `assert.equal(typeof mod.makeTaskService, 'function', 'export a function named makeTaskService'); const saved = []; const rows = { 1: { id: 1, ownerId: 1, status: 'doing', completedAt: null }, 2: { id: 2, ownerId: 1, status: 'done', completedAt: 40 } }; const tasks = { findForOwner: (id) => rows[id] ?? null, save: (x) => { saved.push(x); return { ...x, version: 2 }; } }; const service = mod.makeTaskService({ tasks, clock: { now: () => 500 } }); assert.deepStrictEqual(service.complete(1, 1), { id: 1, ownerId: 1, status: 'done', completedAt: 500, version: 2 }, 'return what tasks.save returned'); assert.deepStrictEqual(service.complete(1, 2), { id: 2, ownerId: 1, status: 'done', completedAt: 40 }); assert.equal(saved.length, 1, 'an already-done task is returned without saving');`),
+      t('edge: only a NotFoundError becomes 404; other errors are rethrown', `assert.equal(typeof mod.makeCompleteHandler, 'function', 'export a function named makeCompleteHandler'); ${RES} const req = (id) => ({ method: 'POST', params: { id }, user: { id: 1 }, headers: {} }); const ok = mkRes(); await mod.makeCompleteHandler({ service: { complete: (o, i) => ({ id: i, ownerId: o, status: 'done' }) } })(req('4'), ok); assert.equal(ok.statusCode, 200); assert.deepStrictEqual(ok.body, { id: 4, ownerId: 1, status: 'done' }); const nf = mkRes(); await mod.makeCompleteHandler({ service: { complete: () => { throw new mod.NotFoundError('task not found'); } } })(req('4'), nf); assert.equal(nf.statusCode, 404); assert.deepStrictEqual(nf.body, { error: { code: 'not_found', message: 'task not found' } }); const other = mkRes(); let thrown; try { await mod.makeCompleteHandler({ service: { complete: () => { throw new Error('task not found in cache'); } } })(req('4'), other); } catch (e) { thrown = e; } assert.ok(thrown && thrown.message === 'task not found in cache', 'an Error that is not a NotFoundError must be rethrown, not turned into 404 by its message'); assert.equal(other.ended, false, 'do not respond for an unexpected error');`),
+    ],
+    hints: ['Give NotFoundError a constructor that calls `super(message)` and sets `name` and `code`.', 'The handler wraps only the service call in try/catch and checks `err instanceof NotFoundError`; everything else is `throw err`.'],
+    explanation: 'The service states the rule ("no task for this owner") in domain terms, so it can be reused from a CLI, a job or a test without HTTP. The handler is the only place that knows NotFoundError means 404. Checking with `instanceof` rather than the message keeps an unrelated error that happens to say "not found" from becoming a misleading 404, and rethrowing lets the central error wrapper log it and answer 500.',
+    skills: ['layering', 'error-contracts'],
+  }),
+  outputEx({
+    slug: 'output-layer-trace',
+    title: 'Which layers run?',
+    code: code`
+      class NotFoundError extends Error {}
+      const trace = [];
+      const rows = new Map([[7, { id: 7, ownerId: 1, title: 'Plan' }]]);
+      const repo = { find(id) { trace.push('repo'); return rows.get(id) ?? null; } };
+      const service = {
+        get(ownerId, id) {
+          trace.push('service');
+          const task = repo.find(id);
+          if (!task || task.ownerId !== ownerId) throw new NotFoundError('task not found');
+          return task;
+        },
+      };
+      function handler(req) {
+        trace.push('handler');
+        const id = /^[1-9][0-9]*$/.test(req.id) ? Number(req.id) : null;
+        if (id === null) return 400;
+        try { service.get(req.userId, id); return 200; } catch (e) { if (e instanceof NotFoundError) return 404; throw e; }
+      }
+      for (const req of [{ id: '7', userId: 1 }, { id: '7', userId: 2 }, { id: 'x7', userId: 1 }, { id: '8', userId: 1 }]) {
+        trace.length = 0;
+        const status = handler(req);
+        console.log(status, trace.join('>'));
+      }
+    `,
+    difficulty: 2,
+    hints: ['A bad id stops in the handler.', 'Another user\'s task and a missing task both reach the repository, and both come back from the service as the same NotFoundError.'],
+    explanation: 'The owner gets 200 after all three layers ran. User 2 asking for user 1\'s task gets 404, the same answer as a missing task, because the service turns both into one NotFoundError and only the handler maps it to a status. The malformed id never leaves the handler, so no service or repository work is wasted on it.',
+    skills: ['layering'],
   }),
   fillEx({
     slug: 'fill-405-response',

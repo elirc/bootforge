@@ -8,6 +8,7 @@ import practiceLab from './44-node-tooling/practice-lab.mjs';
 export default {
   id: 'node-tooling',
   order: 44,
+  strict: true,
   track: 'tooling',
   title: 'The Node Toolchain',
   description:

@@ -9,6 +9,7 @@ import practiceLab from './30-system-design-case-studies/practice-lab.mjs';
 
 export default {
   id: 'system-design-case-studies',
+  strict: true,
   order: 30,
   title: 'System Design Case Studies',
   description:

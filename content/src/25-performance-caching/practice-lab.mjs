@@ -316,7 +316,7 @@ The blank takes a list and produces something with a \`size\` that drops repeate
     slug: 'fill-cache-promise', title: 'Store the promise, drop failures',
     prompt: 'Complete the async memoizer: store the promise immediately, and remove it when it rejects, but only if the entry is still this promise.',
     template: 'const promise = fn(key);\ncache.___(key, promise);\npromise.___(() => {\n  if (cache.get(key) ___ promise) cache.delete(key);\n});\nreturn promise;',
-    blanks: [['set'], ['catch'], ['===']],
+    blanks: [['set'], ['catch'], ['===', '==']],
     hints: ['Which promise method runs only on rejection?', 'Compare identities strictly.'],
     explanation: 'The promise is cached before it settles, so concurrent callers share it. The `catch` handler removes failed entries so one blip is not cached forever, and the `===` check makes sure a newer entry that replaced this one is left alone.',
     skills: ['memoization', 'async-control-flow'],

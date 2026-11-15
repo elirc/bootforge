@@ -88,7 +88,7 @@ This is the same grouping move as the lookup tables in Arrays & Objects: \`group
         'A cache cluster routes keys with `fnv1a(key) % N`. It grows from 4 to 5 nodes. Roughly what fraction of keys now map to a different node, and what would consistent hashing move instead?',
       options: [
         'About 80% move with mod N; about 20% (1/5) with consistent hashing',
-        'About 20% move with mod N; about 80% with consistent hashing',
+        'About 20% move with mod N; about 80% (4/5) with consistent hashing',
         'About 25% either way',
         'None: the hash function did not change',
       ],
@@ -578,7 +578,7 @@ Both give o1 and o3. The local version touched 2 of 2 shards; with 100 shards it
         'A wallet service moves money between accounts. Each transfer must debit one account and credit another atomically, balances must never go negative, and finance runs ad-hoc reports. Which store fits best?',
       options: [
         'A relational database with transactions and CHECK constraints',
-        'A key-value store with one key per account',
+        'A key-value store with one key per account and atomic increments',
         'A cache with write-behind',
         'A message queue',
       ],
@@ -596,7 +596,7 @@ Both give o1 and o3. The local version touched 2 of 2 shards; with 100 shards it
         'All 50: a local index only covers its own shard, so this is a scatter-gather',
         'Exactly 1: the shard that owns c7',
         'About 25 on average',
-        'None: the index answers it without touching shards',
+        'None: the local indexes are merged at the router, so it answers without touching shards',
       ],
       answer: 0,
       hints: ['Where were c7\'s orders placed? By customerId or by orderId?'],

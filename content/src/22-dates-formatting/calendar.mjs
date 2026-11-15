@@ -37,7 +37,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
       options: [
         'No — in half-open semantics a range ends BEFORE its end instant, so 12:00 belongs only to B',
         'Yes — they share the instant 12:00',
-        'Yes — ranges that touch always overlap by one millisecond',
+        'Yes — ranges that touch at 12:00 always share that one millisecond, so they count as overlapping',
         'It depends on the timezone',
       ],
       answer: 0,
@@ -77,6 +77,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return Date.parse(aStartIso) < Date.parse(bEndIso) && Date.parse(bStartIso) < Date.parse(aEndIso);
             }
           `,
+          nudge: "Ranges that only touch (one ends exactly when the other starts) do not overlap when ends are exclusive.",
           hint: 'Each range must start before the other ends — two strict < comparisons.',
           why: 'The two-comparison formula covers every spatial arrangement: partial overlap, full containment (case four — B sits entirely inside A), and both disjoint orders. Strict < on both sides implements half-open semantics, which is why the touching case is false: back-to-back bookings are not conflicts.',
         },
@@ -96,6 +97,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return Math.max(0, end - start) / 60000;
             }
           `,
+          nudge: "The shared part starts at the later start and ends at the earlier end.",
           hint: 'Later start to earlier end; clamp the difference at 0 before converting to minutes.',
           why: 'The overlap of two ranges is itself a range — from the later start to the earlier end — and its length is one subtraction. When the ranges are disjoint that subtraction goes negative, and the Math.max(0, ...) clamp converts "they miss each other by an hour" into the honest answer: zero shared minutes. Case three shows containment: the inner range is its own overlap.',
         },
@@ -112,6 +114,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return Date.parse(outerStartIso) <= Date.parse(innerStartIso) && Date.parse(innerEndIso) <= Date.parse(outerEndIso);
             }
           `,
+          nudge: "The inner range must start no earlier and end no later than the outer one.",
           hint: 'Containment is <= on both ends — a range contains itself.',
           why: 'Containment flips the comparisons to NON-strict: the inner range may share either boundary with the outer, and a range contains itself (case two). This is the check behind "is the requested booking inside business hours?" — where partial overlap (case three) is precisely what must be rejected.',
         },
@@ -134,6 +137,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return out;
             }
           `,
+          nudge: "Turn the date labels into instants you can step through, one day at a time, including the end date.",
           hint: "Anchor both dates at UTC midnight (append 'T00:00:00Z'), then step by 86,400,000 ms.",
           why: "Appending T00:00:00Z pins each date to UTC midnight, making the loop a pure arithmetic walk — one 86,400,000 ms step per day, with <= producing the inclusive listing. The leap-day and year-boundary cases cost nothing because the epoch number line has no idea months exist; slice(0, 10) of the canonical ISO form recovers each day's label.",
         },
@@ -152,6 +156,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return (outMs - inMs) / 86400000;
             }
           `,
+          nudge: "Count the days between the two dates without adding one: 10th to 13th is 3 nights.",
           hint: 'Nights are the half-open measure: end minus start in days, no +1.',
           why: "Nights are the half-open count — checkout day is not slept through — so the answer is a plain subtraction in days with no +1 anywhere. Contrast with datesInRange, where the inclusive calendar listing of the same stay has one MORE entry than the nights count. The leap-year case (Feb 28 → Mar 1 of 2024 is 2 nights, crossing Feb 29) falls out of epoch arithmetic untouched.",
         },
@@ -174,6 +179,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               );
             }
           `,
+          nudge: "Two instants an hour apart can still land on different UTC dates. Compare the UTC date, not the input text.",
           hint: 'Compare the three UTC calendar fields — or the toISOString().slice(0, 10) labels.',
           why: '"Same day" is a calendar question, so it reads calendar fields rather than measuring distance — two instants one second apart straddling midnight (case two) are on different days, while two 24 hours apart minus a second are on the same one. The offset case is the trap this function exists for: 20:00 at -05:00 is ALREADY March 11 in UTC, which only the UTC getters notice.',
         },
@@ -194,6 +200,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
               return totalMs / 60000;
             }
           `,
+          nudge: "Add up the length of each range, then convert units once.",
           hint: 'Sum the (end - start) lengths in ms, convert to minutes once at the end.',
           why: 'Each range contributes its length, and summing lengths is valid precisely because the prompt guarantees no overlaps — overlapping ranges would double-count, which is why the merge challenge below exists. Converting to minutes once at the end, instead of per range, avoids accumulating rounding in intermediate steps.',
         },
@@ -210,7 +217,7 @@ To walk the **days** of a range, start at a UTC midnight and step by 86,400,000 
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // parse to epoch ms; ranges are half-open [start, end)\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -453,6 +460,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return !holidays.includes(d.toISOString().slice(0, 10));
             }
           `,
+          nudge: "A day must pass two independent checks: it is not a weekend, and it is not a holiday.",
           hint: 'Two rules: getUTCDay() not 0 or 6, and the YYYY-MM-DD label not in the holiday list.',
           why: 'Business-day status is a conjunction of two independent rules, and checking the cheap weekend rule first short-circuits past the array scan. Deriving the holiday-lookup label from toISOString — rather than from the raw input string — keeps offset-form inputs honest: the UTC date is what gets compared, matching how the holidays are declared.',
         },
@@ -476,6 +484,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               }
             }
           `,
+          nudge: "Keep stepping forward one day until a day qualifies, starting from the day after.",
           hint: 'Start one day ahead, then loop: advance by 86,400,000 ms until the candidate passes both rules.',
           why: 'The advance-until-valid loop is THE calendar-logic pattern: move one day, re-test the rules, repeat. Starting the cursor one day ahead encodes "strictly after" — Friday’s next business day must never be Friday itself. The holiday case shows the rules compose: Monday is a weekday, but the holiday list vetoes it and the loop simply keeps walking.',
         },
@@ -501,6 +510,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return new Date(t).toISOString().slice(0, 10);
             }
           `,
+          nudge: "Calendar days and business days are different counters; only qualifying days use up n.",
           hint: 'Step one calendar day at a time, but only DECREMENT the counter on days that qualify.',
           why: 'The counter only ticks on qualifying days while the cursor moves through every day — that separation is the whole algorithm. Case three traces it: Monday the 11th is a holiday (cursor moves, counter holds), Tuesday counts as day one, Wednesday as day two. Multiplying n by 86,400,000 up front would be the classic wrong answer, counting weekends it was supposed to skip.',
         },
@@ -525,6 +535,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return count;
             }
           `,
+          nudge: "Include the start date, exclude the end date, and count only the days that qualify.",
           hint: 'Walk the half-open [start, end) window one day at a time, counting qualifying days.',
           why: 'The half-open convention returns for counting: Monday-to-Monday spans exactly one working week (5), and a date to itself is 0 — inclusive ends would break both. The full week of case one (Mon 4th through Fri 8th counted, weekend and end-Monday excluded) is the identity worth memorizing: 7 calendar days, 5 business days.',
         },
@@ -544,6 +555,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return new Date(start + ahead * 86400000).toISOString().slice(0, 10);
             }
           `,
+          nudge: "Work out how many days ahead the target weekday is; the same weekday means a whole week later, not today.",
           hint: 'Days ahead = (target - current + 7) % 7, then turn a 0 into 7 for the strictly-after rule.',
           why: "Modular arithmetic replaces the scanning loop with one expression: adding 7 before the % neutralizes JavaScript's sign-keeping remainder (target 1 minus current 5 is -4, but +7 makes it 3), and the || 7 converts \"zero days ahead\" into a full week, enforcing strictly-after. Sunday-to-next-Sunday (case two) is that rule in action.",
         },
@@ -561,6 +573,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return (targetDay - fromDay + 7) % 7;
             }
           `,
+          nudge: "Weekdays wrap around after 6, so plain subtraction can go negative. Modular arithmetic fixes that.",
           hint: 'One expression: (target - from + 7) % 7.',
           why: 'The week is arithmetic modulo 7, and this is the distance function on that clock: the +7 lifts negative differences (Friday to Monday is -4) into the 0-6 range before the % wraps them. Compare with nextWeekday — same core formula, but here "same day" legitimately answers 0, so there is no || 7 adjustment. Knowing which contract you need is the real skill.',
         },
@@ -585,6 +598,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return out;
             }
           `,
+          nudge: "Walk every day of the month and keep the ones on the right weekday. Find the month length first.",
           hint: 'Get the month length with the day-0 trick, then test getUTCDay() for each day 1..last.',
           why: 'Scanning all 28-31 days and filtering by getUTCDay is simple and obviously correct — a month is small enough that cleverness buys nothing. The day-0 trick bounds the loop to the real month length, and the Sunday case returning FIVE dates is the detail schedulers forget: months regularly contain a fifth occurrence of early weekdays.',
         },
@@ -611,6 +625,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
               return null;
             }
           `,
+          nudge: "Count matching weekdays as you scan the month, and stop at the n-th; some months have no 5th one.",
           hint: 'Same scan as occurrencesInMonth, but return early at the n-th hit — and null if the loop ends first.',
           why: '"Fourth Thursday of November" is how real-world rules are written — US Thanksgiving, "second Tuesday" patch days — and the scan-and-count makes the rule executable. The null case is essential: February 2024 has no fifth Friday, and a function that silently returned the fourth (or rolled into March) would schedule something on the wrong day. Absence is an answer.',
         },
@@ -627,7 +642,7 @@ For "next Tuesday"-style jumps, skip the loop entirely with **modular arithmetic
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // getUTCDay (0 = Sunday) + one-day steps of 86400000 ms, all in UTC\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

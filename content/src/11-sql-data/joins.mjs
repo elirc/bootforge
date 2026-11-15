@@ -44,7 +44,7 @@ Every row of the **left** table survives; where no post matches, the post column
       prompt:
         'A user has written no posts. What happens to them in `users JOIN posts ON posts.user_id = users.id` vs `users LEFT JOIN posts ON ...`?',
       options: [
-        'INNER: the user is absent from the result. LEFT: the user appears once, with NULL post columns',
+        'INNER drops the user; LEFT keeps them once, with NULL post columns',
         'Both drop the user',
         'Both keep the user with NULL post columns',
         'INNER keeps them; LEFT drops them',
@@ -57,8 +57,8 @@ Every row of the **left** table survives; where no post matches, the post column
       slug: 'quiz-on-clause',
       prompt: 'What does the ON clause in a JOIN do?',
       options: [
-        'It states the condition that pairs a left row with a right row — typically foreign key = primary key',
-        'It filters the final result after joining, like WHERE',
+        'It says which left row pairs with which right row, usually FK = PK',
+        'It filters the final result after joining, just like WHERE does, but runs earlier',
         'It picks which columns appear in the output',
         'It defines the sort order of the joined rows',
       ],
@@ -71,8 +71,8 @@ Every row of the **left** table survives; where no post matches, the post column
       prompt:
         'After `users u LEFT JOIN posts p ON p.user_id = u.id`, you add `WHERE p.published = 1`. What happens to users with no posts?',
       options: [
-        'They disappear — their p.published is NULL, which fails the WHERE, effectively making the join INNER again',
-        'They stay, with NULL post columns',
+        'They disappear: p.published is NULL, which fails the WHERE',
+        'They stay, with NULL post columns, because a LEFT JOIN always keeps the left rows',
         'They stay, treated as published',
         'The query becomes a syntax error',
       ],
@@ -88,6 +88,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Posts with their authors',
           task: 'Export `query` returning every post\'s `title` and its author\'s name as `author` (INNER JOIN posts→users), ordered by post `id`.',
           sql: 'SELECT posts.title, users.name AS author FROM posts JOIN users ON users.id = posts.user_id ORDER BY posts.id',
+          nudge: "Each post row needs its author's name, which lives in users.",
           hint: 'JOIN users ON users.id = posts.user_id, select from both tables.',
           why: 'Each post row is paired with the single user row whose id matches its user_id, so you get 4 rows — one per post — each carrying a column from each table. Linus, having no posts, appears nowhere.',
         },
@@ -97,6 +98,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning each post\'s `id`, `title`, and author name as `author`, using table aliases `p` for posts and `u` for users, ordered by `p.id`.',
           sql: 'SELECT p.id, p.title, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id',
           hint: 'FROM posts p JOIN users u ON u.id = p.user_id.',
+          hint2: "SELECT p.id, p.title, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id ORDER BY p.id",
           why: 'Aliases (`posts p`) are declared in FROM and used everywhere else. They disambiguate — both tables have an `id` — and keep multi-join queries readable. Qualify every column in a join; future-you will thank you.',
         },
         {
@@ -105,6 +107,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning `title` and author name as `author` for **published** posts only (`published = 1`), ordered by post `id`.',
           sql: 'SELECT p.title, u.name AS author FROM posts p JOIN users u ON u.id = p.user_id WHERE p.published = 1 ORDER BY p.id',
           hint: 'WHERE works on the joined rows — filter p.published there.',
+          hint2: "... WHERE p.published = 1 ORDER BY p.id",
           why: "WHERE sees the combined row, so it can filter on either table's columns. Grace's draft 'Hello World' is excluded. With an INNER join, WHERE vs ON placement doesn't change the result — that distinction only bites with LEFT JOIN.",
         },
         {
@@ -112,6 +115,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Filter on the joined table',
           task: "Export `query` returning the `title` of every post written by `'Ada'` (filter on the users table), ordered by post `id`.",
           sql: "SELECT p.title FROM posts p JOIN users u ON u.id = p.user_id WHERE u.name = 'Ada' ORDER BY p.id",
+          nudge: "The author's name is in users, so join before filtering on it.",
           hint: "Join as usual, then WHERE u.name = 'Ada'.",
           why: 'The join gives every post its author\'s columns; filtering on u.name then keeps Ada\'s two posts. This is how you query by a related entity\'s attribute instead of a raw foreign key you may not have.',
         },
@@ -120,6 +124,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'All users, posts if any',
           task: 'Export `query` returning `u.name` and `p.title` for **every user**, LEFT JOINing their posts (users without posts appear once with a NULL title). Order by `u.id`, then `p.id`.',
           sql: 'SELECT u.name, p.title FROM users u LEFT JOIN posts p ON p.user_id = u.id ORDER BY u.id, p.id',
+          nudge: "Every user appears, even one without posts; such a user gets a NULL title.",
           hint: 'LEFT JOIN posts p ON p.user_id = u.id — users is the left table.',
           why: 'Ada and Grace each appear twice (two posts each); Linus appears once with title NULL because LEFT JOIN manufactures a NULL-padded row rather than dropping him. Which table is "left" is just whichever you name first.',
         },
@@ -129,6 +134,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning the `name` of users who have written **no posts at all**.',
           sql: 'SELECT u.name FROM users u LEFT JOIN posts p ON p.user_id = u.id WHERE p.id IS NULL',
           hint: 'LEFT JOIN, then keep only rows where the post side is NULL.',
+          hint2: "SELECT u.name FROM users u LEFT JOIN posts p ON p.user_id = u.id WHERE p.id IS NULL",
           why: "The LEFT JOIN pads Linus's row with NULL post columns; `WHERE p.id IS NULL` keeps exactly those padded rows. This anti-join idiom answers every 'customers with no orders / users who never logged in' question.",
         },
         {
@@ -136,6 +142,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Count posts per user (including zero)',
           task: 'Export `query` returning every user\'s `name` with `post_count` — how many posts they wrote, **including 0 for users with none** — ordered by `u.id`. (Careful: `COUNT(*)` vs `COUNT(p.id)`.)',
           sql: 'SELECT u.name, COUNT(p.id) AS post_count FROM users u LEFT JOIN posts p ON p.user_id = u.id GROUP BY u.id ORDER BY u.id',
+          nudge: "A user without posts must show 0, so the join has to keep users that match nothing.",
           hint: 'LEFT JOIN + GROUP BY u.id + COUNT(p.id) — count the child column, not *.',
           why: "Linus's group contains one NULL-padded row. COUNT(p.id) skips NULLs and correctly reports 0; COUNT(*) would count the padded row and report 1 — the classic off-by-one of LEFT JOIN aggregation.",
         },
@@ -144,6 +151,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Three tables',
           task: 'Export `query` returning each comment\'s `body`, its commenter\'s name as `commenter`, and the `title` of the post it is on — joining comments to users and posts — ordered by comment `id`.',
           sql: 'SELECT c.body, u.name AS commenter, p.title FROM comments c JOIN users u ON u.id = c.user_id JOIN posts p ON p.id = c.post_id ORDER BY c.id',
+          nudge: "A comment points to both its author (user_id) and its post (post_id).",
           hint: 'Chain two JOINs off comments: one to users, one to posts.',
           why: 'Joins chain: comments → users resolves the commenter, comments → posts resolves the post, and each output row carries columns from all three tables. Five comments in, five fully-described rows out.',
         },
@@ -153,6 +161,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning every post\'s `title` with `comment_count` (including 0 for uncommented posts), ordered by post `id`.',
           sql: 'SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id ORDER BY p.id',
           hint: 'Same shape as posts-per-user: LEFT JOIN + GROUP BY + COUNT(child.id).',
+          hint2: "SELECT p.title, COUNT(c.id) AS comment_count FROM posts p LEFT JOIN comments c ON c.post_id = p.id GROUP BY p.id ORDER BY p.id",
           why: "The LEFT JOIN + COUNT(child.id) pattern again, one level down the hierarchy: 'Intro to SQL' has 3, 'Hello World' has 0. Learn the shape once, apply it to any parent/child pair.",
         },
         {
@@ -161,6 +170,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning the `body` of comments whose commenter is **the author of the post being commented on**, ordered by comment `id`.',
           sql: 'SELECT c.body FROM comments c JOIN posts p ON p.id = c.post_id WHERE c.user_id = p.user_id ORDER BY c.id',
           hint: 'Join comments to their post, then compare the two user_id columns.',
+          hint2: "... JOIN posts p ON p.id = c.post_id WHERE c.user_id = p.user_id ORDER BY c.id",
           why: "After the join, each row holds both the commenter's id (c.user_id) and the post author's id (p.user_id) — comparing columns from the two joined tables finds the overlap. Only 'Thanks all' (Ada replying on her own post) qualifies.",
         },
         {
@@ -168,6 +178,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Distinct commenters of a post',
           task: 'Export `query` returning the **distinct** names of users who commented on post 1, ordered alphabetically by `name`.',
           sql: 'SELECT DISTINCT u.name FROM comments c JOIN users u ON u.id = c.user_id WHERE c.post_id = 1 ORDER BY u.name',
+          nudge: "One person may have commented twice, but appears once in the answer.",
           hint: 'Join comments→users, filter post_id = 1, DISTINCT the names.',
           why: 'DISTINCT collapses repeat commenters into one row each (all three users commented on post 1, once each, so here it is defensive). Joins multiply rows; DISTINCT is often the cleanup when you only care about identity.',
         },
@@ -184,6 +195,7 @@ Every row of the **left** table survives; where no post matches, the post column
           title: 'Condition in the ON clause',
           task: 'Export `query` returning every user\'s `name` with `published_count` — how many **published** posts they have (0 included, so Linus must still appear) — ordered by `u.id`. Hint: the `published = 1` test cannot go in WHERE.',
           sql: 'SELECT u.name, COUNT(p.id) AS published_count FROM users u LEFT JOIN posts p ON p.user_id = u.id AND p.published = 1 GROUP BY u.id ORDER BY u.id',
+          nudge: "A condition in WHERE would drop users with no published posts; keep them by filtering inside the join.",
           hint: 'Put the extra condition inside ON: LEFT JOIN posts p ON p.user_id = u.id AND p.published = 1.',
           why: "In WHERE, `p.published = 1` would delete the NULL-padded rows and drop Linus entirely. Inside ON, it only restricts *which posts pair up* — unmatched users still get their padded row and a 0 count (Ada 2, Grace 1, Linus 0). ON filters the match; WHERE filters the result.",
         },
@@ -201,6 +213,7 @@ Every row of the **left** table survives; where no post matches, the post column
           task: 'Export `query` returning the `name` and `post_count` of users who have written **at least 2 posts**, ordered by `name`.',
           sql: 'SELECT u.name, COUNT(p.id) AS post_count FROM users u JOIN posts p ON p.user_id = u.id GROUP BY u.id HAVING COUNT(p.id) >= 2 ORDER BY u.name',
           hint: 'Join, group by user, HAVING on the count.',
+          hint2: "... GROUP BY u.id HAVING COUNT(p.id) >= 2 ORDER BY u.name",
           why: 'Joins, grouping and HAVING compose: the join makes user+post rows, GROUP BY folds them per user, HAVING keeps qualifying groups. An INNER join suffices because a 0-post user could never pass the >= 2 bar anyway.',
         },
       ],
@@ -212,7 +225,7 @@ Every row of the **left** table survives; where no post matches, the post column
           seed: BLOG_SEED,
           sql: p.sql,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -224,7 +237,7 @@ Every row of the **left** table survives; where no post matches, the post column
       sql: 'SELECT p.title FROM posts p JOIN users u ON u.id = p.user_id WHERE u.name = ? ORDER BY p.id',
       paramSets: [['Ada'], ['Grace']],
       difficulty: 2,
-      hints: ['Join first, then parameterize the WHERE on the joined column.'],
+      hints: ['Join first, then parameterize the WHERE on the joined column.', "SELECT p.title FROM posts p JOIN users u ON u.id = p.user_id WHERE u.name = ? ORDER BY p.id"],
       explanation:
         'Placeholders work identically across joins — the parameter binds into the WHERE over the combined rows. The route handler for /authors/:name/posts is this one query.',
     }),

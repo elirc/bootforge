@@ -160,7 +160,7 @@ Treat the plan as a compass, not a contract. If the interviewer pulls you into a
       { text: '**0 to 5 min, requirements.** The candidate asks: anonymous pastes? expiry? max size? They settle on: create a paste up to 1 MB, read by URL, optional expiry, 5M new pastes a day, reads 10x writes. Syntax highlighting and accounts are out of scope.',
         question: 'What should the next five minutes produce?', options: ['Write and read QPS plus storage per year', 'A class diagram of the Paste object', 'The choice of programming language'], answer: 0 },
       { text: '**5 to 10 min, estimates.** 5M writes a day is about 58 writes per second, so roughly 580 reads per second. At an average of 10 KB per paste, storage is 50 GB a day, about 18 TB a year. That number says "blob storage for bodies, a small database for metadata".',
-        question: 'What comes next?', options: ['The API: create and read endpoints', 'Sharding the metadata database', 'A CDN deep dive'], answer: 0 },
+        question: 'What comes next?', options: ['The API: create and read endpoints', 'Sharding the metadata database by paste id', 'A CDN deep dive'], answer: 0 },
       { text: '**10 to 20 min, API and data model.** \`POST /pastes { body, expiresInDays } -> { key }\` and \`GET /pastes/:key\`. Table \`pastes(key PK, blob_ref, created_at, expires_at)\`, bodies in object storage under their key.',
         question: 'Which part is the natural deep dive for this prompt?', options: ['Generating unique short keys and expiring old pastes', 'Choosing a CSS framework', 'Writing the login flow'], answer: 0 },
       { text: '**20 to 30 min, high-level design**: clients, load balancer, stateless app servers, metadata DB, object store, cache for hot pastes. **30 to 40 min, deep dives**: key generation without collisions, and a lazy plus batch expiry job. **40 to 45 min, wrap-up**: hot paste on the front page (cache plus CDN), what breaks first at 10x, and monitoring. Each phase produced something the next one used.' },
@@ -206,7 +206,7 @@ Treat the plan as a compass, not a contract. If the interviewer pulls you into a
         });
       }
     `,
-    hints: ['Carry the running start in a variable outside the map callback.'],
+    hints: ['Carry the running start in a variable outside the map callback.', "Start with `let start = 0`; each phase's `end` is `start + minutes`, and that end becomes the next phase's start."],
     explanation: 'Writing the clock times next to each phase ("estimates by 0:10, API by 0:15") is a habit strong candidates use. It turns a vague budget into checkpoints you can glance at.',
   }),
   fnEx({
@@ -258,7 +258,7 @@ Treat the plan as a compass, not a contract. If the interviewer pulls you into a
         return null;
       }
     `,
-    hints: ['Walk the schedule keeping a running end until you reach the current phase.'],
+    hints: ['Walk the schedule keeping a running end until you reach the current phase.', "Add each phase's minutes to the running end; at `currentPhase` return `Math.max(0, minute - end)`. If the loop finishes without finding it, return `null`."],
     explanation: 'Still doing estimates at minute 18 means you are 8 minutes behind, so you should cut the API sketch to one or two endpoints and say so. Being explicit about the trade-off scores better than silently running out of time.',
   }),
   outputEx({
@@ -333,6 +333,7 @@ Treat the plan as a compass, not a contract. If the interviewer pulls you into a
     cases: [
       [PLAN, { requirements: 9, estimates: 12, api: 4, 'data-model': 2, 'high-level': 13, 'deep-dives': 5 }],
       [PLAN.slice(0, 3), { requirements: 5, estimates: 7, api: 8 }],
+      [[{"phase":"a","minutes":5},{"phase":"b","minutes":10},{"phase":"c","minutes":4}],{"a":7,"b":8,"extra":30}],
     ].map((args) => ({ args, expect: timeReportRef(...args) })),
     starter: S('timeReport(schedule, actuals)'),
     solution: code`
@@ -345,7 +346,7 @@ Treat the plan as a compass, not a contract. If the interviewer pulls you into a
         });
       }
     `,
-    hints: ['Missing phases count as 0 minutes, which makes them "under".'],
+    hints: ['Missing phases count as 0 minutes, which makes them "under".', "Compute `delta` first, then test `delta > 2` and `delta < -2`: a delta of exactly 2 or -2 is still on time."],
     explanation: 'Reviewing mocks with numbers shows your real habit, for example "I always overspend on estimates and skip the wrap-up". A 2-minute tolerance keeps the report from flagging normal drift.',
     reviewOf: ref(M, 'phases-timing', 'review-transcript'),
   }),
@@ -469,7 +470,7 @@ The regex reads a number, then an optional single-letter suffix that is not foll
     prompt: 'Prompt: "Design a photo-sharing app." Follow the clarifying questions and predict which answer changes the design.',
     steps: [
       { text: 'Candidate: "Who are the users, and roughly how many?" Interviewer: "Consumers, say 20M daily active." Candidate writes **20M DAU** on the board.',
-        question: 'Which question should come next to size the write path?', options: ['How many photos does a user upload per day, and how big are they?', 'Which image formats should thumbnails use?', 'Should the app have dark mode?'], answer: 0 },
+        question: 'Which question should come next to size the write path?', options: ['How many photos does a user upload per day, and how big are they?', 'Which image formats and sizes should the thumbnails use on each device?', 'Should the app have dark mode?'], answer: 0 },
       { text: '"About 1 upload per 10 users per day, around 2 MB each." So 2M uploads a day and roughly 4 TB of new photos a day. Reads are much higher: each user views about 50 photos a day.',
         question: 'Roughly what is the read/write ratio for photos?', options: ['About 500:1', 'About 1:1', 'About 10:1'], answer: 0 },
       { text: '20M users times 50 views is 1B views a day, against 2M uploads: **500:1**. That ratio says the read path (CDN, cache, thumbnails) is where the design effort goes.',
@@ -494,7 +495,7 @@ The regex reads a number, then an optional single-letter suffix that is not foll
         return KEYWORDS.some((w) => s.includes(w)) ? 'non-functional' : 'functional';
       }
     `,
-    hints: ['Lowercase once, then check each keyword with `includes`.'],
+    hints: ['Lowercase once, then check each keyword with `includes`.', "Keep the keywords in an array and use `keywords.some((k) => lower.includes(k))`. `per second` contains a space, so do not split the text into words."],
     explanation: 'A keyword check is crude, but it mirrors the habit you need: for each line on the board, ask whether it is a feature or a quality target. Qualities usually mention a number with a unit (ms, per second, nines).',
   }),
   fnEx({
@@ -533,7 +534,7 @@ The regex reads a number, then an optional single-letter suffix that is not foll
         return CATEGORIES.filter((c) => !questions.some((q) => q.category === c));
       }
     `,
-    hints: ['Filter the fixed category list, not the questions.'],
+    hints: ['Filter the fixed category list, not the questions.', "Put the covered categories in a `Set`, then return the fixed list filtered to the ones the Set does not have."],
     explanation: 'Driving the result from the canonical list keeps the order stable and ignores categories outside the checklist. In a real interview you will not ask about all eight, but you should know which ones you skipped and assume the rest.',
   }),
   fnEx({

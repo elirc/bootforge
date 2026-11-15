@@ -49,7 +49,7 @@ The same thinking applies to sizes: a paginator over 10 items with 10 per page (
       slug: 'quiz-empty-input',
       title: 'The forgotten case',
       prompt: 'A teammate wrote maxOf(numbers) that loops over the array tracking the largest value seen. Which input is MOST likely to be unhandled?',
-      options: ['[5]', '[3, 9, 1]', '[] (the empty array)', '[-2, -7]'],
+      options: ['[5]', '[3, 9, 1, 4, 0, 2, 8]', '[] (the empty array)', '[-2, -7]'],
       answer: 2,
       skills: ['edge-cases', 'test-design'],
       hints: ['What is the largest value of no values?'],
@@ -84,7 +84,7 @@ The same thinking applies to sizes: a paginator over 10 items with 10 per page (
         { args: [0, 5], expect: [-1, 0, 5, 6] },
         { args: [3, 3], expect: [2, 3, 3, 4] },
       ],
-      hints: ['Four values, two rejected and two accepted by a correct implementation.'],
+      hints: ['Four values, two rejected and two accepted by a correct implementation.', "Return the array literal `[min - 1, min, max, max + 1]` in exactly that order."],
       explanation:
         'These four probes are the minimum set that pins down both edges of an inclusive range: min-1 and max+1 must be rejected while min and max must be accepted. A single-point range like [3, 3] still produces all four probes — the degenerate range is itself a boundary case worth testing.',
     }),
@@ -103,7 +103,7 @@ The same thinking applies to sizes: a paginator over 10 items with 10 per page (
         { args: [11, 10], expect: 2 },
         { args: [100, 10], expect: 10 },
       ],
-      hints: ['Math.ceil rounds the division up — check what it does at an exact multiple.'],
+      hints: ['Math.ceil rounds the division up — check what it does at an exact multiple.', "`Math.ceil(total / perPage)` gives 0 for 0 items, 2 for 11 items at 10 per page, and exactly 2 for 20 items."],
       explanation:
         'Math.ceil handles every case including zero, but the test cases are the real lesson: 9, 10, and 11 items straddle the exact-multiple boundary where naive formulas like Math.floor(total / perPage) + 1 go wrong (they give 2 pages for 10 items). The cases you choose here are precisely the ones that separate the correct formula from the plausible wrong one.',
     }),
@@ -128,7 +128,7 @@ The same thinking applies to sizes: a paginator over 10 items with 10 per page (
         { args: [65, 8, 64], expect: 'too-long' },
         { args: [30, 8, 64], expect: 'ok' },
       ],
-      hints: ['Inclusive bounds mean strict < and > in the rejection checks.'],
+      hints: ['Inclusive bounds mean strict < and > in the rejection checks.', "`if (len < min) return 'too-short'; if (len > max) return 'too-long'; return 'ok';` so `len === min` and `len === max` are both ok."],
       explanation:
         'Because the bounds are inclusive, the rejection comparisons must be strict: len < min, not len <= min. The provided cases sit exactly on and exactly beside each bound — the four probes from boundaryProbes applied to a real validation rule, plus one mid-range value to anchor the happy path.',
     }),
@@ -319,7 +319,7 @@ Finding classes is a reading exercise: every branch, comparison, and early retur
         { args: [-0.5], expect: 'negative' },
         { args: [0.5], expect: 'positive' },
       ],
-      hints: ['Zero is its own class — neither comparison with 0 captures it.'],
+      hints: ['Zero is its own class — neither comparison with 0 captures it.', "Check `n < 0`, then `n === 0`, and return `'positive'` for everything else."],
       explanation:
         'This function IS an equivalence-class map: it names the class each number belongs to. Zero gets an explicit branch because both n < 0 and n > 0 exclude it; forgetting that case is the classic bug this classification exists to prevent. The fractional cases confirm the classes are about sign, not integerness.',
     }),
@@ -343,7 +343,7 @@ Finding classes is a reading exercise: every branch, comparison, and early retur
         { args: [[1, 2]], expect: 'many' },
         { args: [[1, 2, 3]], expect: 'many' },
       ],
-      hints: ['Three classes, two length comparisons.'],
+      hints: ['Three classes, two length comparisons.', "`items.length === 0` is empty, `items.length === 1` is single, and anything longer is many."],
       explanation:
         'Empty, one, and many are the canonical size classes for anything list-shaped: empty input skips loops entirely, one element exercises logic without element interaction, and two elements is the smallest "many". [1, 2] and [1, 2, 3] land in the same class — which is why two many-cases in a real suite would be one too many.',
     }),
@@ -549,7 +549,7 @@ Name tests after the behavior, not the function: "total sums quantity times pric
         "'test1'",
         "'cartTotal works'",
         "'returns 0 for an empty cart'",
-        "'cartTotal test (new)'",
+        "'cartTotal test (new, final)'",
       ],
       answer: 2,
       skills: ['test-design'],

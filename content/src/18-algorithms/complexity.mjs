@@ -109,6 +109,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
             { args: [1000], expect: 9 },
           ],
           sol: 'export function halvingSteps(n) {\n  let steps = 0;\n  while (n > 1) {\n    n = Math.floor(n / 2);\n    steps++;\n  }\n  return steps;\n}',
+          nudge: "Trace 8 by hand: how many halvings until the value is 1? That count is the answer, and 1 itself needs none.",
           hint: 'Loop while n > 1, halving with Math.floor and counting each pass.',
           why: 'Counting halvings IS computing floor(log2(n)) without a math library. This is exactly the number of probes binary search makes in the worst case, which is why 1000 items need only about 9-10 probes.',
         },
@@ -122,6 +123,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
             { args: [10], expect: 45 },
           ],
           sol: 'export function pairComparisons(n) {\n  return (n * (n - 1)) / 2;\n}',
+          nudge: "Item 1 is compared with n - 1 others, item 2 with n - 2 new ones, and so on. Try n = 4 by hand first.",
           hint: 'The sum (n-1) + (n-2) + ... + 1 + 0 has a closed form: n*(n-1)/2.',
           why: 'The inner loop starting at i + 1 produces the arithmetic series (n-1) + (n-2) + ... + 0, whose closed form is n*(n-1)/2. Dropping constants and lower-order terms gives O(n²) — the hallmark of compare-everything-to-everything algorithms.',
         },
@@ -136,6 +138,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
             { args: [[], 1], expect: 0 },
           ],
           sol: 'export function linearScanOps(arr, target) {\n  for (let i = 0; i < arr.length; i++) {\n    if (arr[i] === target) return i + 1;\n  }\n  return arr.length;\n}',
+          nudge: "A found target at index 0 still costs one comparison. What does an absent target cost?",
           hint: 'Count one comparison per element visited; found at index i means i + 1 comparisons.',
           why: 'Linear search cost depends on WHERE the target sits: first element is 1 comparison (best case), absent is n comparisons (worst case). Big-O reports the worst case, O(n), which is what the absent-target case demonstrates.',
         },
@@ -149,6 +152,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
             { args: [7, 1], expect: 7 },
           ],
           sol: 'export function gridOps(rows, cols) {\n  return rows * cols;\n}',
+          nudge: "Picture the nested loop: how many inner iterations happen for each outer one?",
           hint: 'The outer loop runs rows times; each pass runs the inner loop cols times.',
           why: 'Nested loops MULTIPLY their counts: rows passes of cols steps each is rows × cols. When both dimensions are n this becomes n², but when one dimension is a small constant (say 3 columns), the whole thing is really O(n) — nesting alone does not automatically mean quadratic.',
         },
@@ -164,6 +168,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
             { args: [3, 10], expect: 2 },
           ],
           sol: 'export function doubleUntil(n, limit) {\n  let steps = 0;\n  while (n < limit) {\n    n = n * 2;\n    steps++;\n  }\n  return steps;\n}',
+          nudge: "Check the stopping condition before the first doubling, so a value already at or above the limit returns 0.",
           hint: 'Loop while n < limit, doubling and counting.',
           why: 'Doubling is halving in reverse: reaching limit L from n takes about log2(L / n) steps. This is why dynamic arrays that double their capacity only reallocate O(log n) times while growing to n elements — logarithms show up on the way up, too.',
         },
@@ -180,7 +185,7 @@ The other shape to recognize is **halving**: a loop that cuts \`n\` in half each
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
           reviewOf: p.reviewOf,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -366,7 +371,7 @@ Line by line: \`lo\` and \`hi\` are **inclusive** bounds of where the target cou
           return hits;
         }
       `,
-      hints: ['Collect matches instead of returning early.'],
+      hints: ["This is a linear scan that does not stop at the first match.", 'Collect matches instead of returning early.'],
       explanation:
         'Find-all cannot return early — it must scan the whole array every time, so it is Θ(n) in every case, not just the worst one. Collecting into an array and returning it once keeps the single-pass structure; the empty-result case needs no special code because the accumulator starts empty.',
     }),
@@ -447,7 +452,7 @@ Line by line: \`lo\` and \`hi\` are **inclusive** bounds of where the target cou
           return probes;
         }
       `,
-      hints: ['It is binarySearch with a counter: increment once per mid inspection.'],
+      hints: ["Count a probe every time you read arr[mid], including the probe that finds the target.", 'It is binarySearch with a counter: increment once per mid inspection.'],
       explanation:
         'Instrumenting an algorithm with a counter turns Big-O from theory into measurement: 5 elements never need more than 3 probes because ceil(log2(5 + 1)) = 3. Note the miss case costs the same as a deep hit — binary search does not pay extra for absence, unlike linear search which always pays full price for it.',
     }),

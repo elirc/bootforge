@@ -1,6 +1,5 @@
 import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, fillEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketReviewMoveToList } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'ordering';
@@ -51,19 +50,18 @@ Line by line: remove C, insert it at index 0, then compare each item's new 1-bas
     slug: 'quiz-neighbour-move',
     prompt: 'Why is `POST /items/7/move { "beforeId": 12 }` more robust than `PATCH /items/7 { "position": 3 }`?',
     options: [
-      'The neighbour id still marks the drop target after other clients insert or remove items',
+      'It places the item relative to a neighbour the user saw, so concurrent inserts elsewhere do not shift the target',
       'Integer positions cannot be sent safely in JSON request bodies, so ids are used instead',
       'PATCH requests are not allowed to change ordering columns under the HTTP specification',
       'It avoids having a position column in the table at all, so no data needs to be stored',
     ],
     answer: 0,
     hints: ['What does "index 3" mean if someone inserted an item a second ago?'],
-    explanation: 'An index is only meaningful for the exact list the client rendered. A neighbour id still means "where I dropped it" after other changes: the item is placed relative to a row the user saw, so concurrent inserts elsewhere do not shift the target, and the server derives the position from current data.',
+    explanation: 'An index is only meaningful for the exact list the client rendered. A neighbour id still means "where I dropped it" after other changes, and the server derives the position from current data.',
     skills: ['http-semantics', 'consistency'],
   }),
   pureFnEx({
     slug: 'move-updates',
-    tier: 'core',
     title: 'Minimal updates for a dense move',
     prompt: 'Export `moveUpdates(items, id, toIndex)`. `items` are `{ id, position }` sorted by position with dense positions 1..n. Move `id` so it ends up at 0-based index `toIndex`, renumber 1..n, and return only the items whose position changed, as `{ id, position }`, ordered by their new position. Return `[]` for an unknown id or a no-op move.',
     fn: 'moveUpdates',
@@ -85,7 +83,7 @@ Line by line: remove C, insert it at index 0, then compare each item's new 1-bas
       { args: [[{ id: 'A', position: 1 }, { id: 'B', position: 2 }], 'B', 1], expect: [] },
       { args: [[{ id: 'A', position: 1 }], 'Z', 0], expect: [] },
     ],
-    hints: ['Remove the item, insert it at `toIndex`, renumber, then keep only the changed ones.', '`findIndex` the item and return `[]` when it is missing. Build the new order with `filter` and `splice`, then `map` each item to its new position while keeping the old one beside it for the comparison.', 'Shape: `.map((item, i) => ({ id: item.id, position: i + 1, old: item.position })).filter((item) => item.position !== item.old)`, then a last `map` that drops `old`.'],
+    hints: ['Remove the item, insert it at `toIndex`, renumber, then keep only the changed ones.', "Build `order = items.filter(x => x.id !== id)`, then `order.splice(toIndex, 0, moved)`. Position `i + 1` is new; compare it with the item's old position to decide what to return. An unknown id returns `[]`."],
     explanation: 'Rebuilding the order and diffing positions avoids hand-written range arithmetic, which is where off-by-one bugs live. Only the items between the old and new index change, so that is all you write.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'positions', 'move-before'),
@@ -131,7 +129,7 @@ Line by line: remove C, insert it at index 0, then compare each item's new 1-bas
       { args: [[{ id: 1, position: 1000 }, { id: 2, position: 2000 }], 1000], expect: [] },
       { args: [[{ id: 9, position: 1500 }, { id: 4, position: 1501 }], 10], expect: [{ id: 9, position: 10 }, { id: 4, position: 20 }] },
     ],
-    hints: ['Index in display order times the gap.', '`map` with the index to compute the new position and keep the old one beside it, `filter` the items where the two differ, then `map` to `{ id, position }`.', 'Shape of the new position: `(i + 1) * gap`.'],
+    hints: ['Index in display order times the gap.', "The new position is `(i + 1) * gap`. Keep only the items whose new position differs from the stored one, in display order."],
     explanation: 'Writing only the changed rows keeps renumbering cheap when most of the list is already well spaced.',
     skills: ['data-transformation'],
   }),
@@ -233,7 +231,6 @@ Return \`{ ok: true, position }\`. Use placeholders; roll back on exceptions.`,
     explanation: 'Flooring keeps positions integral, and a strict check catches adjacent neighbours with no integer between them.',
     skills: ['data-transformation'],
   }),
-  ticketReviewMoveToList,
 ]);
 
 // ---------- Lesson 5: fractional rank keys ----------
@@ -275,7 +272,7 @@ Line by line: when the two keys have room between their first differing digits, 
     slug: 'quiz-rank-ties',
     prompt: 'Two users drop different cards between the same two cards at the same moment, and both clients compute rank `"m"`. What keeps the board order stable?',
     options: [
-      'Sorting by `rank, id`, with the server nudging one rank when it finds a duplicate',
+      'Sorting by `rank, id`, and having the server nudge one rank when it detects a duplicate',
       'Nothing is needed: two different clients can never compute the same rank for a slot',
       'Rejecting the second card permanently, because ranks must be unique in every list',
       'Sorting by `rank` only, because string sorting is always stable across queries',
@@ -340,7 +337,7 @@ export function keyBetween(a, b) {
       { args: ['abcdef', 5], expect: false },
       { args: [7, 32], expect: false },
     ],
-    hints: ['One regex can check the alphabet and the last character.', 'Check the type and the two length bounds first, then test a pattern. The character class for the last character leaves out `0`.', 'Shape of the pattern: `/^[0-9a-z]*[<the alphabet without 0>]$/`.'],
+    hints: ['One regex can check the alphabet and the last character.', "Check the type and the length bounds first, then `/^[0-9a-z]*[1-9a-z]$/`: any allowed characters, ending in anything except `0`."],
     explanation: 'If clients may send ranks, the server must validate them: wrong characters break ordering, a trailing `0` removes the room before the key, and a length cap stops one client from bloating the column. Many APIs avoid the question by taking `beforeId`/`afterId` and computing the rank server-side.',
     skills: ['crud-validation'],
     reviewOf: ref(M, 'rank-keys', 'key-between'),
@@ -359,7 +356,7 @@ export function keyBetween(a, b) {
       { args: [[{ id: 9, rank: 'm' }, { id: 4, rank: 'm' }, { id: 1, rank: 'a' }]], expect: [{ id: 1, rank: 'a' }, { id: 4, rank: 'm' }, { id: 9, rank: 'm' }] },
       { args: [[{ id: 1, rank: 'a' }, { id: 2, rank: '9' }, { id: 3, rank: 'a0i' }]], expect: [{ id: 2, rank: '9' }, { id: 1, rank: 'a' }, { id: 3, rank: 'a0i' }] },
     ],
-    hints: ['Copy first; compare ranks with `<` and `>`, then ids.', 'Spread into a new array, then `sort` with a comparator that returns -1 or 1 when the ranks differ and falls through to the id difference when they are equal.', 'Shape: `(x, y) => (x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : <id difference>)`.'],
+    hints: ['Copy first; compare ranks with `<` and `>`, then ids.', "`[...items].sort((x, y) => x.rank < y.rank ? -1 : x.rank > y.rank ? 1 : x.id - y.id)` keeps the input untouched and breaks rank ties by id."],
     explanation: 'Plain string comparison matches how the keys were generated (and SQL\'s binary collation). The id tie-breaker keeps duplicate ranks deterministic.',
     skills: ['data-transformation'],
   }),

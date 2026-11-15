@@ -2,37 +2,20 @@
 // A course spec is content/src/NN-<id>.course.mjs exporting a default Course object
 // built with these helpers. `npm run build:content` compiles specs to content/build/*.json.
 
+import { transformSync } from 'esbuild';
+
 export const AUTO = '__AUTO_OUTPUT__';
 
 const XP = { 1: 10, 2: 20, 3: 35 };
 
-export const EXERCISE_FORMATS = ['debugging', 'test-writing', 'pr-review', 'schema-migration', 'incident', 'project', 'ticket'];
+export const EXERCISE_FORMATS = ['debugging', 'test-writing', 'pr-review', 'schema-migration', 'incident', 'project'];
 
-export const EXERCISE_TIERS = ['core', 'extra', 'challenge'];
-
-/** Engine flags every helper keeps: explicit tier, type checking, compiler-graded type tests, preview entry. */
-function engineFlags({ tier, typecheck, typeTests, previewEntry }) {
-  if (tier !== undefined && !EXERCISE_TIERS.includes(tier)) throw new Error(`unknown tier: ${tier}`);
-  if (typecheck !== undefined && typeof typecheck !== 'boolean') throw new Error('typecheck must be true or false');
-  if (typeTests !== undefined && (typeof typeTests !== 'string' || !typeTests.trim())) throw new Error('typeTests must be a nonempty string');
-  if (previewEntry !== undefined && (typeof previewEntry !== 'string' || !previewEntry.trim())) throw new Error('previewEntry must be a nonempty string');
-  return {
-    ...(tier === undefined ? {} : { tier }),
-    ...(typecheck === undefined ? {} : { typecheck }),
-    ...(typeTests === undefined ? {} : { typeTests }),
-    ...(previewEntry === undefined ? {} : { previewEntry }),
-  };
-}
-
-function metadata({ format, skills, reviewOf, tier, typecheck, typeTests, previewEntry }) {
+function metadata({ format, skills, reviewOf }) {
   if (format !== undefined && !EXERCISE_FORMATS.includes(format)) throw new Error(`unknown exercise format: ${format}`);
   if (skills !== undefined && (!Array.isArray(skills) || skills.length === 0 || skills.some((s) => typeof s !== 'string' || !/^[a-z0-9]+(?:[/-][a-z0-9]+)*$/.test(s)) || new Set(skills).size !== skills.length))
     throw new Error('skills must be unique stable lowercase ids');
   if (reviewOf !== undefined && (typeof reviewOf !== 'string' || !reviewOf.trim())) throw new Error('reviewOf must be an exercise id');
-  return {
-    ...(format === undefined ? {} : { format }), ...(skills === undefined ? {} : { skills }), ...(reviewOf === undefined ? {} : { reviewOf }),
-    ...engineFlags({ tier, typecheck, typeTests, previewEntry }),
-  };
+  return { ...(format === undefined ? {} : { format }), ...(skills === undefined ? {} : { skills }), ...(reviewOf === undefined ? {} : { reviewOf }) };
 }
 
 function req(v, name, ctx) {
@@ -40,7 +23,12 @@ function req(v, name, ctx) {
   return v;
 }
 
-/** Code exercise: learner writes/fixes code; graded by running tests against their module exports. */
+/**
+ * Code exercise: learner writes/fixes code; graded by running tests against their module exports.
+ * `typeTests` (TypeScript only): source that imports the learner module from './solution' and uses
+ * `// @ts-expect-error` lines for calls that must NOT compile. It is type-checked together with the
+ * learner's module (strict mode) and becomes one extra check, "type-level checks".
+ */
 export function codeEx({
   slug,
   title,
@@ -53,6 +41,7 @@ export function codeEx({
   hints = [],
   explanation,
   xp,
+  typeTests,
   ...meta
 }) {
   req(slug, 'slug', 'codeEx');
@@ -60,8 +49,9 @@ export function codeEx({
   req(prompt, 'prompt', slug);
   req(solution, 'solution', slug);
   req(explanation, 'explanation', slug);
-  // A compiler-graded exercise (typeTests) may have no run-time tests.
-  if (!Array.isArray(tests) || (tests.length === 0 && !meta.typeTests)) throw new Error(`no tests in ${slug}`);
+  if (!Array.isArray(tests) || tests.length === 0) throw new Error(`no tests in ${slug}`);
+  if (typeTests !== undefined && (language !== 'ts' || typeof typeTests !== 'string' || !typeTests.trim()))
+    throw new Error(`typeTests in ${slug} must be TypeScript source on a language: 'ts' exercise`);
   return {
     id: slug, // expanded to full path id at build time
     type: 'code',
@@ -72,16 +62,106 @@ export function codeEx({
     language,
     starter: starter ?? '',
     solution,
-    tests,
+    tests: typeTests === undefined ? tests : [...tests, { name: TYPE_TESTS_NAME, code: '', typeTests }],
     hints,
     explanation,
     ...metadata(meta),
   };
 }
 
+export const TYPE_TESTS_NAME = 'type-level checks';
+
+const lit = (v) => (v === undefined ? 'undefined' : JSON.stringify(v));
+const callText = (fn, args) => `${fn}(${args.map((a) => JSON.stringify(a)).join(', ')})`;
+
+/** Default number of cases shown with their values: 1 when there are 1-3 cases, 2 when there are more. */
+export const defaultExampleCount = (n) => (n <= 3 ? 1 : 2);
+
+/** Deep-freeze helper source shared by every frozen case. */
+const FREEZE_SRC = "const freeze = (v) => { if (v && typeof v === 'object' && !Object.isFrozen(v)) { Object.freeze(v); Object.values(v).forEach(freeze); } return v; };";
+const FROZEN_RE_SRC = '/read.only|frozen|not extensible|Cannot (assign|delete|add|define)/i';
+
+/** The call plus the mutation guard, shared by example, hidden and property cases. Defines `args` and `got`. */
+function guardedCall(fn, argsExpr, { awaitIt, frozen }) {
+  if (!frozen) return [`const args = ${argsExpr};`, `const got = ${awaitIt ? 'await ' : ''}mod.${fn}(...args);`];
+  return [
+    FREEZE_SRC,
+    `const args = freeze(${argsExpr});`,
+    'let got;',
+    `try { got = ${awaitIt ? 'await ' : ''}mod.${fn}(...args); }`,
+    'catch (error) {',
+    `  if (error instanceof TypeError && ${FROZEN_RE_SRC}.test(error.message)) {`,
+    `    const message = '${fn} must not modify its inputs: build and return a new value instead (' + error.message + ')';`,
+    '    throw Object.assign(new Error(message), { bootforgePublic: message });',
+    '  }',
+    '  throw error;',
+    '}',
+  ];
+}
+
+/** Seeded PRNG (mulberry32) plus the generators a property `gen` expression may use. */
+const GEN_PRELUDE = (seed) => [
+  `let __s = ${seed} >>> 0;`,
+  'const rng = () => { __s = (__s + 0x6D2B79F5) >>> 0; let t = __s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };',
+  'const int = (lo, hi) => lo + Math.floor(rng() * (hi - lo + 1));',
+  'const pick = (list) => list[Math.floor(rng() * list.length)];',
+  'const bool = () => rng() < 0.5;',
+  'const array = (n, make) => Array.from({ length: n }, (_, i) => make(i));',
+  "const string = (n, chars = 'abcdefghijklmnopqrstuvwxyz') => Array.from({ length: n }, () => chars[Math.floor(rng() * chars.length)]).join('');",
+].join('\n');
+
+const hashSeed = (text) => { let h = 2166136261; for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return h >>> 0; };
+
+/** Builds the property test: seeded generated inputs, learner vs. the reference solution inlined as a data: module. */
+function propertyTest({ slug, fn, solution, language, property, frozen }) {
+  const { gen, runs = 50, label, seed = hashSeed(slug) } = property;
+  if (typeof gen !== 'string' || !gen.trim()) throw new Error(`property.gen in ${slug} must be a JS expression string`);
+  if (!Number.isInteger(runs) || runs < 1 || runs > 500) throw new Error(`property.runs in ${slug} must be 1-500`);
+  // The generator must produce an args array (checked once here, at build time).
+  const sample = new Function(`${GEN_PRELUDE(seed)}\nreturn (${gen});`)();
+  if (!Array.isArray(sample)) throw new Error(`property.gen in ${slug} must evaluate to an args array`);
+  const js = language === 'ts' ? transformSync(solution, { loader: 'ts', format: 'esm' }).code : solution;
+  const refUrl = `data:text/javascript;base64,${Buffer.from(js, 'utf8').toString('base64')}`;
+  const call = guardedCall(fn, 'structuredClone(input)', { awaitIt: true, frozen });
+  return {
+    name: label ?? `${fn} agrees with the reference solution on ${runs} generated inputs`,
+    code: [
+      `assert.equal(typeof mod.${fn}, 'function', 'export a function named ${fn}');`,
+      "const { inspect, isDeepStrictEqual } = await import('node:util');",
+      `const __bfRef = (await import(${JSON.stringify(refUrl)})).${fn};`,
+      'const show = (v) => inspect(v, { depth: 4, maxArrayLength: 12, maxStringLength: 120, breakLength: Infinity });',
+      GEN_PRELUDE(seed),
+      `for (let run = 1; run <= ${runs}; run++) {`,
+      `  const input = (${gen});`,
+      '  const want = await __bfRef(...structuredClone(input));',
+      '  const result = await (async () => {',
+      ...call.map((line) => `    ${line}`),
+      '    return got;',
+      '  })();',
+      '  if (!isDeepStrictEqual(result, want)) {',
+      `    const message = 'Wrong result on generated input ' + run + ' of ${runs}: ${fn}(' + input.map(show).join(', ') + ') returned ' + show(result) + '. Work out by hand what the prompt says it should return.';`,
+      '    throw Object.assign(new Error(message), { bootforgePublic: message });',
+      '  }',
+      '}',
+    ].join('\n'),
+  };
+}
+
 /**
  * Convenience: code exercise graded by calling one exported function against cases.
- * cases: [{ args: [...], expect: value }] — deep-equal comparison.
+ * cases: [{ args: [...], expect: value, await?: true, label?: 'edge: empty input', show?: true }] (deep-equal comparison).
+ *
+ * - Object/array arguments are deep-frozen before the call, so a solution that mutates its inputs
+ *   fails with a clear message. Pass `mutates: true` only when the prompt asks for in-place mutation.
+ * - Only the first `examples` cases (default: 1 when there are up to 3 cases, else 2) are named with
+ *   their values; a case with `show: true` is also named. The rest are hidden cases, named
+ *   "hidden case N (label)". A failing hidden case shows its label but never its input, expected or
+ *   actual value, so a lookup table of the visible names cannot pass.
+ * - `property: { gen, runs = 50, label?, seed? }` adds one check that compares the learner's function
+ *   with the reference `solution` on `runs` seeded generated inputs. `gen` is a JS expression that
+ *   returns an args array; it can use rng(), int(lo, hi), pick(list), bool(), array(n, (i) => ...)
+ *   and string(n, chars?).
+ * - `check(c, i)` may return extra assertion code per case; it can use `args` (the frozen arguments) and `got`.
  */
 export function fnEx({
   slug,
@@ -96,19 +176,33 @@ export function fnEx({
   hints = [],
   explanation,
   xp,
+  mutates = false,
+  examples,
+  property,
+  check,
+  typeTests,
   ...meta
 }) {
   req(fn, 'fn', slug);
   if (!Array.isArray(cases) || cases.length === 0) throw new Error(`no cases in ${slug}`);
-  const tests = cases.map((c) => ({
-    name: `${fn}(${c.args.map((a) => JSON.stringify(a)).join(', ')}) → ${JSON.stringify(c.expect)}`,
-    input: c.args,
-    code: `
-      assert.equal(typeof mod.${fn}, 'function', 'export a function named ${fn}');
-      const got = ${c.await ? 'await ' : ''}mod.${fn}(...${JSON.stringify(c.args)});
-      assert.deepStrictEqual(got, ${JSON.stringify(c.expect)});
-    `,
-  }));
+  const shown = examples ?? defaultExampleCount(cases.length);
+  if (!Number.isInteger(shown) || shown < 1) throw new Error(`examples in ${slug} must be a positive integer`);
+  const frozen = !mutates;
+  const tests = cases.map((c, i) => {
+    if (!Array.isArray(c.args)) throw new Error(`case ${i + 1} in ${slug} needs an args array`);
+    const visible = i < shown || c.show === true;
+    const code = [
+      '',
+      `assert.equal(typeof mod.${fn}, 'function', 'export a function named ${fn}');`,
+      ...guardedCall(fn, JSON.stringify(c.args), { awaitIt: Boolean(c.await), frozen }),
+      `assert.deepStrictEqual(got, ${lit(c.expect)});`,
+      check ? check(c, i) ?? '' : '',
+      '',
+    ].join('\n');
+    if (visible) return { name: `${callText(fn, c.args)} → ${lit(c.expect)}`, input: c.args, code };
+    return { name: `hidden case ${i + 1}${c.label ? ` (${c.label})` : ''}`, hidden: true, ...(c.label ? { label: c.label } : {}), code };
+  });
+  if (property) tests.push(propertyTest({ slug, fn, solution: req(solution, 'solution', slug), language, property, frozen }));
   return codeEx({
     slug,
     title,
@@ -121,97 +215,9 @@ export function fnEx({
     hints,
     explanation,
     xp,
+    typeTests,
     ...metadata(meta),
   });
-}
-
-/**
- * Type-level exercise, graded by the TypeScript compiler (strict). `typeTests` is a separate file that
- * sees the learner's module as `mod` (`import * as mod from './solution'` is added for you) and the
- * global helper types `Expect<T extends true>`, `Equal<X, Y>`, `NotEqual<X, Y>`, `IsAny<T>`.
- * Label each check with a `// test: <label>` comment; diagnostics are reported under the nearest label.
- * A line that must NOT compile goes under `// @ts-expect-error` (unused directives fail).
- * `tests` (run-time) are optional here.
- *
- *   typeEx({ slug: 'pick-id', title: 'Type the id getter', language: 'ts',
- *     prompt: 'Export `getId(user)` typed so it only accepts objects with a numeric `id`.',
- *     solution: 'export function getId(u: { id: number }): number { return u.id; }',
- *     typeTests: code`
- *       // test: returns a number
- *       const r: Expect<Equal<ReturnType<typeof mod.getId>, number>> = true;
- *       // test: rejects a missing id
- *       // @ts-expect-error
- *       mod.getId({});
- *     `, explanation: '…' })
- */
-export function typeEx({ language = 'ts', typeTests, tests = [], ...rest }) {
-  req(typeTests, 'typeTests', rest.slug);
-  if (!['ts', 'tsx'].includes(language)) throw new Error(`typeEx ${rest.slug}: language must be ts or tsx`);
-  if (!/\/\/\s*test:\s*\S/.test(typeTests)) throw new Error(`typeEx ${rest.slug}: label each check with a "// test: <label>" comment`);
-  if (rest.typecheck === false) throw new Error(`typeEx ${rest.slug}: type tests need the type checker on`);
-  return codeEx({ ...rest, language, tests, typeTests });
-}
-
-/**
- * React component exercise (language jsx or tsx), graded in jsdom with Testing Library.
- * Test bodies get `rtl` = { render, screen, within, waitFor, cleanup, userEvent, act, fireEvent, renderHook }
- * and a global `React`; `cleanup()` runs after each test. Test code is plain JS (no JSX):
- *   { name: 'increments on click', code: `rtl.render(React.createElement(mod.Counter));
- *       await rtl.userEvent.click(rtl.screen.getByRole('button', { name: 'Count: 0' }));
- *       assert.ok(rtl.screen.getByRole('button', { name: 'Count: 1' }));` }
- * Query by role and label. Time and data come in as props (`delay`, `fetcher`): no fake timers, no network.
- * `previewEntry` (optional) is the live preview's mount code, with `mod`, `React` and `root` in scope,
- * e.g. `root.render(<mod.TodoList initial={['milk']} />)`; a bare expression is rendered for you.
- * Default preview: the default export, else the first exported component.
- */
-export function componentEx({ language = 'jsx', ...rest }) {
-  if (!['jsx', 'tsx'].includes(language)) throw new Error(`componentEx ${rest.slug}: language must be jsx or tsx`);
-  return codeEx({ ...rest, language });
-}
-
-/**
- * Express exercise graded over real HTTP on 127.0.0.1 (port 0). The learner's module exports
- * `createApp(deps)` returning an Express app. This is the only network the content may use.
- * Each test is either raw code (`{ name, code }`, with `http` as the fourth argument, see below) or
- * declarative:
- *   { name, deps?: 'js expression', requests: [{ method, path, json?, headers?, body?,
- *       expect: { status?, headers?: { name: 'exact' | /regex/ }, json?, includes? } }] }
- * Requests in one test share one app instance, so later requests see earlier effects.
- * Raw tests can use `await http.serve(app, async (client) => { const res = await client.post('/x', { json }); })`;
- * a response is { status, headers, text, json, body }.
- */
-export function httpEx({ tests, deps, ...rest }) {
-  if (!Array.isArray(tests) || !tests.length) throw new Error(`httpEx ${rest.slug}: needs tests`);
-  const built = tests.map((t, i) => {
-    req(t?.name, `test ${i + 1} name`, rest.slug);
-    if (typeof t.code === 'string') return { name: t.name, code: t.code, ...(t.input === undefined ? {} : { input: t.input }) };
-    if (!Array.isArray(t.requests) || !t.requests.length) throw new Error(`httpEx ${rest.slug}: test "${t.name}" needs code or requests`);
-    const lines = [
-      `assert.equal(typeof mod.createApp, 'function', 'export a function named createApp');`,
-      `const app = await mod.createApp(${t.deps ?? deps ?? ''});`,
-      `await http.serve(app, async (client) => {`,
-      `  let res;`,
-    ];
-    for (const r of t.requests) {
-      const method = String(req(r.method, 'method', rest.slug)).toUpperCase();
-      const urlPath = req(r.path, 'path', rest.slug);
-      const opts = { ...(r.json === undefined ? {} : { json: r.json }), ...(r.headers ? { headers: r.headers } : {}), ...(r.body === undefined ? {} : { body: r.body }) };
-      const label = JSON.stringify(`${method} ${urlPath}`);
-      lines.push(`  res = await client.request(${JSON.stringify(method)}, ${JSON.stringify(urlPath)}, ${JSON.stringify(opts)});`);
-      const e = r.expect ?? {};
-      if (e.status !== undefined) lines.push(`  assert.equal(res.status, ${JSON.stringify(e.status)}, ${label} + ' status');`);
-      for (const [name, value] of Object.entries(e.headers ?? {})) {
-        const h = JSON.stringify(name.toLowerCase());
-        if (value instanceof RegExp) lines.push(`  assert.match(String(res.headers[${h}] ?? ''), ${value}, ${label} + ' header ' + ${h});`);
-        else lines.push(`  assert.equal(res.headers[${h}], ${JSON.stringify(String(value))}, ${label} + ' header ' + ${h});`);
-      }
-      if (e.json !== undefined) lines.push(`  assert.deepStrictEqual(res.json, ${JSON.stringify(e.json)}, ${label} + ' JSON body');`);
-      if (e.includes !== undefined) lines.push(`  assert.ok(res.text.includes(${JSON.stringify(e.includes)}), ${label} + ' body should include ' + ${JSON.stringify(JSON.stringify(e.includes))});`);
-    }
-    lines.push(`});`);
-    return { name: t.name, code: lines.join('\n'), input: t.requests.map((r) => ({ method: String(r.method).toUpperCase(), path: r.path, ...(r.json === undefined ? {} : { json: r.json }) })) };
-  });
-  return codeEx({ ...rest, tests: built });
 }
 
 /** Multiple choice. `answer` is the index into options, or the exact option string. */
@@ -331,13 +337,12 @@ export function code(strings, ...vals) {
 
 // ---- Teaching-method formats (graded by server/interactive-core.mjs) ----
 
-function base(kind, { slug, title, prompt, difficulty, hints = [], explanation, xp, tier, typecheck, typeTests, previewEntry }, defaults) {
+function base(kind, { slug, title, prompt, difficulty, hints = [], explanation, xp }, defaults) {
   req(slug, 'slug', kind);
   req(prompt ?? defaults.prompt, 'prompt', slug);
   req(explanation, 'explanation', slug);
   const d = difficulty ?? defaults.difficulty;
-  return { id: slug, title: title ?? defaults.title, prompt: prompt ?? defaults.prompt, difficulty: d, xp: xp ?? defaults.xp?.[d] ?? XP[d], hints, explanation,
-    ...engineFlags({ tier, typecheck, typeTests, previewEntry }) };
+  return { id: slug, title: title ?? defaults.title, prompt: prompt ?? defaults.prompt, difficulty: d, xp: xp ?? defaults.xp?.[d] ?? XP[d], hints, explanation };
 }
 
 /**
@@ -387,9 +392,16 @@ export function matchEx({ pairs, ...rest }) {
 }
 
 /** Flashcard: retrieval practice. `front` is the question (markdown), `back` the answer (markdown). Self-rated. */
+const FLASHCARD_FIELDS = new Set(['slug', 'title', 'difficulty', 'hints', 'explanation', 'xp', 'format', 'skills', 'reviewOf']);
 export function flashcard({ front, back, ...rest }) {
   req(front, 'front', rest.slug);
   req(back, 'back', rest.slug);
+  // Unknown fields used to be dropped silently (an `accept` list made a self-rated card look auto-graded).
+  const unknown = Object.keys(rest).filter((key) => !FLASHCARD_FIELDS.has(key));
+  if (unknown.length) {
+    const typed = unknown.some((key) => key === 'accept' || key === 'caseSensitive');
+    throw new Error(`flashcard ${rest.slug}: unknown field(s) ${unknown.join(', ')}${typed ? ' (a typed-answer card is typedFlashcard from content/src/_formats.mjs)' : ''}`);
+  }
   const { format, skills, reviewOf, ...own } = rest;
   return { ...base('flashcard', { ...own, prompt: front }, { title: 'Recall', difficulty: 1, xp: { 1: 5, 2: 10, 3: 15 } }),
     type: 'flashcard', back, ...metadata({ format, skills, reviewOf }) };
@@ -412,4 +424,82 @@ export function stepsEx({ steps, ...rest }) {
   const { format, skills, reviewOf, ...own } = rest;
   return { ...base('stepsEx', own, { title: 'Worked example', prompt: 'Work through the example one step at a time. Predict each next step before you reveal it.', difficulty: 2 }),
     type: 'steps', steps: list, ...metadata({ format, skills, reviewOf }) };
+}
+
+// ---- SQL exercise support (used by the per-course SQL helpers) ----
+
+/**
+ * Test code that compares a learner SELECT's rows with the reference's, computed at build time.
+ * - A reference with ORDER BY must match row for row twice: once normally and once with
+ *   PRAGMA reverse_unordered_selects = ON, which makes SQLite return rows that no ORDER BY pins in a
+ *   different order. A query that forgets ORDER BY therefore fails even though the seed rows were
+ *   inserted in id order.
+ * - A reference without ORDER BY promises no order, so the comparison ignores row order.
+ * `freshDb()` returns a seeded build-time database; `call` is the test-time JS expression that
+ * returns the learner's rows (plain objects) from a variable `db`.
+ */
+export function sqlRowsCheck({ freshDb, sql, params = [], call }) {
+  const run = (reverse) => {
+    const db = freshDb();
+    if (reverse) db.exec('PRAGMA reverse_unordered_selects = ON');
+    return db.prepare(sql).all(...params).map((r) => ({ ...r }));
+  };
+  const normal = run(false);
+  if (!/\bORDER\s+BY\b/i.test(sql.replace(/--[^\n]*/g, ''))) {
+    return `
+const __key = (rows) => rows.map((r) => JSON.stringify(Object.entries(r).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))).sort();
+const rows = ${call};
+assert.deepStrictEqual(rows.length, ${normal.length}, 'expected ${normal.length} row(s)');
+assert.deepStrictEqual(__key(rows), __key(${JSON.stringify(normal)}), 'wrong rows (row order does not matter here)');
+`;
+  }
+  const reversed = run(true);
+  return `
+const rows = ${call};
+assert.deepStrictEqual(rows, ${JSON.stringify(normal)});
+db.exec('PRAGMA reverse_unordered_selects = ON');
+const reorderedRows = ${call};
+assert.deepStrictEqual(reorderedRows, ${JSON.stringify(reversed)}, 'the rows came back in a different order once SQLite scanned the table differently: only ORDER BY guarantees the order the prompt asks for');
+`;
+}
+
+/**
+ * Automatic NOT NULL probes for a DDL exercise. For every column the reference DDL declares NOT NULL
+ * (no default, not the primary key) that the prompt also mentions together with "NOT NULL", the probe
+ * inserts an otherwise valid row with that column NULL and expects SQLite's NOT NULL error.
+ * A column is skipped unless the reference schema itself rejects that row with the NOT NULL error.
+ * `openDb()` returns a fresh build-time DatabaseSync.
+ */
+export function notNullProbes({ ddl, prompt, openDb }) {
+  if (!/NOT\s+NULL/i.test(prompt ?? '')) return [];
+  const sample = (type) => (/INT/i.test(type) ? 1 : /REAL|FLOA|DOUB|NUM|DEC/i.test(type) ? 1.5 : /BLOB/i.test(type) ? null : 'x');
+  const probes = [];
+  const probeDb = () => { const db = openDb(); db.exec('PRAGMA foreign_keys = OFF;'); db.exec(ddl); return db; };
+  let tables;
+  try { tables = probeDb().prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all().map((r) => r.name); } catch { return []; }
+  for (const table of tables) {
+    const cols = probeDb().prepare(`SELECT name, type, "notnull" AS nn, dflt_value AS dflt, pk FROM pragma_table_info(?)`).all(table).map((c) => ({ ...c }));
+    const required = cols.filter((c) => c.nn && c.dflt === null && !c.pk);
+    for (const col of required) {
+      if (!new RegExp(String.raw`\b${col.name}\b`).test(prompt)) continue;
+      const values = required.map((c) => (c.name === col.name ? null : sample(c.type)));
+      if (values.some((v, i) => v === null && required[i].name !== col.name)) continue;
+      const names = required.map((c) => `"${c.name}"`).join(', ');
+      const marks = required.map(() => '?').join(', ');
+      const insert = `INSERT INTO "${table}" (${names}) VALUES (${marks})`;
+      // Build-time check: on the reference schema the NULL row fails on NOT NULL for this column.
+      // SQLite checks NOT NULL before CHECK, UNIQUE and foreign keys, so the other sample values only
+      // need to be non-null.
+      let message = '';
+      try { probeDb().prepare(insert).run(...values); } catch (err) { message = String(err?.message ?? err); }
+      const pattern = String.raw`NOT NULL constraint failed: ${table}\.${col.name}\b`;
+      if (!new RegExp(pattern, 'i').test(message)) continue;
+      probes.push({
+        name: `${table}.${col.name} rejects NULL (NOT NULL)`,
+        code: `db.exec('PRAGMA foreign_keys = OFF;');
+assert.throws(() => db.prepare(${JSON.stringify(insert)}).run(...${JSON.stringify(values)}), new RegExp(${JSON.stringify(pattern)}, 'i'), ${JSON.stringify(`${table}.${col.name} must be declared NOT NULL`)});`,
+      });
+    }
+  }
+  return probes;
 }

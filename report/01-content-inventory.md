@@ -1,8 +1,131 @@
 # 01 — Content Inventory
 
-What is actually in the app, course by course. Source: `content/build/*.json` (compiled from `content/src/NN-<id>.course.mjs` and the module files beside it). Counts were measured with a script on 2026-10-15. Courses 17–28 were still being edited by parallel agents at that time, so their counts may move slightly.
+What is actually in the app, course by course. Source: `content/build/*.json` (compiled from `content/src/NN-<id>.course.mjs` and the module files beside it).
 
-## The curriculum at a glance
+**Two measurement dates.** The "Current catalog" section was measured on 2026-11-09 and is the up-to-date picture: **69 built courses, 1,148 lessons, 14,770 exercises in 11 tracks**, plus four courses still in flight. Other agents were editing content that day, so a course's count may move by a few exercises; `npm run -s stats:content` prints the live per-course table by exercise type. Everything from "October 2026 snapshot" down was measured on 2026-10-15, when the app had 28 courses and 4,191 exercises; it is kept for its per-type breakdown and module notes, and its counts are no longer current (courses 1–28 have since gained Practice Labs and six more exercise formats).
+
+## Current catalog (2026-11-09)
+
+### By track
+
+| Track | Courses | Lessons | Exercises |
+|---|---|---|---|
+| Core path (1–16) | 16 | 264 | 4,727 |
+| Electives & deep dives (17–28) | 12 | 224 | 2,937 |
+| System design (29–32, 54) | 5 | 92 | 1,244 |
+| Frontend craft (33–37) | 5 | 80 | 864 |
+| Backend depth (38–42) | 5 | 86 | 928 |
+| Tools & delivery (43–46) | 4 | 65 | 733 |
+| Guided projects (47–50) | 4 | 67 | 709 |
+| Interview & career prep (51–53) | 3 | 51 | 564 |
+| Architecture interviews (55–62) | 8 | 137 | 1,462 |
+| CRUD feature craft (63–65) | 3 | 47 | 375 |
+| Code reading & bug hunts (66–69) | 4 | 35 | 227 |
+| **Built total** | **69** | **1,148** | **14,770** |
+| In flight, not counted: 70 testing-apps, 71 ai-assisted-dev, 72 delivery-workflow (Tools & delivery), 73 react-routing-rendering (Frontend craft) | 4 | — | — |
+
+### By exercise type and difficulty
+
+| Type | Count | Share |
+|---|---|---|
+| Code | 5,780 | 39% |
+| Quiz | 1,565 | 11% |
+| Flashcard | 1,398 | 9% |
+| Spot the bug | 1,345 | 9% |
+| Fill in the blanks | 1,071 | 7% |
+| Parsons | 976 | 7% |
+| Worked-example steps | 892 | 6% |
+| Matching | 762 | 5% |
+| Output prediction | 740 | 5% |
+| Written (rubric self-assessment) | 241 | 2% |
+
+Difficulty 1 / 2 / 3: 5,474 / 8,503 / 793. Every d3 challenge has a `reviewOf` alternate (819 links, 0 challenges without one). Hints: 17,200 across the 14,770 exercises.
+
+### Every course
+
+Lessons / exercises per course. Tracks are those in `shared/tracks.ts`.
+
+| # | Course id | Track | Lessons | Exercises |
+|---|---|---|---|---|
+| 1 | js-fundamentals | core | 19 | 274 |
+| 2 | arrays-objects | core | 20 | 314 |
+| 3 | functions-deep | core | 16 | 305 |
+| 4 | async-js | core | 16 | 305 |
+| 5 | errors-modules | core | 16 | 302 |
+| 6 | ts-basics | core | 16 | 301 |
+| 7 | ts-apps | core | 16 | 302 |
+| 8 | node-core | core | 16 | 301 |
+| 9 | http-rest | core | 16 | 302 |
+| 10 | express-api | core | 16 | 306 |
+| 11 | sql-data | core | 16 | 311 |
+| 12 | react-fundamentals | core | 16 | 309 |
+| 13 | react-state | core | 16 | 307 |
+| 14 | react-ts | core | 16 | 310 |
+| 15 | fullstack-crud | core | 20 | 311 |
+| 16 | engineering-practice | core | 13 | 167 |
+| 17 | regex-text | electives | 22 | 245 |
+| 18 | algorithms | electives | 20 | 246 |
+| 19 | testing-quality | electives | 20 | 217 |
+| 20 | security-auth | electives | 17 | 220 |
+| 21 | sql-advanced | electives | 19 | 269 |
+| 22 | dates-formatting | electives | 17 | 237 |
+| 23 | functional-patterns | electives | 20 | 250 |
+| 24 | api-design | electives | 20 | 263 |
+| 25 | performance-caching | electives | 17 | 253 |
+| 26 | design-patterns | electives | 18 | 251 |
+| 27 | realtime-events | electives | 17 | 245 |
+| 28 | web-a11y-html | electives | 17 | 241 |
+| 29 | system-design-fundamentals | system-design | 18 | 267 |
+| 30 | system-design-case-studies | system-design | 20 | 264 |
+| 31 | system-design-crud | system-design | 18 | 266 |
+| 32 | system-design-crud-cases | system-design | 18 | 257 |
+| 33 | css-layout | frontend | 16 | 171 |
+| 34 | dom-browser | frontend | 16 | 170 |
+| 35 | forms-ux | frontend | 16 | 182 |
+| 36 | client-state | frontend | 16 | 170 |
+| 37 | react-patterns | frontend | 16 | 171 |
+| 38 | auth-flows | backend | 18 | 196 |
+| 39 | data-access | backend | 18 | 182 |
+| 40 | background-jobs | backend | 18 | 187 |
+| 41 | files-streams | backend | 16 | 184 |
+| 42 | api-integrations | backend | 16 | 179 |
+| 43 | git-workflow | tooling | 17 | 187 |
+| 44 | node-tooling | tooling | 16 | 182 |
+| 45 | deployment-ops | tooling | 16 | 181 |
+| 46 | debugging-craft | tooling | 16 | 183 |
+| 47 | project-task-api | projects | 18 | 186 |
+| 48 | project-inventory | projects | 16 | 175 |
+| 49 | project-blog | projects | 16 | 176 |
+| 50 | project-expenses | projects | 17 | 172 |
+| 51 | interview-coding | interview | 17 | 188 |
+| 52 | interview-concepts | interview | 18 | 187 |
+| 53 | code-reading | interview | 16 | 189 |
+| 54 | system-design-interview | system-design | 18 | 190 |
+| 55 | design-leveling | architecture | 16 | 161 |
+| 56 | architecture-decisions | architecture | 19 | 196 |
+| 57 | distributed-data | architecture | 18 | 201 |
+| 58 | production-architecture | architecture | 18 | 194 |
+| 59 | security-architecture | architecture | 16 | 168 |
+| 60 | architecture-evolution | architecture | 16 | 180 |
+| 61 | design-follow-ups | architecture | 16 | 176 |
+| 62 | design-mock-loops | architecture | 18 | 186 |
+| 63 | crud-updates | crud-craft | 14 | 105 |
+| 64 | crud-lists | crud-craft | 14 | 106 |
+| 65 | crud-relations | crud-craft | 19 | 164 |
+| 66 | read-js | code-reading | 11 | 80 |
+| 67 | read-ts | code-reading | 8 | 50 |
+| 68 | read-react | code-reading | 8 | 47 |
+| 69 | read-node | code-reading | 8 | 50 |
+| 70 | testing-apps | tooling | in flight | in flight |
+| 71 | ai-assisted-dev | tooling | in flight | in flight |
+| 72 | delivery-workflow | tooling | in flight | in flight |
+| 73 | react-routing-rendering | frontend | in flight | in flight |
+
+How to route through all of this is in [02-learning-path.md](02-learning-path.md).
+
+## October 2026 snapshot (28 courses, 4,191 exercises)
+
+Everything below was measured on 2026-10-15 and describes courses 1–28 as they were then. Courses 17–28 were still being edited by parallel agents at that time.
 
 ### Core path (courses 1–16)
 
@@ -101,8 +224,10 @@ A typical lesson has one or two warmups (quiz or output prediction), then a run 
 | Most shared concepts | `crud-validation` 25 courses · `data-transformation` 24 · `immutability` 22 · `closures` 20 · `higher-order-functions` 16 · `error-handling` 15 · `pagination` 15 · `reducers` 14 | |
 | Written exercises | 26 | 19 in course 16; checkpoints in 10, 11, 13; reviews in 19 and 26 |
 
-## Remaining scope boundaries
+## Scope boundaries noted in October
 
-- **HTML and accessibility** are covered only by elective 28, on HTML strings and element trees. There is no CSS or live-DOM content.
-- **No git, deployment or tooling content** beyond the self-reported project milestones in course 16.
+Two of these have since been closed by later courses and are kept only as history.
+
+- **HTML and accessibility** were covered only by elective 28, on HTML strings and element trees, with no CSS or live-DOM content. *Since closed:* 33 css-layout and 34 dom-browser.
+- **No git, deployment or tooling content** beyond the self-reported project milestones in course 16. *Since closed:* the Tools & delivery track (43–46, with 70–72 in flight).
 - **Output prediction is thin** in sql-data (8), fullstack-crud (5) and sql-advanced (0), where "what does this query return" probes would be cheap to add.

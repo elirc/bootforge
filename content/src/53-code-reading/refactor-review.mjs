@@ -244,7 +244,7 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
     prompt: 'Which change is a refactoring, in the strict sense?',
     options: [
       'Extracting three lines into a named helper while every output stays the same',
-      'Fixing an off-by-one error while renaming variables',
+      'Fixing an off-by-one error while renaming variables, since the tests still pass',
       'Adding a new discount code to a rules table',
       'Making an error message friendlier',
     ],
@@ -305,7 +305,7 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
       { text: 'Step 2: the inner body computes the price of one line with its discount. Extract `lineTotal(line)`. Tests: green.',
         question: 'The coupon block has an empty `if` branch. What does it really do?', options: ['Adds shipping unless the coupon is SHIPFREE', 'Throws for SHIPFREE', 'Doubles shipping for SHIPFREE'], answer: 0 },
       { text: 'Step 3: the empty branch is a negated condition in disguise. Extract `orderTotal(order)` as the sum of `lineTotal` plus shipping when `order.coupon !== "SHIPFREE"`, keeping `|| 0` for missing shipping. Tests: green.',
-        question: 'What is left in `processOrders`?', options: ['Filter billable orders, format each total, and add the TOTAL line', 'Nothing, it can be deleted', 'Only the discount math'], answer: 0 },
+        question: 'What is left in `processOrders`?', options: ['Filter billable orders, format each total, and add the TOTAL line', 'Nothing, it can be deleted because the totals are computed elsewhere', 'Only the discount math'], answer: 0 },
       { text: 'The loop now reads as a summary:\n\n```js\nexport function processOrders(orders) {\n  const billable = orders.filter(isBillable);\n  const totals = billable.map(orderTotal);\n  const lines = billable.map((o, i) => o.id + \': \' + (totals[i] / 100).toFixed(2));\n  const grand = totals.reduce((a, b) => a + b, 0);\n  return [...lines, \'TOTAL: \' + (grand / 100).toFixed(2)];\n}\n```\n\nFour small, tested steps, and each helper can now be tested and reused on its own.' },
     ],
     hints: ['Look for blocks that answer one question, and give each a name.'],
@@ -431,6 +431,11 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
       t('STATUS_LABELS lists every known code', `${has('STATUS_LABELS', 'object')}
         assert.deepStrictEqual(Object.entries(mod.STATUS_LABELS).sort(), [['cancelled', 'Closed'], ['delivered', 'Delivered'], ['new', 'Waiting'], ['paid', 'Paid'], ['pending', 'Waiting'], ['refunded', 'Closed'], ['shipped', 'On its way']]);`),
       sameAsLegacy('labels are unchanged', 'statusLabel', statusLegacy, [['new'], ['pending'], ['paid'], ['shipped'], ['delivered'], ['refunded'], ['cancelled'], ['lost'], [''], ['toString'], ['constructor'], ['__proto__']]),
+      t('statusLabel reads the exported table', `${has('STATUS_LABELS', 'object')}${has('statusLabel')}
+        const saved = mod.STATUS_LABELS.paid;
+        mod.STATUS_LABELS.paid = 'Paid in full';
+        try { assert.equal(mod.statusLabel('paid'), 'Paid in full', 'statusLabel must look the code up in STATUS_LABELS'); } finally { mod.STATUS_LABELS.paid = saved; }
+        assert.equal(mod.statusLabel('hasOwnProperty'), 'Unknown (hasOwnProperty)');`),
     ],
     hints: ['Grouped `case` labels become separate keys with the same value.', '`STATUS_LABELS["toString"]` finds a function on the prototype. Use `Object.hasOwn` (or a `Map`) for the lookup.'],
     explanation: 'The table turns 20 lines of control flow into data you can read at a glance. The trap is inherited properties: a plain object "has" `toString` and `constructor` through its prototype, while the old `switch` treated them as unknown. `Object.hasOwn` keeps the behavior identical.',
@@ -462,6 +467,12 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
         assert.equal(mod.blockReason({ verified: false, country: 'FR' }, { items: [] }), 'unverified');
         assert.equal(mod.blockReason({ verified: true, country: 'FR' }, { items: [{ stock: 0, qty: 1 }] }), 'stock');
         assert.equal(mod.blockReason({ verified: true, country: 'CA' }, ok), null);`),
+      t('stock and region boundaries', `${has('blockReason')}${has('canCheckout')}
+        const exact = { items: [{ stock: 2, qty: 2 }] };
+        assert.equal(mod.blockReason({ verified: true, country: 'US' }, exact), null, 'stock equal to qty is enough');
+        assert.equal(mod.blockReason({ verified: true, country: 'MX' }, exact), 'region');
+        assert.deepStrictEqual(mod.canCheckout({ verified: true, country: 'MX' }, exact), { ok: false, reason: 'region' });
+        assert.deepStrictEqual(mod.canCheckout({ verified: true, country: 'US' }, exact), { ok: true, reason: null });`),
     ],
     hints: ['Each level of nesting becomes one guard, in the same order.', 'Invert each condition: `if (user) {...}` becomes `if (!user) return "login";`.'],
     explanation: 'The nesting order of the legacy code is a priority list, so the guards keep that exact order. An unverified user with an empty cart still gets `"unverified"`. Exporting `blockReason` also gives the UI a single function to ask "why not?".',
@@ -496,6 +507,9 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
         assert.deepStrictEqual(mod.headerLines(${JSON.stringify(ADDR_US)}), ['Ada Lovelace', '12 Main St Apt 4']);
         assert.deepStrictEqual(mod.headerLines(${JSON.stringify(ADDR_INTL)}), ['Acme GmbH', 'Hauptstr. 5']);
         assert.deepStrictEqual(mod.headerLines(${JSON.stringify(ADDR_MIN)}), ['1 Elm']);`),
+      t('headerLines trims and keeps the order', `${has('headerLines')}
+        assert.deepStrictEqual(mod.headerLines({ name: ' Bo ', company: ' Co ', street: ' 1 Road ', unit: ' 2B ' }), ['Bo', 'Co', '1 Road 2B']);
+        assert.deepStrictEqual(mod.headerLines({ company: 'Solo Ltd', street: '9 Lane' }), ['Solo Ltd', '9 Lane']);`),
     ],
     hints: ['Compare the two branches line by line; only the last one or two lines differ.', 'Any style other than `"us"` takes the international branch.'],
     explanation: 'Duplicated branches drift: a fix to one copy is forgotten in the other. With `headerLines` shared, the branches contain only what truly differs. Running both styles plus an unexpected style through the recorded outputs proves nothing changed.',
@@ -653,6 +667,12 @@ Each \`continue\` became a \`return false\`, and the loop becomes \`if (!isBilla
         assert.equal(mod.taxCents(5197, 'CA'), 260);
         assert.equal(mod.taxCents(5197, 'US'), 0);
         assert.equal(mod.taxCents(5197, 'toString'), 0);`),
+      t('rounding and empty input', `${has('subtotalCents')}${has('taxCents')}
+        assert.equal(mod.taxCents(3, 'CA'), 0);
+        assert.equal(mod.taxCents(1001, 'UK'), 200);
+        assert.equal(mod.taxCents(1003, 'EU'), 201);
+        assert.equal(mod.subtotalCents([]), 0);
+        assert.equal(mod.subtotalCents([{ name: 'A', cents: 250, qty: 3 }, { name: 'B', cents: 1, qty: 7 }]), 757);`),
     ],
     hints: ['The nested ternary is a lookup table of rates with a default of 0.', 'Keep the rule that the Tax line appears only when the tax is above 0.'],
     explanation: 'The nested ternary hides a small table of rates; naming it makes adding a region a one-line change. The conditional "Tax" line is behavior, so a tiny CA order whose tax rounds to 0 still has no tax line, exactly as before.',
@@ -886,7 +906,7 @@ Write comments that are specific (quote the line), explain the consequence ("pag
     ].join('\n'), 'diff'),
     steps: [
       { text: 'The diff does exactly what the description says: one key renamed, the same value. Inside the diff, nothing is wrong.',
-        question: 'What question matters most now?', options: ['Who reads `fullName` from this object today?', 'Is the indentation consistent?', 'Should `email` be renamed too?'], answer: 0 },
+        question: 'What question matters most now?', options: ['Who reads `fullName` from this object today?', 'Is the indentation consistent?', 'Should `email` be renamed too, for consistency?'], answer: 0 },
       { text: 'A rename of an output field changes the contract for every consumer. Search the codebase for `fullName`. Suppose you find `profile.html` rendering `{{ user.fullName }}` and a mobile app that reads the API.',
         question: 'What happens to the profile page after this PR?', options: ['It renders an empty name', 'It still works, because JavaScript renames keys automatically', 'It throws at build time'], answer: 0 },
       { text: 'The template reads a key that no longer exists and shows nothing. The mobile app is worse: you cannot update installed clients at the same time.',
@@ -1011,7 +1031,7 @@ Write comments that are specific (quote the line), explain the consequence ("pag
         return stats;
       }
     `,
-    hints: ['Check the file headers before the single-character prefixes.'],
+    hints: ['Check the file headers before the single-character prefixes.', "Split on `\\n`. `+++ ` counts a file, `--- ` is skipped, and only then do `+` and `-` count added and removed lines; anything else is context."],
     explanation: 'The order of checks matters because `"+++ "` also starts with `+`. A line count is a quick first read of a PR: a "small fix" with 400 added lines deserves a question before you start.',
     skills: ['version-control'],
   }),

@@ -37,7 +37,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
         'Math.floor((ms % 3600000) / 60000)',
         'Math.floor(ms / 60000)',
         'ms % 60000',
-        'Math.floor(ms / 3600000)',
+        'Math.round((ms % 3600000) / 60000)',
       ],
       answer: 0,
       skills: ['durations'],
@@ -77,6 +77,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               };
             }
           `,
+          nudge: "Peel off the largest unit first, and keep only what is left for the smaller units.",
           hint: 'Divide for hours; use % to get what remains before computing the next unit.',
           why: 'Each field is a floor-divide of what the bigger units left behind. The 59999 case pins the flooring contract: 59.999 seconds is still 59 whole seconds — sub-second milliseconds are dropped, never rounded up.',
         },
@@ -93,6 +94,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return hours * 3600000 + minutes * 60000 + seconds * 1000;
             }
           `,
+          nudge: "This undoes durationParts: convert each unit to milliseconds and add them.",
           hint: 'Multiply each part by its unit in ms and sum.',
           why: 'This is the inverse of durationParts: scale each unit to milliseconds and add. Round-tripping parts → ms → parts is a quick self-test for divmod code, and the 24-hour case shows durations are free to exceed a day — they are lengths, not clock times.',
         },
@@ -111,6 +113,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return String(minutes).padStart(2, '0') + ':' + String(seconds).padStart(2, '0');
             }
           `,
+          nudge: "Minutes here are total minutes, not minutes past the hour, so 75 minutes shows as 75.",
           hint: 'Total minutes = floor(ms / 60000); seconds = floor of the remainder / 1000; pad both.',
           why: 'A track-timer display uses TOTAL minutes (no hour field), so this one deliberately skips the hour divmod level. padStart on both parts keeps the width fixed — 02:05, not 2:5 — which is what makes columns of times line up.',
         },
@@ -129,6 +132,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return hours + 'h ' + String(minutes).padStart(2, '0') + 'm';
             }
           `,
+          nudge: "Only the minutes get a leading zero; hours print as they are.",
           hint: 'Hours unpadded, minutes from the remainder, padded.',
           why: 'The exact "2h 05m" shape from this module\'s title: hours read naturally unpadded, while the minutes field is padded so 5 minutes reads 05m and cannot be mistaken for 50m when scanning. Note minutes come from the remainder — 7,500,000 ms is 125 total minutes but only 05 past the 2-hour mark.',
         },
@@ -149,6 +153,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return pad(hours) + ':' + pad(minutes) + ':' + pad(seconds);
             }
           `,
+          nudge: "Split the duration into hours, minutes and seconds first, then pad each to two digits.",
           hint: 'Three divmod levels, one little pad helper used three times.',
           why: 'Defining pad once and applying it to all three fields keeps the formatting rule in a single place. 3,661,000 ms decomposing to 01:01:01 is a handy self-check value — one hour, one minute, one second, each landing in its own field.',
         },
@@ -174,6 +179,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return parts.length ? parts.join(' ') : '0s';
             }
           `,
+          nudge: "Collect the units that are not zero, then join them. A zero duration needs its own case.",
           hint: 'Compute all three parts, push only the nonzero ones into an array, join with spaces — and handle the all-zero case.',
           why: 'Collecting parts in an array and joining handles the variable shape cleanly: no trailing-space trimming, no conditional separators. The 1h 5s case is why this approach beats string concatenation — the zero minutes vanish from the middle without special-casing. The empty-array fallback keeps 0 ms from rendering as an empty string.',
         },
@@ -192,6 +198,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return days + 'd ' + hours + 'h';
             }
           `,
+          nudge: "Peel off whole days first, then whole hours from what is left.",
           hint: 'Same divmod ladder, one rung higher: days first, then leftover hours.',
           why: 'The divmod pattern scales upward unchanged: divide by a day for the big unit, the remainder divided by an hour for the small one. Delivery estimates and SLA timers use exactly this shape — minutes and seconds would be noise at this magnitude.',
         },
@@ -213,6 +220,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
               return Math.min(100, Math.max(0, raw));
             }
           `,
+          nudge: "Work out how much of the window has passed against its whole length; now may be before the start or after the end.",
           hint: 'elapsed / total × 100 — then clamp, because now may fall outside the window.',
           why: 'Progress is the ratio of two durations: elapsed (now − start) over total (end − start). Clamping matters because real "now" values do wander outside the window — a progress bar should sit at 0% before the start and pin at 100% after the end, never at −50% or 150%. The injected now keeps every case reproducible.',
         },
@@ -229,7 +237,7 @@ Line by line: dividing by 3,600,000 (an hour) and flooring gives whole hours. \`
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // divmod: divide for the unit, % for what remains\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -364,6 +372,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return Number(m[1]) * 60000 + seconds * 1000;
             }
           `,
+          nudge: "Validate before you convert: the exact shape first, then the range of each field.",
           hint: 'Anchor a two-group regex, then range-check the seconds — 65 seconds is not a valid clock reading.',
           why: 'The regex enforces SHAPE (two digits, colon, two digits) but not MEANING — 02:65 matches the shape while being nonsense. Validated parsing always has those two layers: syntactic match, then semantic range check. Returning null for both failure kinds gives callers one simple contract.',
         },
@@ -386,6 +395,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return Number(m[1]) * 3600000 + minutes * 60000 + seconds * 1000;
             }
           `,
+          nudge: "Like parseClock with one more field. Hours have no upper limit here; minutes and seconds do.",
           hint: 'Three captures, two range checks (hours may exceed 23 for long durations).',
           why: 'Same shape-then-range pattern with one more field. Hours are deliberately NOT capped at 23: this parses a duration, not a time of day, and a 30-hour render job is legal. Knowing which fields have semantic caps is part of the contract you are implementing.',
         },
@@ -406,6 +416,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return Number(m[1] ?? 0) * 3600000 + Number(m[2] ?? 0) * 60000;
             }
           `,
+          nudge: "Both parts are optional, but not both at once, and nothing else may appear in the string.",
           hint: 'Two optional anchored groups; reject the case where BOTH are missing.',
           why: 'Optional groups make both units independent, but they also make the empty string match the regex — every part is allowed to be absent. The explicit both-undefined check closes that hole. Defaulting the captured strings with ?? 0 before Number keeps the arithmetic NaN-free when only one unit appears.',
         },
@@ -426,6 +437,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return d * 86400000 + h * 3600000 + min * 60000 + s * 1000;
             }
           `,
+          nudge: "One anchored pattern with an optional group per unit, in d-h-m-s order, rejecting the empty match.",
           hint: "Extend the optional-group chain to four units; m.slice(1) gives just the captures for an 'all missing?' check.",
           why: "Four optional groups scale the two-group pattern without new ideas; slice(1).every(...) generalizes the both-undefined check so adding units later stays cheap. Note '90s' is fine — units are optional and values are unbounded, so 90 seconds never needed to be written as 1m30s.",
         },
@@ -442,6 +454,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return Math.max(0, Date.parse(deadlineIso) - Date.parse(nowIso));
             }
           `,
+          nudge: "Remaining time is deadline minus now; a deadline in the past has nothing left, not a negative amount.",
           hint: 'deadline − now, wrapped in Math.max(0, ...).',
           why: 'A countdown is one subtraction, and the clamp encodes a UI truth: once the deadline passes there is nothing left to count, so the timer rests at zero rather than counting up negatively. Injecting now keeps the function pure — the tests pin both instants and never flake.',
         },
@@ -459,6 +472,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return Math.ceil(left / 60000);
             }
           `,
+          nudge: "A countdown should not show 0 minutes while seconds remain. Which rounding direction keeps that promise?",
           hint: 'Clamp first, then divide by 60000 and CEIL — think about what "1 minute left" should promise.',
           why: 'Countdowns ceil where elapsed-time displays floor: with 90 seconds left, "1 minute remaining" would promise less time than the user actually has, and a checkout that cuts off early feels broken. Ceiling errs on the side of the promise still being true. Clamping before dividing keeps expired deadlines at 0 instead of ceiling a negative.',
         },
@@ -480,6 +494,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return pad(hours) + ':' + pad(minutes) + ':' + pad(seconds);
             }
           `,
+          nudge: "Combine two earlier pieces: clamp the remaining time, then format it as HH:MM:SS.",
           hint: 'msUntil-style clamp, then the HH:MM:SS divmod from the previous lesson.',
           why: 'This composes the lesson pair: clamped subtraction produces a duration, divmod renders it. The 24:00:00 case pins that hours are TOTAL hours of a duration, not a wall clock — a countdown to tomorrow legitimately reads 24, which toISOString-style formatting could never express.',
         },
@@ -500,6 +515,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
               return 'days';
             }
           `,
+          nudge: "Pick the unit by size, checking the smallest threshold first.",
           hint: 'A ladder of < checks against the three unit thresholds, smallest first.',
           why: 'Relative time keeps one significant unit: "92 minutes ago" is technically true but "1 hour ago" is how people read time. The ascending threshold ladder returns at the first bracket that fits, and ordering the checks smallest-first means each line only needs an upper bound.',
         },
@@ -516,7 +532,7 @@ A **countdown** is subtraction: \`Date.parse(deadline) - Date.parse(now)\`, clam
           reviewOf: p.reviewOf,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here — now (when needed) is injected, never read from the clock\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

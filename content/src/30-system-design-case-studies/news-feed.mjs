@@ -64,7 +64,7 @@ Line by line: both inputs are already sorted newest first, so the newest remaini
         '30 million timeline inserts for a single post, and followers see it with a long delay',
         'One insert, because the post is stored once',
         '30 million reads every time any follower opens the app',
-        'Nothing extra; fan-out cost is independent of follower count',
+        'Nothing extra; fan-out cost is independent of follower count, so the post lands instantly',
       ],
       answer: 0,
       hints: ['Push copies the post into every follower\'s timeline.'],
@@ -87,7 +87,7 @@ Line by line: both inputs are already sorted newest first, so the newest remaini
       prompt: 'Which situation favors fan-out on read (pull) over fan-out on write (push)?',
       options: [
         'An author with millions of followers, most of whom rarely open the app',
-        'A user who follows 300 accounts and opens the app 20 times a day',
+        'A user who follows 300 accounts and opens the app about 20 times every day',
         'A system where timeline reads must be a single key lookup',
         'Accounts with fewer than 100 followers',
       ],
@@ -387,7 +387,7 @@ On the wire the cursor is **opaque**: base64url of \`ts:id\`, so clients pass it
       prompt: 'A client reads page 1 of a feed with `offset=0&limit=20`. Five new posts arrive, then it requests `offset=20&limit=20`. What does it see?',
       options: [
         'The last 5 posts of page 1 again, because every older post shifted down by 5',
-        'Exactly the next 20 posts, with nothing repeated',
+        'Exactly the next 20 posts with nothing repeated, because offsets stay stable over time',
         'The 5 new posts',
         'An error',
       ],
@@ -403,7 +403,7 @@ On the wire the cursor is **opaque**: base64url of \`ts:id\`, so clients pass it
       options: [
         'Read their pushed timeline plus recent posts from 3 celebrity lists, then merge',
         'Fetch 403 author lists and merge them',
-        'Read only the pushed timeline; celebrity posts never appear',
+        'Read only the pushed timeline; celebrity posts are skipped for this user entirely',
         'Ask each celebrity\'s followers for a copy',
       ],
       answer: 0,
@@ -564,6 +564,7 @@ On the wire the cursor is **opaque**: base64url of \`ts:id\`, so clients pass it
       tests: [
         t('celebrities are pulled, others pushed', "assert.equal(typeof mod.createHybridFeed, 'function', 'export createHybridFeed'); const f = mod.createHybridFeed({ threshold: 2 }); f.follow('u1', 'star'); f.follow('u2', 'star'); f.follow('u1', 'ana'); assert.equal(f.post({ id: 1, author: 'star', ts: 10 }), 0, 'star has 2 followers: no push'); assert.equal(f.post({ id: 2, author: 'ana', ts: 20 }), 1); assert.equal(f.post({ id: 3, author: 'star', ts: 30 }), 0); assert.deepStrictEqual(f.timeline('u1', 10).map((p) => p.id), [3, 2, 1]); assert.deepStrictEqual(f.timeline('u2', 10).map((p) => p.id), [3, 1]); assert.deepStrictEqual(f.timeline('u2', 1).map((p) => p.id), [3]);"),
         t('an author who becomes a celebrity is not duplicated', "const f = mod.createHybridFeed({ threshold: 2 }); f.follow('u1', 'rising'); assert.equal(f.post({ id: 1, author: 'rising', ts: 10 }), 1, 'pushed while small'); f.follow('u2', 'rising'); assert.equal(f.post({ id: 2, author: 'rising', ts: 20 }), 0); assert.deepStrictEqual(f.timeline('u1', 10).map((p) => p.id), [2, 1], 'post 1 arrives by push and by pull but appears once'); f.follow('u1', 'rising'); assert.equal(f.post({ id: 3, author: 'rising', ts: 30 }), 0, 'follow is idempotent');"),
+        t("ties broken by id, newest first, limit applied", "const f = mod.createHybridFeed({ threshold: 5 }); f.follow('u', 'a'); f.follow('u', 'b'); assert.equal(f.post({ id: 1, author: 'a', ts: 5 }), 1); f.post({ id: 3, author: 'b', ts: 5 }); f.post({ id: 2, author: 'a', ts: 7 }); f.post({ id: 4, author: 'a', ts: 1 }); assert.deepStrictEqual(f.timeline('u', 3).map((p) => p.id), [2, 3, 1]); assert.deepStrictEqual(f.timeline('nobody', 3), []); assert.deepStrictEqual(f.timeline('u', 1)[0], { id: 2, author: 'a', ts: 7 });"),
       ],
       hints: [
         'Keep followers (author -> Set), following (user -> Set), own lists and pushed timelines.',
@@ -624,7 +625,7 @@ On the wire the cursor is **opaque**: base64url of \`ts:id\`, so clients pass it
           });
         }
       `,
-      hints: ['A Set of ids you have already kept.'],
+      hints: ['A Set of ids you have already kept.', "Use items.filter: keep an item only when its id is not in the Set yet, and add the id as you keep it, so later copies are dropped."],
       skills: ['data-transformation', 'idempotency'],
       explanation:
         'Whenever data reaches a reader through two paths (push and pull, a retry and the original, a repost and the post), dedupe by a stable id. Keeping the first occurrence preserves the merged order.',
@@ -745,7 +746,7 @@ On the wire the cursor is **opaque**: base64url of \`ts:id\`, so clients pass it
           return { items, next: merged.length > limit ? { ts: last.ts, id: last.id } : null };
         }
       `,
-      hints: ['Merge (flat + sort is fine here), dedupe, filter by cursor, slice.'],
+      hints: ['Merge (flat + sort is fine here), dedupe, filter by cursor, slice.', "An item is after the cursor when its ts is smaller, or its ts is equal and its id is smaller. next is only non-null when the filtered list is longer than limit."],
       skills: ['pagination', 'data-transformation'],
       explanation:
         'Shard fan-out for search and feed reads is the same problem: several sorted sources, one page, a cursor that must stay valid. Deduping before applying the cursor ensures a duplicate on another shard cannot reappear on a later page.',

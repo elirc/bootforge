@@ -57,7 +57,7 @@ Line 1: only safe reads are cached; a POST response is never reused for someone 
         'Cache it for 60 seconds and serve it to anyone requesting `/me`',
         'Pass it through without storing it; only the user\'s own browser may cache it for 60 seconds',
         'Cache it, but only for users in the same region',
-        'Reject the response, because private responses cannot have max-age',
+        'Reject the response entirely, because a response marked private is never allowed to carry max-age',
       ],
       answer: 1,
       skills: [SD, 'caching'],
@@ -488,7 +488,7 @@ Line 1: only safe reads are cached; a POST response is never reused for someone 
       `,
       skills: [SD, 'caching'],
       reviewOf: 'http-rest/rest-and-urls/systems-view/edge-cache',
-      hints: ['Order the checks: method first, then existence, then freshness.'],
+      hints: ["Some requests never use the cache at all. Decide those first, before looking at the entry.", 'Order the checks: method first, then existence, then freshness.'],
       explanation:
         'Every cache, from a browser to a CDN, runs this decision on each request. Writes bypass the cache because their responses are specific to that call. A missing or expired entry both lead to the origin, but CDNs report them differently in logs because a high EXPIRED rate suggests TTLs are too short, while a high MISS rate suggests keys are too fragmented.',
     }),

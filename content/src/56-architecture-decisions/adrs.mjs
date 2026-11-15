@@ -232,11 +232,11 @@ Line by line: the title line comes first, followed by a blank line. The date is 
     prompt: 'Invoices are rendered to PDF inside the request. At month end, 40,000 invoices are generated in two hours and API p99 latency triples. Draft the ADR section by section.',
     steps: [
       { text: '**Context** first, with numbers: "PDF rendering takes 4-20 s per invoice and runs on request threads. At month end we render about 40,000 in two hours; API p99 rises from 300 ms to 900 ms."',
-        question: 'What is the right shape for the Decision section?', options: ['"Render PDFs in a background worker pool fed by a jobs table; the API returns 202 with a status link."', '"Make PDFs faster."', '"We will consider several options for PDFs."'], answer: 0 },
+        question: 'What is the right shape for the Decision section?', options: ['"Render PDFs in a background worker pool fed by a jobs table; the API returns 202 with a status link."', '"Make PDFs faster."', '"We will consider several options for PDF generation and pick the best one once the team has more data."'], answer: 0 },
       { text: '**Decision**: a concrete, testable statement. Then **Consequences**, both directions.',
-        question: 'Which consequence must be in the list for the ADR to be honest?', options: ['Invoices are no longer available instantly; the UI shows "generating" and users may wait a minute at month end', 'Everything gets faster with no downsides', 'The database will be replaced'], answer: 0 },
+        question: 'Which consequence must be in the list for the ADR to be honest?', options: ['Invoices are no longer available instantly; the UI shows "generating" and users may wait a minute at month end', 'Everything gets faster with no downsides, because the queue absorbs the load and the API servers no longer render PDFs', 'The database will be replaced'], answer: 0 },
       { text: 'Good consequences: API latency is isolated from PDF load, workers scale on queue depth, retries are safe with an idempotency key per invoice. Bad ones: eventual availability of PDFs, a new worker deployment to operate, and a status UI to build.',
-        question: 'What belongs in Alternatives?', options: ['Bigger API servers; a third-party PDF service; pre-rendering at invoice creation, each with why not', 'Only the chosen option', 'A list of programming languages'], answer: 0 },
+        question: 'What belongs in Alternatives?', options: ['Bigger API servers; a third-party PDF service; pre-rendering at invoice creation, each with why not', 'Only the chosen option, described in enough detail that a new team member could implement it alone', 'A list of programming languages'], answer: 0 },
       { text: 'Alternatives, written fairly: bigger servers (cheap now, does not isolate latency), a PDF vendor (less code, adds data residency questions), pre-rendering (wasteful for invoices never downloaded). Close with a **revisit trigger**: "revisit if month-end queue wait exceeds 15 minutes." Status: accepted.' },
     ],
     hints: ['Numbers in the context, both directions in the consequences.'],
@@ -335,7 +335,7 @@ Line by line: the title line comes first, followed by a blank line. The date is 
         return { current: cur ? null : chain[chain.length - 1], chain };
       }
     `,
-    hints: ['The loop ends either by falling off the chain (cur is undefined) or by revisiting an id.'],
+    hints: ['The loop ends either by falling off the chain (cur is undefined) or by revisiting an id.', "Sort the ADRs on the topic by id and start at the first. Push each id to `chain`; follow `supersededBy` through a map of ids; if the next id is already in `chain`, it is a cycle and `current` is `null`."],
     explanation: 'Queue resolves 1 → 4. Search returns ADR 2 alone, because nothing links 2 to 5: the chain cannot see the second accepted ADR, which is exactly why the linter flags two accepted ADRs on a topic. The cache cycle returns `current: null`, an honest "no current decision" instead of an infinite loop.',
     skills: ['architecture-decisions'],
     reviewOf: ref(M, 'writing-adrs', 'decisions-in-force'),
@@ -401,6 +401,7 @@ Line by line: the title line comes first, followed by a blank line. The date is 
         assert.strictEqual(out.split('\\n')[3], 'Date: 2025-12-31');
         assert.ok(out.endsWith('## Consequences\\n- none\\n\\n## Alternatives considered\\n- none'), 'empty lists render as - none');
         assert.ok(!out.endsWith('\\n'), 'no trailing newline');`),
+      { name: "both supersede links, a zero-padded date, no trailing newline", code: "assert.equal(typeof mod.renderAdr, 'function', 'export a function named renderAdr');\nconst out = mod.renderAdr({ id: 4, title: 'Split the read model', status: 'superseded', supersedes: 2, supersededBy: 9, date: 20260305, context: 'Reports slow down checkout.', decision: 'Serve reports from a replica.', consequences: ['Reports lag by seconds'], alternatives: ['Cache reports', 'Bigger primary'] });\nassert.strictEqual(out, ['# ADR 4: Split the read model', '', 'Status: superseded (supersedes ADR 2) (superseded by ADR 9)', 'Date: 2026-03-05', '', '## Context', 'Reports slow down checkout.', '', '## Decision', 'Serve reports from a replica.', '', '## Consequences', '- Reports lag by seconds', '', '## Alternatives considered', '- Cache reports', '- Bigger primary'].join('\\n'));" },
     ],
     hints: ['Build an array of lines and join once at the end.', 'Slice the date string at 4, 6 and 8.', 'Use concatenation, not template literals, so backticks in titles stay plain text.'],
     explanation: 'Treating the ADR as data and rendering it with a fixed template is what lets a team lint, index and search its decision log. Slicing the numeric date avoids timezone surprises, and an explicit `- none` makes "we considered no alternatives" visible instead of silently empty, which reviewers should question.',
@@ -621,11 +622,11 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
     prompt: 'ADR 12 (accepted last year): "Keep one modular monolith. Revisit when deploy queue time exceeds 30 minutes or three teams block each other weekly." This quarter: four teams, deploys queue for 45 minutes. The interviewer asks: "Was the original decision wrong?"',
     steps: [
       { text: 'Separate the decision from its outcome. Last year there were two teams and 10-minute deploys; the ADR recorded exactly when to revisit.',
-        question: 'How should you judge the original decision?', options: ['Against what was known then: it was reasonable, and its trigger is doing its job now', 'By today\'s outcome: deploys are slow, so it was wrong', 'It cannot be judged'], answer: 0 },
+        question: 'How should you judge the original decision?', options: ['Against what was known then: it was reasonable, and its trigger is doing its job now', 'By today\'s outcome: deploys are slow now, so the original decision was simply the wrong one', 'It cannot be judged'], answer: 0 },
       { text: 'The trigger fired, which is the decision working as designed. Next, gather evidence for the new decision rather than assuming the answer is "microservices".',
         question: 'What should you check first?', options: ['Whether the queue time comes from build/test slowness or from teams coupling through shared modules', 'Which service mesh to adopt', 'How many microservices competitors run'], answer: 0 },
       { text: 'If the build is just slow, caching and parallel tests may fix it in weeks. If teams genuinely collide in shared modules, the extraction-candidate analysis from the boundaries module picks the first seam.',
-        question: 'How is the new decision recorded?', options: ['A new ADR that supersedes ADR 12, with current numbers and the chosen first extraction', 'Edit ADR 12 to say it was a mistake', 'No record; just start splitting'], answer: 0 },
+        question: 'How is the new decision recorded?', options: ['A new ADR that supersedes ADR 12, with current numbers and the chosen first extraction', 'Edit ADR 12 in place to say it was a mistake, so nobody follows the old reasoning again', 'No record; just start splitting'], answer: 0 },
       { text: 'Write ADR 19, superseding ADR 12: context with today\'s numbers, the options (faster pipeline, extract notifications first, extract billing), the decision, and a new trigger. Saying "the trigger fired, so we re-decided with new evidence" is the senior answer to "were you wrong?"' },
     ],
     hints: ['Judge decisions by the information available when they were made.'],
@@ -645,6 +646,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
           { name: 'no deep imports', metric: 'deepImports', op: '==', threshold: 0 }, { name: 'error budget', metric: 'errorRate', op: '<', threshold: 0.01 },
           { name: 'coverage', metric: 'coveragePct', op: '>=', threshold: 80 }]],
       [{ x: 5 }, [{ name: 'boundary', metric: 'x', op: '<=', threshold: 5 }, { name: 'strict', metric: 'x', op: '<', threshold: 5 }, { name: 'min', metric: 'x', op: '>', threshold: 4 }]],
+      [{"errors":0,"p95":200},[{"name":"no errors","metric":"errors","op":"==","threshold":0},{"name":"p95 under 200","metric":"p95","op":"<","threshold":200},{"name":"p95 at most 200","metric":"p95","op":"<=","threshold":200},{"name":"uptime","metric":"uptime","op":">=","threshold":99.9}]],
     ].map((args) => ({ args, expect: fitnessRef(...args) })),
     starter: S('fitnessReport(metrics, fns)'),
     solution: code`
@@ -662,7 +664,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
         return { results, failing: results.filter((r) => !r.pass).map((r) => r.name) };
       }
     `,
-    hints: ['A lookup table from operator to comparison keeps it short.'],
+    hints: ['A lookup table from operator to comparison keeps it short.', "Check `metrics[f.metric] === undefined` before comparing, so a metric whose value is `0` still counts as present."],
     explanation: 'Search latency (340 against 300) and deep imports fail, and coverage fails because nobody reports it, which is deliberate: an unmeasured fitness function is a failing one. The boundary case shows why the operator matters: 5 passes `<= 5` and fails `< 5`.',
     skills: ['architecture-decisions'],
     reviewOf: ref(M, 'defending-decisions', 'decision-review'),
@@ -679,6 +681,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
         { id: 8, status: 'accepted', revisitWhen: { metric: 'vendorBill', op: '>', value: 20000 } }],
         { deployQueueMin: 45, jobsPerSec: 500 }],
       [[{ id: 1, status: 'accepted', revisitWhen: { metric: 'm', op: '<', value: 1 } }], { m: 1 }],
+      [[{"id":12,"status":"accepted","revisitWhen":{"metric":"qps","op":">=","value":500}},{"id":3,"status":"accepted","revisitWhen":{"metric":"qps","op":">","value":500}},{"id":7,"status":"superseded","revisitWhen":{"metric":"qps","op":">=","value":1}},{"id":5,"status":"accepted","revisitWhen":null},{"id":1,"status":"accepted","revisitWhen":{"metric":"missing","op":"<","value":10}},{"id":2,"status":"accepted","revisitWhen":{"metric":"errors","op":"==","value":0}}],{"qps":500,"errors":0}],
     ].map((args) => ({ args, expect: revisitRef(...args) })),
     starter: S('revisitDue(adrs, metrics)'),
     solution: code`
@@ -695,7 +698,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
           .map((a) => ({ id: a.id, metric: a.revisitWhen.metric, actual: metrics[a.revisitWhen.metric] }));
       }
     `,
-    hints: ['Filter by status first, then by the trigger.'],
+    hints: ['Filter by status first, then by the trigger.', "Skip ADRs whose `revisitWhen` is `null` and those whose metric is missing, then sort a copy by `id` before mapping to `{ id, metric, actual }`."],
     explanation: 'The jobs-per-second trigger fires exactly at 500 because it is `>=`, and the deploy queue trigger fires at 45 minutes. Superseded ADRs are history and never trigger. A missing vendor-bill metric does not trigger, which is the opposite of fitness functions: a trigger reopens a decision, so it should fire only on evidence.',
     skills: ['architecture-decisions'],
   }),
@@ -905,6 +908,7 @@ Line by line: a lookup table maps each operator symbol to a comparison, so the c
           { id: 3, action: 'review-soon', doorType: 'two-way', reasons: ['stale: 500 days'] },
           { id: 11, action: 'ok', doorType: 'two-way', reasons: [] },
         ]);`),
+      { name: "boundaries: age equal to the interval, door scores of 5, skipped statuses", code: "assert.equal(typeof mod.decisionReview, 'function', 'export a function named decisionReview');\nconst adrs = [\n  { id: 2, status: 'accepted', acceptedOn: 100, reviewEveryDays: 200, revisitWhen: null, fitness: [], reversibility: { dataMigrated: true, weeksToUndo: 12 } },\n  { id: 1, status: 'accepted', acceptedOn: 99, reviewEveryDays: 200, revisitWhen: null, fitness: [], reversibility: { vendorLockIn: true, teamRetrained: true, weeksToUndo: 4 } },\n  { id: 4, status: 'accepted', acceptedOn: 300, reviewEveryDays: 10, revisitWhen: { metric: 'qps', op: '>', value: 100 }, fitness: [], reversibility: { weeksToUndo: 13 } },\n  { id: 3, status: 'accepted', acceptedOn: 300, reviewEveryDays: 10, revisitWhen: null, fitness: [], reversibility: { externalContracts: true, vendorLockIn: true, weeksToUndo: 0 } },\n  { id: 9, status: 'proposed', acceptedOn: 0, reviewEveryDays: 1, revisitWhen: { metric: 'qps', op: '>', value: 0 }, fitness: [], reversibility: { weeksToUndo: 0 } },\n];\nassert.deepStrictEqual(mod.decisionReview(adrs, { qps: 100 }, 300), [\n  { id: 1, action: 'review-soon', doorType: 'two-way', reasons: ['stale: 201 days'] },\n  { id: 2, action: 'ok', doorType: 'one-way', reasons: [] },\n  { id: 3, action: 'ok', doorType: 'one-way', reasons: [] },\n  { id: 4, action: 'ok', doorType: 'two-way', reasons: [] },\n]);" },
     ],
     hints: ['Decide whether the ADR is urgent before adding the staleness reason.', 'Superseded ADRs are skipped entirely.', 'Sort with three keys: action rank, door type, id.'],
     explanation: 'The tenancy ADR comes first: a fitness function is failing on a one-way-door decision, the combination that most deserves attention. The queue ADR\'s trigger fired, so it is also due. A stale but healthy decision only needs a calendar review. Missing metrics behave differently by design: they cannot fire a trigger, but they fail a fitness function. This report is what a quarterly architecture review looks like when decisions are data.',

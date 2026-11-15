@@ -8,6 +8,7 @@ import practiceLab from './59-security-architecture/practice-lab.mjs';
 export default {
   id: 'security-architecture',
   order: 59,
+  strict: true,
   track: 'architecture',
   title: 'Security Architecture for Design Interviews',
   description:

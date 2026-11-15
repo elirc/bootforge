@@ -58,9 +58,9 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       prompt: 'Why map DTOs to view models at the fetch boundary instead of using API objects directly in components?',
       options: [
         'JSON objects are read-only',
-        'Null handling and renaming happen once, and components get UI-shaped data',
+        'Nulls and renames are handled once; an API change touches one mapper',
         'DTOs are slower to render',
-        'TypeScript cannot type snake_case keys, so raw DTO fields reach components as `any`',
+        'React cannot render snake_case fields, so every field has to be renamed before use',
       ],
       answer: 1,
       explanation:
@@ -77,7 +77,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       ],
       answer: 1,
       explanation:
-        '`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. `dto.company.name || "—"` crashes on null; `dto.company && dto.company.name` evaluates to null (not a string) with no fallback; `dto.company!.name` ASSERTS non-null — lying to the compiler and keeping the runtime crash.',
+        '`?.` short-circuits to undefined when company is null; `??` then supplies the fallback. Option 1 crashes on null; option 3 evaluates to null (not a string) with no fallback; option 4 (`!`) ASSERTS non-null — lying to the compiler and keeping the runtime crash.',
     }),
     outputEx({
       slug: 'output-mapper-boundary',
@@ -175,7 +175,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           };
         }
       `,
-      hints: ['Three ?? decisions and one trim; the VM type makes every field non-null.'],
+      hints: ["Every nullable DTO field needs a decision; the view model has no nulls.", 'Three ?? decisions and one trim; the VM type makes every field non-null.'],
       explanation:
         'Each nullable wire field gets exactly one resolution rule, encoded in the mapper and in the VM type (no `| null` anywhere). The trim handles the composed-name edge: `"Bo " → "Bo"`. Downstream code reads `user.fullName` with zero defensiveness.',
     }),
@@ -405,6 +405,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
             }
           `,
           hint: 'Resolve the effective cents first; onSale needs BOTH conditions (a "sale" at full price is not on sale).',
+          hint2: "const cents = dto.sale_price_cents ?? dto.price_cents; const onSale = dto.sale_price_cents !== null && dto.sale_price_cents < dto.price_cents;",
           why: 'The mapper computes PRESENTATION facts (displayPrice, onSale) the server never sent — deriving them here, once, means product cards, carts, and search hits all agree on what "on sale" means. The equal-price case is the detail reviewers catch.',
         },
         {
@@ -424,6 +425,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
               args: [{ order_id: 'o2', lines: [], shipped_at: null }],
               expect: { id: 'o2', itemCount: 0, totalCents: 0, status: 'processing' },
             },
+            { args: [{ order_id: 'o2', lines: [], shipped_at: null }], expect: {"id":"o2","itemCount":0,"totalCents":0,"status":"processing"}, label: "no lines, not shipped" },
           ],
           sol: code`
             interface OrderDto {
@@ -455,6 +457,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
             }
           `,
           hint: 'One loop accumulates both sums; the status is a null-check turned into a literal union.',
+          hint2: "itemCount = sum of qty, totalCents = sum of qty * unit_cents, status = dto.shipped_at !== null ? 'shipped' : 'processing'.",
           why: 'Aggregating nested lines into VM scalars is the most common mapper job after null-resolution. Converting `shipped_at: string | null` into a two-member status union upgrades a "stringly" nullable into a type the UI can switch on exhaustively.',
         },
         {
@@ -484,6 +487,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
               };
             }
           `,
+          nudge: "author_name and edited can both be null; decide what the view shows in each case.",
           hint: "`edited === true` — a nullable boolean has THREE states, and null must not count as edited.",
           why: '`boolean | null` is a three-state trap: `if (dto.edited)` and `if (!dto.edited)` both lie about null. The explicit `=== true` encodes the decision "unknown means not edited" visibly, which is exactly the kind of call that belongs at the mapping boundary.',
         },
@@ -498,7 +502,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           difficulty: 2,
           starter: `export function ${p.fn}(dto) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -521,6 +525,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           expect: { byId: { a: { id: 'a', v: 9 } }, allIds: ['a'] },
           freshRef: 0,
         },
+        { args: [{ byId: { a: { id: 'a', v: 1 }, b: { id: 'b', v: 2 } }, allIds: ['a', 'b'] }, { id: 'a', v: 9 }], expect: {"byId":{"a":{"id":"a","v":9},"b":{"id":"b","v":2}},"allIds":["a","b"]}, label: "an existing id is replaced, not appended" },
       ],
       difficulty: 2,
       starter: code`
@@ -572,6 +577,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           args: [{ byId: { a: { id: 'a' } }, allIds: ['a'] }, 'ghost'],
           expect: { byId: { a: { id: 'a' } }, allIds: ['a'] },
         },
+        { args: [{ byId: { a: { id: 'a' } }, allIds: ['a'] }, 'zzz'], expect: {"byId":{"a":{"id":"a"}},"allIds":["a"]}, label: "absent id leaves an equal store" },
       ],
       difficulty: 2,
       starter: code`
@@ -591,7 +597,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           return { byId: rest, allIds: store.allIds.filter((x) => x !== id) };
         }
       `,
-      hints: ['Computed destructuring drops the key; filter drops the id.'],
+      hints: ['Computed destructuring drops the key; filter drops the id.', "const { [id]: _removed, ...byId } = store.byId; return { byId, allIds: store.allIds.filter((x) => x !== id) };"],
       explanation:
         'Both halves of the normalized shape must change together — forget allIds and denormalize resurrects a ghost (or your defensive filter hides the bug). Pairing the two removals in one named function is how you make that impossible to forget.',
     }),
@@ -642,13 +648,13 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       prompt: 'When does normalizing (byId/allIds) beat keeping a plain array in state?',
       options: [
         'Always — arrays are legacy',
-        'When items are often looked up, updated, or cross-referenced by id',
-        'When the list is long, since React diffs a plain array in O(n²)',
+        'When items are often looked up or updated by id',
+        'Only for more than 1000 items, since smaller arrays are always faster to scan',
         'When the API returns XML',
       ],
       answer: 1,
       explanation:
-        'With a plain array, every edit by id starts with an O(n) `find`. A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.',
+        'A chat with incoming edits-by-id, entities referenced from several lists, or frequent single-item patches: byId turns each `find` into a key lookup and each update into `{ ...byId, [id]: next }`. For a small read-only list, the plain array is simpler and just fine — normalize when access patterns demand it.',
     }),
     tsPureFnEx({
       slug: 'merge-pages',
@@ -675,6 +681,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           ],
           expect: { items: ['a'], page: 1, totalPages: 1, totalItems: 1 },
         },
+        { args: [{ items: [], page: 0, totalPages: 2, totalItems: 3 }, { items: ['a', 'b'], page: 1, totalPages: 2, totalItems: 4 }], expect: {"items":["a","b"],"page":1,"totalPages":2,"totalItems":4}, label: "envelope comes from the newer page" },
       ],
       difficulty: 2,
       starter: code`
@@ -691,7 +698,7 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
           return { ...page, items: [...acc.items, ...page.items] };
         }
       `,
-      hints: ['Spread the NEW page for the envelope, concatenate the item arrays.'],
+      hints: ['Spread the NEW page for the envelope, concatenate the item arrays.', "return { ...page, items: [...acc.items, ...page.items] };"],
       explanation:
         'Infinite scroll is a fold over appendPage: each response extends items while the envelope tracks the frontier. Spreading the NEWER page first makes the metadata rule (latest wins) fall out of spread order. Pair with uniqueBy when the server may resend boundary rows.',
     }),
@@ -729,14 +736,14 @@ Lists keyed by id beat arrays for lookup-heavy state. The **normalized** shape i
       slug: 'quiz-unknown-boundary',
       prompt: 'Some teams type raw fetch results as `unknown` (not the DTO interface) and validate before mapping. What does `unknown` buy over trusting the DTO type?',
       options: [
-        'Nothing: both `unknown` and the DTO type allow property access without a check',
-        'The compiler forces a runtime check before any property access',
+        'Nothing — they are equivalent',
+        'The compiler forces a runtime check before any property is read',
         'unknown is faster to parse',
-        '`unknown` makes `res.json()` validate the body against the DTO before returning it',
+        'It enables optional chaining on every property that the response might be missing',
       ],
       answer: 1,
       explanation:
-        'A DTO interface is a compile-time assumption, a promise the network never signed; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning "trust" into "verify". For graded exercises we trust the declared DTO; production boundaries increasingly verify.',
+        'A DTO interface is a compile-time assumption; the server can still send anything. Typing the response `unknown` makes property access illegal until you narrow (schema validation à la zod, or hand-written guards) — turning "trust" into "verify". For graded exercises we trust the declared DTO; production boundaries increasingly verify.',
     }),
     tsCodeEx({
       slug: 'api-payload-challenge',

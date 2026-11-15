@@ -896,7 +896,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'It returns `this`, which is `res`, so `.json(...)` is called on the same object and sets `body`. Now a different handler calls only `res.json({ ok: true })`.',
         question: 'What is `res.statusCode` afterwards?', options: ['200', '`undefined`', '201'], answer: 0 },
       { text: 'The recorder starts at 200, like Express, and `json` does not change it. Finally, a delete handler calls only `res.status(204)`.',
-        question: 'What is `res.body` afterwards?', options: ['`undefined`', '`{ ok: true }`', '`null`'], answer: 0 },
+        question: 'What is `res.body` afterwards?', options: ['`undefined`', '`{}`', '`null`'], answer: 0 },
       { text: 'Nothing called `json`, so `body` keeps its initial `undefined`. That is the course\'s 204 convention.\n\n| handler calls | statusCode | body |\n|---|---|---|\n| `status(201).json(x)` | 201 | x |\n| `json(x)` | 200 | x |\n| `status(204)` | 204 | undefined |\n\nThe tests only inspect these two fields after the handler runs.' },
     ],
     hints: ['`return this` is what makes chaining possible.'],
@@ -912,7 +912,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'Params always arrive as strings. Parse explicitly: `const n = Number.parseInt(req.params.n, 10);`.',
         question: 'For `GET /squares/abc`, what is `n`?', options: ['`NaN`', '`0`', '`"abc"`'], answer: 0 },
       { text: '`parseInt` gives `NaN` for garbage. Validate: if `Number.isNaN(n)`, respond 400 **and return**.',
-        question: 'What happens if you forget the `return`?', options: ['The success line runs and overwrites the 400', 'Nothing; responding ends the function, like `return` does'], answer: 0 },
+        question: 'What happens if you forget the `return`?', options: ['The success line runs and overwrites the 400', 'Nothing; the 400 is already sent'], answer: 0 },
       { text: 'Responding does not stop the function, so the `return` is essential. Final version:\n\n' + js(code`
         function getSquare(req, res) {
           const n = Number.parseInt(req.params.n, 10);
@@ -965,7 +965,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'Validation runs before any write, so a rejected request leaves the store untouched. Next, a valid body `{ name: "Grace" }` arrives and needs an id.',
         question: 'What should `nextId(store)` return?', options: ['`"4"`', '`"3"`', '`"2"`'], answer: 0 },
       { text: 'Max + 1 gives `"4"`. Size + 1 would give `"3"` and overwrite an existing user. Insert `{ id: "4", name: "Grace" }`.',
-        question: 'What does the 201 response body contain?', options: ['`{ data: { id: "4", name: "Grace" } }`', 'Every user in the store', '`{ data: { id: "3", name: "Grace" } }`'], answer: 0 },
+        question: 'What does the 201 response body contain?', options: ['`{ data: { id: "4", name: "Grace" } }`', 'Every user in the store', 'Nothing'], answer: 0 },
       { text: 'The response carries the created resource, including its new id, so the client can link to it.\n\n' + js(code`
         function create(store, req, res) {
           const name = req.body?.name;
@@ -987,7 +987,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: apply updates to the user `{ id: "1", name: "Ada", email: "ada@x.io" }`.',
     steps: [
       { text: 'A PATCH merges: `{ ...existing, ...req.body, id: existing.id }`. The body is `{ email: "ada@y.io" }`.',
-        question: 'What is the result?', options: ['`{ id: "1", name: "Ada", email: "ada@y.io" }`', '`{ id: "1", name: "Ada", email: "ada@x.io" }`'], answer: 0 },
+        question: 'What is the result?', options: ['`{ id: "1", name: "Ada", email: "ada@y.io" }`', '`{ id: "1", email: "ada@y.io" }`'], answer: 0 },
       { text: 'Only the email changed. A PUT replaces instead: `{ ...req.body, id: existing.id }`. The body is `{ name: "Ada L" }`.',
         question: 'What is the result of the PUT?', options: ['`{ name: "Ada L", id: "1" }`', '`{ id: "1", name: "Ada L", email: "ada@x.io" }`'], answer: 0 },
       { text: 'Fields not sent are gone, because PUT sends the full new state. Now a malicious PATCH body arrives: `{ id: "99", name: "Eve" }`.',
@@ -1010,11 +1010,11 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: wrap handlers so thrown errors become consistent responses.',
     steps: [
       { text: 'A handler throws `{ name: "NotFoundError", message: "todo 9 not found" }`. The wrapper catches it and looks up `err.name` in the table.',
-        question: 'What does the client receive?', options: ['404 with `{ error: { code: "NOT_FOUND", message: "todo 9 not found" } }`', '500 with a generic message', '404 with `{ error: { code: "NOT_FOUND", message: "resource not found" } }`'], answer: 0 },
+        question: 'What does the client receive?', options: ['404 with `{ error: { code: "NOT_FOUND", message: "todo 9 not found" } }`', '500 with a generic message', 'Nothing; the error crashes the process'], answer: 0 },
       { text: 'Known errors keep their message, because it was written for the client. Next, a handler hits a bug: `TypeError: Cannot read properties of undefined`.',
-        question: 'What does the client receive?', options: ['500 with a generic `"internal server error"` message', '500 with `"Cannot read properties of undefined"` as the message', '400'], answer: 0 },
-      { text: 'Unknown errors get `{ error: { code: "INTERNAL", message: "internal server error" } }`, and the details go to the logs. Last, the handler is `async` and **rejects** instead of throwing synchronously.',
-        question: 'What must the wrapper do to catch it?', options: ['`await` the handler inside `try`', 'Nothing different; `try` already catches rejections', 'Call the handler twice'], answer: 0 },
+        question: 'What does the client receive?', options: ['500 with `{ error: { code: "INTERNAL", message: "internal server error" } }`', '500 with the TypeError message', '400'], answer: 0 },
+      { text: 'Unknown errors get a generic message, and the details go to the logs. Last, the handler is `async` and **rejects** instead of throwing synchronously.',
+        question: 'What must the wrapper do to catch it?', options: ['`await` the handler inside `try`', 'Nothing different', 'Call the handler twice'], answer: 0 },
       { text: 'An async handler returns a promise, and its rejection only reaches `catch` if the wrapper awaits it:\n\n' + js(code`
         function withErrors(handler) {
           return async (req, res) => {
@@ -1036,7 +1036,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: trace `runChain([logger, authenticate], getProfile)` for a request with **no** Authorization header.',
     steps: [
       { text: '`logger` runs first. It pushes `"GET /profile"` to the log and calls `next()`, so its flag flips to true.',
-        question: 'What runs next?', options: ['`authenticate`', '`getProfile`', 'Nothing; the chain has ended'], answer: 0 },
+        question: 'What runs next?', options: ['`authenticate`', '`getProfile`', 'Nothing'], answer: 0 },
       { text: '`authenticate` finds no token, responds 401, and does **not** call `next`. Its flag stays false.',
         question: 'Does `getProfile` run?', options: ['No', 'Yes'], answer: 0 },
       { text: 'The chain stops as soon as a flag stays false, so the handler never runs and the 401 stands. The log does contain the request, because the logger ran first.',
@@ -1056,7 +1056,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
       { text: 'An unknown token means the caller is unidentified: 401, and the chain stops. Request B sends `Bearer t2`.',
         question: 'What does request B get?', options: ['403 from requireRole', '401 from authenticate', '200 from the handler'], answer: 0 },
       { text: '`authenticate` sets `req.user` to the viewer and calls `next()`. The role guard sees `"viewer"`, which is not allowed, and responds 403. Request C sends `Bearer t1`.',
-        question: 'What happens to request C?', options: ['`deleteUser` runs', '403 from requireRole', '401 from authenticate'], answer: 0 },
+        question: 'What happens to request C?', options: ['Both stations call next and deleteUser runs', '403 from requireRole', '401 from authenticate'], answer: 0 },
       { text: 'The admin passes both stations and reaches the handler, which can read `req.user`.\n\n| request | authenticate | requireRole | result |\n|---|---|---|---|\n| A: unknown token | 401 | not run | 401 |\n| B: viewer | next | 403 | 403 |\n| C: admin | next | next | handler runs |' },
     ],
     hints: ['401 is "who are you?", 403 is "not you".'],
@@ -1068,7 +1068,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: trace `matchRoute("/users/:id/posts/:pid", "/users/7/posts/9")`, then a few near misses.',
     steps: [
       { text: 'Split both on `/` and drop empty strings: `["users", ":id", "posts", ":pid"]` and `["users", "7", "posts", "9"]`. Both have 4 segments.',
-        question: 'What happens at segment 0 (`"users"` vs `"users"`)?', options: ['Literal match; continue', 'Capture `params.users = "users"`', 'Return null'], answer: 0 },
+        question: 'What happens at segment 0 (`"users"` vs `"users"`)?', options: ['Literal match; continue', 'Capture `users`', 'Return null'], answer: 0 },
       { text: 'Literal segments must be equal, and they are. Segment 1 is `":id"`, which starts with a colon.',
         question: 'What does segment 1 do?', options: ['Captures `params.id = "7"`', 'Compares `":id"` to `"7"` and fails'], answer: 0 },
       { text: 'Parameter segments capture instead of comparing. After all four segments the result is `{ id: "7", pid: "9" }`.',
@@ -1083,7 +1083,7 @@ The exercises below work the same way, on handlers, CRUD, errors, middleware, au
     prompt: 'Goal: decide the router\'s response for requests against this table:\n\n```js\nconst routes = [\n  { method: "GET", pattern: "/todos" },\n  { method: "POST", pattern: "/todos" },\n  { method: "GET", pattern: "/todos/:id" },\n  { method: "DELETE", pattern: "/todos/:id" },\n];\n```',
     steps: [
       { text: 'Request `GET /todos/5`. The router walks the table in order. Row 3 matches both method and path.',
-        question: 'What does the router do?', options: ['Call row 3\'s handler with `id: "5"`', 'Respond 405', 'Call the handler for row 1, `GET /todos`'], answer: 0 },
+        question: 'What does the router do?', options: ['Set `req.params = { id: "5" }` and call that handler', 'Respond 405', 'Respond 404'], answer: 0 },
       { text: 'First full match wins and receives the captured params. Request `PUT /todos/5`: rows 3 and 4 match the path, but neither has PUT.',
         question: 'What does the router respond?', options: ['405', '404', '400'], answer: 0 },
       { text: 'The path exists but the method does not, so 405. The `Allow` header lists the methods that do exist for that path.',

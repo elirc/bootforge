@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, writtenEx, flashcard, parsonsEx, spotEx, fillEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN } from './_mock.mjs';
+import { t, has, ref, S, rubric, BAR, load, cases, DB, PLAIN, coldAttempt } from './_mock.mjs';
 
 const M = 'audit-platform';
 const MONTH = (y, m) => Date.UTC(y, m - 1, 1);
@@ -232,19 +232,19 @@ The mutations come from the database's own change stream, so they cannot be forg
     steps: [
       { text: '**Requirements.** Who did what, when, from where; searchable for a year; SIEM export; provably complete. Hidden: completeness across all write paths, append-only and tamper-evident, tenant-scoped search, plan-based retention with legal holds.',
         question: 'Where is the audit event written?',
-        options: ['In the same transaction as the mutation, as an outbox row', 'By the API gateway after the response', 'By a nightly job that diffs tables'], answer: 0 },
+        options: ['In the same transaction as the mutation, as an outbox row', 'By the API gateway after the response has been sent to the client', 'By a nightly job that diffs tables'], answer: 0 },
       { text: '**Numbers.** 30k events per second at 1 KB is up to 2.6 TB a day; at a 40% average about 1 TB a day, so roughly 90 TB for 90 hot days and 380 TB for a year. That is far beyond the primary database.',
         question: 'How should the audit store be partitioned for "tenant X, last 30 days, by actor"?',
-        options: ['By time (month or day), with a (tenant, time) index inside each partition', 'By actor name', 'One partition per event type'], answer: 0 },
+        options: ['By time (month or day), with a (tenant, time) index inside each partition', 'By actor name', 'One partition per event type, so each query reads only the event types it needs'], answer: 0 },
       { text: '**Store.** An append-only store partitioned by month, indexed on (tenant, at) and (tenant, actor, at). A query names a tenant and a time range, so it touches one or two partitions; older months move to cheaper storage and are searched asynchronously.',
         question: 'How does a customer know nobody edited last month\'s events?',
-        options: ['A Merkle root per partition-hour is published, and any edit changes it', 'They trust the access controls', 'A single hash chain over every event ever written'], answer: 0 },
+        options: ['A Merkle root per partition-hour is published, and any edit changes it', 'They trust the access controls', 'A single hash chain over every event ever written, verified every night'], answer: 0 },
       { text: '**Tamper evidence.** Each partition-hour\'s events are hashed into a Merkle tree; the root goes into a digest table, an external anchor, and optionally the customer\'s SIEM. Proving one event takes about 20 hashes (log2 of a million).',
         question: 'A customer\'s SIEM endpoint is down for three days. What happens to their export?',
-        options: ['Their cursor stops advancing; events wait in the stream and resume from the cursor', 'Events are dropped after a few retries', 'The whole export pipeline pauses for everyone'], answer: 0 },
+        options: ['Their cursor stops advancing; events wait in the stream and resume from the cursor', 'Events are dropped after a few retries', 'The whole export pipeline pauses for every tenant until the slow sink recovers'], answer: 0 },
       { text: '**Export.** Each tenant has an export cursor (position in its stream). Delivery is at-least-once with event ids so the SIEM can dedupe; one tenant\'s backlog never blocks another. Completeness: a reconciliation job compares CDC (course 57) with the audit stream per hour.',
         question: 'How is a year of retention enforced cheaply?',
-        options: ['Drop whole expired partitions, honoring legal holds', 'DELETE rows older than a year every night', 'Never delete anything'], answer: 0 },
+        options: ['Drop whole expired partitions, honoring legal holds', 'DELETE rows older than a year every night, in one statement', 'Never delete anything'], answer: 0 },
       { text: '**Wrap-up, senior extension.** Retention drops partitions (holds and erasure follow course 58); actor identities are stored as pseudonymous ids so erasure does not break Merkle roots; support staff access to customer data is itself audited and visible to the customer (course 59 owns the access controls).' },
     ],
     hints: ['Completeness first, then partitioning, tamper evidence, export, retention.'],
@@ -293,7 +293,7 @@ The mutations come from the database's own change stream, so they cannot be forg
     ]),
     starter: S('partitionsForQuery(query, layout)'),
     solution: SOL_PRUNE,
-    hints: ['Overlap of half-open ranges: `start < to && end > from`.'],
+    hints: ['Overlap of half-open ranges: `start < to && end > from`.', "Filter the layout with that overlap test and drop `'cold'` partitions unless `includeCold` is true. Return the partition names in layout order."],
     explanation: 'Time-partitioning turns "search a year" into "read one or two months". Out of 15 monthly partitions a 30-day query reads 2 and prunes 13; a query reaching into cold months tells the UI to offer an archive search instead of silently scanning slow storage. The tenant filter then uses the (tenant, at) index inside each partition.',
     skills: ['partitioning'],
     reviewOf: ref(M, 'audit-answer', 'create-audit-store'),
@@ -511,13 +511,13 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     steps: [
       { text: 'The 14:00-15:00 partition-hour holds 5 events. Leaves are `sha256` of each serialized event: L1..L5. Level 1 pairs (L1,L2) and (L3,L4); L5 has no partner.',
         question: 'What happens to L5 at level 1?',
-        options: ['It is carried up unchanged', 'It is paired with itself', 'It is dropped'], answer: 0 },
+        options: ['It is carried up unchanged', 'It is paired with itself, as in Bitcoin', 'It is dropped'], answer: 0 },
       { text: 'Level 1 is `[H12, H34, L5]`; level 2 is `[H1234, L5]`; the root is `sha(H1234 + L5)`. That root was published at 15:05 to the digest table, an external anchor, and the customer\'s SIEM.',
         question: 'Which sibling hashes prove e3 (leaf L3)?',
         options: ['L4 (right), then H12 (left), then L5 (right)', 'Every leaf hash', 'Only the root'], answer: 0 },
       { text: 'The proof is `[{ L4, right }, { H12, left }, { L5, right }]`: three hashes for five events (about 20 for a million). The customer recomputes `sha(sha(H12 + sha(L3 + L4)) + L5)` and compares with the root they already hold.',
         question: 'An insider edits e3 in the store and recomputes the root in the digest table. Is that detected?',
-        options: ['Yes: the customer\'s copy and the external anchor still hold the old root', 'No: the digest table now matches', 'Only if the insider forgets to update the index'], answer: 0 },
+        options: ['Yes: the customer\'s copy and the external anchor still hold the old root', 'No: the digest table now matches', 'Only if the insider forgets to update the index after changing the stored row'], answer: 0 },
       { text: 'Tamper evidence depends on **where roots live**: copies outside the operator\'s control make rewriting history detectable. A production tree also prefixes leaf and node hashes differently (as RFC 6962 does) so a node can never be passed off as a leaf; this course keeps the simpler form.' },
     ],
     hints: ['Siblings, from the leaf upward, with their side.'],
@@ -591,7 +591,7 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
     ]),
     starter: "import { createHash } from 'node:crypto';\n\nconst sha = (s) => createHash('sha256').update(s).digest('hex');\n\n" + S('verifyInclusion(leaf, proof, root)'),
     solution: SOL_VERIFY,
-    hints: ['The side tells you which argument goes first.'],
+    hints: ['The side tells you which argument goes first.', "`let h = sha256(leaf)`; for each step, `h = step.side === 'left' ? sha256(step.hash + h) : sha256(h + step.hash)`. Return `h === root`."],
     explanation: 'Verification needs only the event, a few sibling hashes, and a root the verifier already trusts. An edited event, swapped sides, or a root from a different batch all fail, which is exactly what a customer or auditor checks without access to the rest of the log.',
     skills: ['hashing'],
   }),
@@ -725,4 +725,4 @@ Line 1 hashes the event the customer is holding. Line 2 combines it with each si
   }),
 ]);
 
-export default module_(M, 'Case 5: Audit & Compliance Platform', [auditAnswer, auditDeepDive]);
+export default module_(M, 'Case 5: Audit & Compliance Platform', [coldAttempt(auditAnswer, 'Audit platform'), auditAnswer, auditDeepDive]);

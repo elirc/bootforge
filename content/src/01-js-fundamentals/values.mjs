@@ -44,7 +44,7 @@ Line by line: \`price\` is bound once and forever. \`quantity\` is declared with
       ],
       answer: 1,
       explanation:
-        'Reassigning a `const` binding throws `TypeError: Assignment to constant variable` at runtime. It is not a parse-time syntax error, and it is never silently ignored in modules (which run in strict mode).',
+        'Reassigning a `const` binding throws `TypeError: Assignment to constant variable` at runtime. It is not a parse-time syntax error, and it is never silently ignored: the TypeError is thrown in strict code (such as modules) and in sloppy-mode scripts alike.',
     }),
     quiz({
       slug: 'quiz-const-mutate',
@@ -85,7 +85,7 @@ Line by line: \`price\` is bound once and forever. \`quantity\` is declared with
           difficulty: 1,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -460,9 +460,9 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
     }),
     ...variants(
       [
-        { slug: 'cents-to-display', fn: 'centsToDisplay', desc: "converts integer cents to a display string with two decimals, e.g. `1999` → `'19.99'`", cases: [{ args: [1999], expect: '19.99' }, { args: [5], expect: '0.05' }, { args: [100], expect: '1.00' }], sol: "export function centsToDisplay(cents) {\n  return (cents / 100).toFixed(2);\n}", hint: 'Divide by 100, then `toFixed(2)`.', why: '`toFixed(2)` pads and rounds to exactly two decimals and returns a string — ideal at the display edge. The arithmetic stays in integers until this final step, so no float drift can accumulate.' },
-        { slug: 'total-cents', reviewOf: 'js-fundamentals/values/numbers-math/price-breakdown', fn: 'totalCents', desc: 'takes unit price in cents and a quantity, returns the exact total in cents', cases: [{ args: [1999, 3], expect: 5997 }, { args: [1, 0], expect: 0 }, { args: [250, 4], expect: 1000 }], sol: 'export function totalCents(priceCents, qty) {\n  return priceCents * qty;\n}', hint: 'Integer times integer is exact (within safe-integer range).', why: 'Because both operands are integers, the product is exact — IEEE-754 represents all integers up to 2⁵³ − 1 precisely. This is the whole argument for storing money in cents.' },
-        { slug: 'clamp', skills: ['crud-validation'], fn: 'clamp', desc: 'clamps `n` into the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 0, 10], expect: 5 }, { args: [-3, 0, 10], expect: 0 }, { args: [99, 0, 10], expect: 10 }], sol: 'export function clamp(n, min, max) {\n  return Math.min(max, Math.max(min, n));\n}', hint: 'Combine Math.max (to enforce the floor) and Math.min (the ceiling).', why: '`Math.max(min, n)` raises anything below the floor up to it; wrapping that in `Math.min(max, …)` caps anything above the ceiling. Clamp shows up everywhere: pagination bounds, volume sliders, scroll offsets.' },
+        { slug: 'cents-to-display', fn: 'centsToDisplay', desc: "converts integer cents to a display string with two decimals, e.g. `1999` → `'19.99'`", cases: [{ args: [1999], expect: '19.99' }, { args: [5], expect: '0.05' }, { args: [100], expect: '1.00' }], sol: "export function centsToDisplay(cents) {\n  return (cents / 100).toFixed(2);\n}", nudge: "Convert cents to whole units first, then format with exactly two decimal places.", hint: 'Divide by 100, then `toFixed(2)`.', why: '`toFixed(2)` pads and rounds to exactly two decimals and returns a string — ideal at the display edge. The arithmetic stays in integers until this final step, so no float drift can accumulate.' },
+        { slug: 'total-cents', reviewOf: 'js-fundamentals/values/numbers-math/price-breakdown', fn: 'totalCents', desc: 'takes unit price in cents and a quantity, returns the exact total in cents', cases: [{ args: [1999, 3], expect: 5997 }, { args: [1, 0], expect: 0 }, { args: [250, 4], expect: 1000 }], sol: 'export function totalCents(priceCents, qty) {\n  return priceCents * qty;\n}', nudge: "Keep everything in cents; no division is needed.", hint: 'Integer times integer is exact (within safe-integer range).', why: 'Because both operands are integers, the product is exact — IEEE-754 represents all integers up to 2⁵³ − 1 precisely. This is the whole argument for storing money in cents.' },
+        { slug: 'clamp', skills: ['crud-validation'], fn: 'clamp', desc: 'clamps `n` into the inclusive range `[min, max]` (args: n, min, max)', cases: [{ args: [5, 0, 10], expect: 5 }, { args: [-3, 0, 10], expect: 0 }, { args: [99, 0, 10], expect: 10 }], sol: 'export function clamp(n, min, max) {\n  return Math.min(max, Math.max(min, n));\n}', nudge: "Values below min become min, values above max become max, and everything else is unchanged.", hint: 'Combine Math.max (to enforce the floor) and Math.min (the ceiling).', why: '`Math.max(min, n)` raises anything below the floor up to it; wrapping that in `Math.min(max, …)` caps anything above the ceiling. Clamp shows up everywhere: pagination bounds, volume sliders, scroll offsets.' },
         { slug: 'average', skills: ['data-transformation'], fn: 'average', desc: 'returns the mean of an array of numbers, and `0` for an empty array', cases: [{ args: [[2, 4, 6]], expect: 4 }, { args: [[]], expect: 0 }, { args: [[5]], expect: 5 }], sol: code`
           export function average(nums) {
             if (nums.length === 0) return 0;
@@ -470,14 +470,14 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
             for (const n of nums) sum += n;
             return sum / nums.length;
           }
-        `, hint: 'Guard the empty case first — dividing by zero gives NaN, not an error.', why: 'The empty-array guard matters because `0 / 0` is `NaN` in JavaScript, not an exception — the bug would travel silently downstream. Guard first, then a simple sum-and-divide.' },
+        `, nudge: "The mean is the sum divided by the count. What should happen when the count is zero?", hint: 'Guard the empty case first — dividing by zero gives NaN, not an error.', why: 'The empty-array guard matters because `0 / 0` is `NaN` in JavaScript, not an exception — the bug would travel silently downstream. Guard first, then a simple sum-and-divide.' },
         { slug: 'parse-quantity', skills: ['crud-validation'], fn: 'parseQuantity', desc: "parses a string into a whole number with `Number.parseInt(s, 10)`; returns `1` if the result is `NaN` or less than 1, e.g. `'3'` → 3, `'abc'` → 1, `'-2'` → 1", cases: [{ args: ['3'], expect: 3 }, { args: ['abc'], expect: 1 }, { args: ['-2'], expect: 1 }, { args: ['10 items'], expect: 10 }], sol: code`
           export function parseQuantity(s) {
             const n = Number.parseInt(s, 10);
             if (Number.isNaN(n) || n < 1) return 1;
             return n;
           }
-        `, hint: 'parseInt, then validate: NaN or below 1 → fall back to 1.', why: "This is the defensive-parse pattern every form handler needs: parse with an explicit radix, then validate the result (`Number.isNaN` — remember `NaN < 1` is false, so check NaN explicitly). `parseInt` reads leading digits, so `'10 items'` → 10." },
+        `, nudge: "Parse first, then check the result. Both NaN and numbers below 1 fall back to 1.", hint: 'parseInt, then validate: NaN or below 1 → fall back to 1.', why: "This is the defensive-parse pattern every form handler needs: parse with an explicit radix, then validate the result (`Number.isNaN` — remember `NaN < 1` is false, so check NaN explicitly). `parseInt` reads leading digits, so `'10 items'` → 10." },
       ],
       (p) =>
         fnEx({
@@ -491,7 +491,7 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -509,7 +509,7 @@ const display = (total / 100).toFixed(2);     // '59.97' — string for display
       difficulty: 2,
       starter: 'export function approxEqual(a, b) {\n  // your code here\n}\n',
       solution: 'export function approxEqual(a, b) {\n  return Math.abs(a - b) < 1e-9;\n}',
-      hints: ['Take the absolute difference and compare it to the tolerance.'],
+      hints: ["Floating-point results such as 0.1 + 0.2 are slightly off, so compare the size of the difference instead of using ===.", 'Take the absolute difference and compare it to the tolerance.'],
       explanation:
         'Instead of asking "are they identical bit patterns?" you ask "are they within tolerance of each other?" `Math.abs(a - b)` makes the check symmetric. `1e-9` is scientific notation for 0.000000001.',
     }),
@@ -627,20 +627,20 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
     }),
     ...variants(
       [
-        { slug: 'shout', fn: 'shout', desc: "upper-cases the text and appends '!', e.g. `'hi'` → `'HI!'`", cases: [{ args: ['hi'], expect: 'HI!' }, { args: [''], expect: '!' }, { args: ['Stop'], expect: 'STOP!' }], sol: "export function shout(s) {\n  return s.toUpperCase() + '!';\n}", hint: 'toUpperCase, then concatenate.', why: 'Method call then concatenation. `toUpperCase()` returns a new string; `+` joins it with the literal. A template literal works identically.' },
-        { slug: 'initials', skills: ['data-transformation'], fn: 'initials', desc: "returns the upper-case initials of a two-word name, e.g. `'ada lovelace'` → `'AL'`", cases: [{ args: ['ada lovelace'], expect: 'AL' }, { args: ['grace hopper'], expect: 'GH' }], sol: code`
+        { slug: 'shout', fn: 'shout', desc: "upper-cases the text and appends '!', e.g. `'hi'` → `'HI!'`", cases: [{ args: ['hi'], expect: 'HI!' }, { args: [''], expect: '!' }, { args: ['Stop'], expect: 'STOP!' }], sol: "export function shout(s) {\n  return s.toUpperCase() + '!';\n}", nudge: "Two steps: change the case, then add the punctuation.", hint: 'toUpperCase, then concatenate.', why: 'Method call then concatenation. `toUpperCase()` returns a new string; `+` joins it with the literal. A template literal works identically.' },
+        { slug: 'initials', skills: ['data-transformation'], fn: 'initials', desc: "returns the upper-case initials of a two-word name, e.g. `'ada lovelace'` → `'AL'`", cases: [{ args: ['ada lovelace'], expect: 'AL' }, { args: ['grace hopper'], expect: 'GH' }, { args: ['Mary jane'], expect: "MJ", label: "mixed-case input" }], sol: code`
           export function initials(name) {
             const parts = name.split(' ');
             return (parts[0][0] + parts[1][0]).toUpperCase();
           }
-        `, hint: "Split on the space, take each word's first character.", why: '`split` turns the string into an array of words; indexing `[0]` on each word gives its first character; upper-casing once at the end handles both letters together.' },
-        { slug: 'mask-email', fn: 'maskEmail', desc: "masks everything before the @ except the first character, e.g. `'ada@example.com'` → `'a**@example.com'` (one `*` per hidden character)", cases: [{ args: ['ada@example.com'], expect: 'a**@example.com' }, { args: ['bob@x.io'], expect: 'b**@x.io' }], sol: code`
+        `, nudge: "Get the two words, take the first letter of each, and make the result upper case.", hint: "Split on the space, take each word's first character.", why: '`split` turns the string into an array of words; indexing `[0]` on each word gives its first character; upper-casing once at the end handles both letters together.' },
+        { slug: 'mask-email', fn: 'maskEmail', desc: "masks everything before the @ except the first character, e.g. `'ada@example.com'` → `'a**@example.com'` (one `*` per hidden character)", cases: [{ args: ['ada@example.com'], expect: 'a**@example.com' }, { args: ['bob@x.io'], expect: 'b**@x.io' }, { args: ['b@x.io'], expect: "b@x.io", label: "one-character local part" }], sol: code`
           export function maskEmail(email) {
             const at = email.indexOf('@');
             const local = email.slice(0, at);
             return local[0] + '*'.repeat(local.length - 1) + email.slice(at);
           }
-        `, hint: 'Find the @ with indexOf, slice the local part, rebuild with "*".repeat(...).', why: "Three-part rebuild: first char, `'*'.repeat(n)` for the hidden chars, then the untouched `@domain` tail via `slice(at)`. `repeat` is the clean way to generate n copies of a character." },
+        `, nudge: "Only the part before the @ changes; keep its first character and replace the rest with one '*' each.", hint: 'Find the @ with indexOf, slice the local part, rebuild with "*".repeat(...).', why: "Three-part rebuild: first char, `'*'.repeat(n)` for the hidden chars, then the untouched `@domain` tail via `slice(at)`. `repeat` is the clean way to generate n copies of a character." },
         { slug: 'count-char', skills: ['data-transformation'], fn: 'countChar', desc: 'counts occurrences of character `c` in string `s` (args: s, c)', cases: [{ args: ['banana', 'a'], expect: 3 }, { args: ['hello', 'z'], expect: 0 }, { args: ['', 'x'], expect: 0 }], sol: code`
           export function countChar(s, c) {
             let count = 0;
@@ -649,8 +649,8 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
             }
             return count;
           }
-        `, hint: 'Loop over the string with for...of and compare each character.', why: 'Strings are iterable, so `for...of` visits each character. An alternative one-liner is `s.split(c).length - 1` — splitting on a character produces one more piece than there are separators.' },
-        { slug: 'title-case', skills: ['data-transformation'], fn: 'titleCase', desc: "capitalizes the first letter of each space-separated word, lower-casing the rest, e.g. `'hello world'` → `'Hello World'`", cases: [{ args: ['hello world'], expect: 'Hello World' }, { args: ['JAVASCRIPT'], expect: 'Javascript' }], sol: code`
+        `, nudge: "Walk the string one character at a time and count the matches.", hint: 'Loop over the string with for...of and compare each character.', why: 'Strings are iterable, so `for...of` visits each character. An alternative one-liner is `s.split(c).length - 1` — splitting on a character produces one more piece than there are separators.' },
+        { slug: 'title-case', skills: ['data-transformation'], fn: 'titleCase', desc: "capitalizes the first letter of each space-separated word, lower-casing the rest, e.g. `'hello world'` → `'Hello World'`", cases: [{ args: ['hello world'], expect: 'Hello World' }, { args: ['JAVASCRIPT'], expect: 'Javascript' }, { args: ['hELLO wORLD again'], expect: "Hello World Again", label: "mixed case, three words" }], sol: code`
           export function titleCase(s) {
             return s
               .toLowerCase()
@@ -658,7 +658,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
               .map((w) => (w.length ? w[0].toUpperCase() + w.slice(1) : w))
               .join(' ');
           }
-        `, hint: 'Lowercase everything, split into words, fix each word, join back.', why: 'The split→map→join pipeline is THE string transformation pattern: turn the string into pieces, transform each piece, reassemble. The `w.length` guard protects against double spaces producing empty words.' },
+        `, nudge: "Each word gets an upper-case first letter and a lower-case rest. Work word by word.", hint: 'Lowercase everything, split into words, fix each word, join back.', why: 'The split→map→join pipeline is THE string transformation pattern: turn the string into pieces, transform each piece, reassemble. The `w.length` guard protects against double spaces producing empty words.' },
       ],
       (p) =>
         fnEx({
@@ -672,7 +672,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -746,6 +746,7 @@ Each step returns a **new** string, so the calls chain naturally. Order matters:
       tests: [
         { name: 'coffee line', code: "assert.equal(typeof mod.receiptLine, 'function', 'export receiptLine'); assert.equal(mod.receiptLine('Coffee', 2, 350), 'Coffee      2 x $7.00');" },
         { name: 'long name still padded', code: "assert.equal(mod.receiptLine('Tea', 1, 125), 'Tea         1 x $1.25');" },
+        { name: 'two-digit quantity and a trailing zero', code: "assert.equal(mod.receiptLine('Bagel', 10, 1999), 'Bagel       10 x $199.90');" },
       ],
       hints: [
         'padEnd(12) pads the name with spaces to width 12.',

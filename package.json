@@ -11,25 +11,26 @@
     "build:content": "node tools/generate.mjs",
     "validate:content": "node tools/validate.mjs",
     "stats:content": "node tools/stats.mjs",
+    "mutants:content": "node tools/mutants.mjs",
+    "retire:plan": "node tools/retire-plan.mjs",
     "build": "vite build client",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p client/tsconfig.json",
     "smoke": "node tools/smoke.mjs",
-    "bf": "node tools/bf.mjs"
+    "check": "npm run typecheck && npm run build && npm test && npm run smoke"
+  },
+  "engines": {
+    "node": ">=22.5"
   },
   "dependencies": {
     "@codemirror/lang-javascript": "^6.2.2",
-    "@testing-library/dom": "^10.4.2",
-    "@testing-library/react": "^16.3.3",
-    "@testing-library/user-event": "^14.6.8",
+    "@electric-sql/pglite": "0.5.12",
     "@uiw/react-codemirror": "^4.23.6",
     "express": "^4.21.2",
-    "jsdom": "^29.1.1",
     "marked": "^15.0.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "react-router-dom": "^6.28.0",
-    "typescript": "^5.9.3"
+    "react-router-dom": "^6.28.0"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",
@@ -40,6 +41,7 @@
     "concurrently": "^9.1.0",
     "esbuild": "^0.24.0",
     "tsx": "^4.19.2",
+    "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vitest": "^2.1.5"
   }

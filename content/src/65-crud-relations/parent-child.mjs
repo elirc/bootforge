@@ -1,6 +1,6 @@
-import { lesson, module_, codeEx, quiz, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, quiz, outputEx, flashcard, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketResolveComments, ticketCascadeOrphans } from './_tickets.mjs';
+import { COUNT_EXECS } from './_local.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-relations');
 const M = 'parent-child';
@@ -34,6 +34,19 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
 
 \`PATCH /tasks/102 { "projectId": 4 }\` is not a plain field edit. The caller must be allowed to write to **both** the source and the destination parent, the destination must accept children (an archived project should not), and the task usually needs a new \`position\` at the end of the destination list. Do it in one transaction. (*System Design for CRUD Apps* has a tenant-checked repository move; here the move also re-positions the task and enforces a destination rule.)
 
+### Listing parents with their children
+
+A project board shows every project of the organisation with its tasks. The tempting code loads the projects, then runs \`SELECT ... FROM tasks WHERE project_id = ?\` inside the loop: 1 query for the list plus 1 per project, the **N+1** pattern from *Data Access Layers*. Twenty projects cost 21 round trips, and the count grows with the page. Load the children of the whole page at once instead:
+
+\`\`\`js
+const projects = db.prepare('SELECT id, name FROM projects WHERE org_id = ? AND archived = 0 ORDER BY name').all(orgId);
+if (projects.length === 0) return [];                       // no ids: skip the second query
+const marks = projects.map(() => '?').join(', ');
+const tasks = db.prepare('SELECT id, project_id, title FROM tasks WHERE project_id IN (' + marks + ') ORDER BY position').all(...projects.map((p) => p.id));
+\`\`\`
+
+Two statements, however many projects. Only the \`?\` list is built dynamically; every id is still a bound value. Group \`tasks\` by \`project_id\` in a Map and attach each list to its project. A \`LEFT JOIN\` that returns one row per task and is grouped in code is the one-statement alternative.
+
 ### Common mistakes
 
 - Loading the child by id alone and ignoring the parent in the URL.
@@ -46,9 +59,9 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
     prompt: 'Task 102 exists in project 2. Both projects belong to your organisation. You request `GET /projects/1/tasks/102`. What should the API answer?',
     options: [
       '404, because task 102 is not a task of project 1',
-      '200 with task 102, because you may see it',
+      '200 with task 102, since you may see it',
       '301 redirect to `/projects/2/tasks/102`, the task\'s canonical location',
-      '403, because the task is in a different project',
+      '403, because the task belongs to a different project than the URL says',
     ],
     answer: 0,
     hints: ['The URL names a specific parent.'],
@@ -57,7 +70,6 @@ Line by line: the JOIN brings in the parent so its \`org_id\` can be checked. \`
   }),
   codeEx({
     slug: 'get-scoped-task',
-    tier: 'core',
     title: 'Load a child through its parent (real SQLite)',
     prompt: 'Export `getTask(db, orgId, projectId, taskId)` for `projects(id, org_id, name, archived)` and `tasks(id, project_id, title, position)`. Return `{ id, title, projectId }` for the task only when it belongs to `projectId` AND that project belongs to `orgId`; otherwise `null`. Use ONE query with placeholders.',
     starter: S('getTask(db, orgId, projectId, taskId)'),
@@ -138,6 +150,69 @@ Roll back on any error path or exception and leave the connection usable. Use pl
     explanation: 'Line 3 checks that the task belongs to the project in the URL, but never that the project belongs to the caller\'s organisation, so `orgId` is unused. JOIN `projects` and add `AND p.org_id = ?` on line 3, and pass `orgId` on line 4: both lines must change.',
     skills: ['authorization', 'debugging'],
   }),
+  codeEx({
+    slug: 'projects-with-tasks',
+    title: 'A project board without N+1 (real SQLite)',
+    prompt: `Export \`listProjectsWithTasks(db, orgId)\` for \`projects(id, org_id, name, archived)\` and \`tasks(id, project_id, title, position)\`. Return the organisation's NON-archived projects ordered by name, each as \`{ id, name, tasks }\`, where \`tasks\` is \`[{ id, title }]\` ordered by \`position\` (\`[]\` for a project with no tasks).
+
+- Execute at most TWO statements however many projects there are: no query per project.
+- An organisation with no projects returns \`[]\` after ONE statement: skip the task query instead of sending an empty \`IN ()\` (SQLite accepts it and matches nothing, but PostgreSQL and MySQL reject it as a syntax error).
+- Bind every value, including \`orgId\` and the project ids: only the \`?\` placeholders of an \`IN (...)\` list may be built dynamically.`,
+    starter: S('listProjectsWithTasks(db, orgId)'),
+    solution: `export function listProjectsWithTasks(db, orgId) {
+  const projects = db.prepare('SELECT id, name FROM projects WHERE org_id = ? AND archived = 0 ORDER BY name').all(orgId);
+  if (projects.length === 0) return [];
+  const marks = projects.map(() => '?').join(', ');
+  const tasks = db.prepare('SELECT id, project_id, title FROM tasks WHERE project_id IN (' + marks + ') ORDER BY position, id').all(...projects.map((p) => p.id));
+  const byProject = new Map(projects.map((p) => [p.id, []]));
+  for (const task of tasks) byProject.get(task.project_id).push({ id: task.id, title: task.title });
+  return projects.map((p) => ({ id: p.id, name: p.name, tasks: byProject.get(p.id) }));
+}`,
+    tests: [
+      t('projects by name, tasks by position, archived and foreign projects left out', `${has('listProjectsWithTasks')} ${DB} ${ORG_SQL} db.exec("INSERT INTO projects VALUES (5,10,'Empty',0); UPDATE tasks SET position = 9 WHERE id = 100; INSERT INTO tasks VALUES (104,4,'Archived work',1)"); assert.deepStrictEqual(plain(mod.listProjectsWithTasks(db, 10)), [{ id: 5, name: 'Empty', tasks: [] }, { id: 2, name: 'Mobile', tasks: [{ id: 102, title: 'Push' }] }, { id: 1, name: 'Web', tasks: [{ id: 101, title: 'Signup' }, { id: 100, title: 'Login' }] }]); assert.deepStrictEqual(plain(mod.listProjectsWithTasks(db, 20)), [{ id: 3, name: 'Other org', tasks: [{ id: 103, title: 'Secret' }] }]);`),
+      t('edge: an organisation with no projects runs one statement', `${has('listProjectsWithTasks')} ${DB} ${ORG_SQL} ${COUNT_EXECS} assert.deepStrictEqual(plain(mod.listProjectsWithTasks(db, 99)), []); assert.equal(execs(), 1, 'with no projects there are no tasks to load: return before running a query with an empty IN ()');`),
+      t('edge: the statement count does not grow with the number of projects', `${has('listProjectsWithTasks')} ${DB} ${ORG_SQL} for (let i = 500; i < 530; i++) { db.prepare('INSERT INTO projects VALUES (?, 10, ?, 0)').run(i, 'p' + i); db.prepare('INSERT INTO tasks VALUES (?, ?, ?, 1), (?, ?, ?, 2)').run(i * 10, i, 'a' + i, i * 10 + 1, i, 'b' + i); } ${COUNT_EXECS} const board = mod.listProjectsWithTasks(db, 10); assert.equal(board.length, 32); assert.ok(board.filter((p) => p.id >= 500).every((p) => p.tasks.length === 2)); assert.ok(execs() <= 2, 'ran ' + execs() + ' statements for 32 projects: load all their tasks in one query, not one per project');`),
+      t('values are bound, never concatenated', `${has('listProjectsWithTasks')} ${DB} ${ORG_SQL} db.exec("INSERT INTO projects VALUES (777,10,'Far',0); INSERT INTO tasks VALUES (7770,777,'far task',1)"); ${COUNT_EXECS} const board = plain(mod.listProjectsWithTasks(db, 10)); assert.deepStrictEqual(board.find((p) => p.id === 777).tasks, [{ id: 7770, title: 'far task' }]); assert.ok(sqlLog.every((s) => !/\\b(10|777)\\b/.test(s)), 'bind the org id and the project ids: ' + sqlLog.join(' | '));`),
+    ],
+    hints: ['First statement: the projects. Second: every task WHERE project_id IN (?, ?, ...) with one ? per project, ordered by position.', 'Return early when there are no projects, then group the tasks by project_id in a Map that starts with an empty list for every project.'],
+    explanation: 'The board costs two statements whether it shows 3 projects or 300, because the second query fetches the children of the whole page at once. Starting the Map with an empty list per project keeps projects without tasks in the result, and the early return skips a wasted query with an empty `IN ()`, which PostgreSQL and MySQL would reject. The loop version passes every functional test on a small seed and only shows up as a query count that rises with the page size, which is why the test counts executions.',
+    skills: ['n-plus-one', 'sql-joins'],
+  }),
+  outputEx({
+    slug: 'output-count-the-queries',
+    title: 'Count the queries',
+    code: code`
+      process.removeAllListeners('warning');
+      const { DatabaseSync } = await import('node:sqlite');
+      const db = new DatabaseSync(':memory:');
+      db.exec('CREATE TABLE projects(id INTEGER PRIMARY KEY, name TEXT); CREATE TABLE tasks(id INTEGER PRIMARY KEY, project_id INTEGER, title TEXT)');
+      for (let p = 1; p <= 5; p++) {
+        db.prepare('INSERT INTO projects VALUES (?, ?)').run(p, 'P' + p);
+        db.prepare('INSERT INTO tasks (project_id, title) VALUES (?, ?)').run(p, 't' + p);
+      }
+      let count = 0;
+      const counted = { prepare: (sql) => { const st = db.prepare(sql); return { all: (...a) => { count++; return st.all(...a); } }; } };
+      function loop(d, limit) {
+        const ps = d.prepare('SELECT id FROM projects ORDER BY id LIMIT ?').all(limit);
+        for (const p of ps) p.tasks = d.prepare('SELECT title FROM tasks WHERE project_id = ?').all(p.id);
+        return ps;
+      }
+      function batched(d, limit) {
+        const ps = d.prepare('SELECT id FROM projects ORDER BY id LIMIT ?').all(limit);
+        if (ps.length === 0) return ps;
+        const ts = d.prepare('SELECT project_id, title FROM tasks WHERE project_id IN (' + ps.map(() => '?').join(', ') + ')').all(...ps.map((p) => p.id));
+        for (const p of ps) p.tasks = ts.filter((t) => t.project_id === p.id);
+        return ps;
+      }
+      for (const [name, fn] of [['loop', loop], ['batched', batched]]) {
+        for (const limit of [0, 2, 5]) { count = 0; fn(counted, limit); console.log(name, limit, count); }
+      }
+    `,
+    difficulty: 2,
+    hints: ['`count` goes up once per `.all(...)` call.', 'The loop runs one extra query per project on the page; the batched version runs one extra query for the whole page, and none for an empty page.'],
+    explanation: 'The loop costs 1 + N: 1, 3 and 6 statements for pages of 0, 2 and 5 projects. The batched version costs 1 for an empty page and 2 for any other, so its count no longer depends on the page size. "Does the query count grow with the number of rows?" is the test for N+1.',
+    skills: ['n-plus-one'],
+  }),
   flashcard({
     slug: 'card-chain-404',
     front: 'Why should "this child exists, but not under this parent / not in your organisation" return 404 rather than 403?',
@@ -158,7 +233,6 @@ Roll back on any error path or exception and leave the connection usable. Use pl
     explanation: 'Each parent a request names or touches is part of its authorization. Creating under a parent and moving between parents are the cases most often missed.',
     skills: ['authorization'],
   }),
-  ticketResolveComments,
 ]);
 
 // ---------- Lesson 2: delete policies ----------
@@ -219,7 +293,7 @@ A cascade can remove much more than one row. Before a destructive delete, show a
       'RESTRICT: refuse the delete while invoices reference the customer',
       'CASCADE: delete the invoices too, so that nothing is left referencing a missing customer',
       'SET NULL: keep the invoices but clear their customer_id so they no longer point anywhere',
-      'Nothing: application code cleans up the invoices later',
+      'Nothing at all: the application code is responsible for cleaning up the invoices later',
     ],
     answer: 0,
     hints: ['Invoices have legal and financial meaning.'],
@@ -228,7 +302,6 @@ A cascade can remove much more than one row. Before a destructive delete, show a
   }),
   codeEx({
     slug: 'delete-rules-ddl',
-    tier: 'core',
     title: 'Write the delete rules (real SQLite)',
     prompt: `Export \`createSchema(db)\` that creates these tables with foreign keys and the right \`ON DELETE\` rules (the test turns \`PRAGMA foreign_keys = ON\` on first):
 
@@ -317,7 +390,7 @@ List \`restrictedBy\` and \`nulls\` in the order the edges appear in \`relations
         t('counts in SQL, not in JS', `${has('deletePreview')} ${DB} ${S2} const orig = db.prepare.bind(db); const sqls = []; db.prepare = (sql) => { sqls.push(sql); return orig(sql); }; mod.deletePreview(db, 7); assert.ok(sqls.length <= 2 && sqls.every((s) => /COUNT\\(/i.test(s)), 'use COUNT(*) queries');`),
       ];
     })(),
-    hints: ['Comments are reached through tasks: JOIN them.', 'Run two prepared statements and read `.n` from each row. The task count filters on `project_id`; the comment count joins `comments` to `tasks` and filters on the task\'s `project_id`.', 'Shape of the second query: `SELECT COUNT(*) AS n FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?`.'],
+    hints: ['Comments are reached through tasks: JOIN them.', "Count tasks with `WHERE project_id = ?`, and comments with `FROM comments c JOIN tasks t ON t.id = c.task_id WHERE t.project_id = ?`. Read `.n` from each `get()`."],
     explanation: 'Counting in SQL keeps the preview fast even for projects with thousands of rows. The JOIN follows the same cascade path the delete itself will take.',
     skills: ['sql-aggregation', 'sql-joins'],
     reviewOf: ref(M, 'delete-policies', 'plan-delete'),
@@ -370,7 +443,6 @@ User delete preview: "Deactivating Ana will unassign 14 open tickets (they retur
     explanation: 'The preview informs, the schema enforces, and the 409 handles the race between the two.',
     skills: ['schema-design'],
   }),
-  ticketCascadeOrphans,
 ]);
 
 export default module_(M, 'Parents, Children & Deletes', [scoped, deletePolicies]);

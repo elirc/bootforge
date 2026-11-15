@@ -3,5 +3,4 @@ data/
 dist/
 client/dist/
 .tmp/
-workspace/
 *.log

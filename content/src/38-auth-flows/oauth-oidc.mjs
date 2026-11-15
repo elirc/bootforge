@@ -119,7 +119,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
       { text: 'app.test generates `state = "xyz"`, saves it in Ana\'s session, and redirects her to `https://id.example.com/authorize?response_type=code&client_id=app-123&redirect_uri=https://app.test/callback&scope=openid%20email&state=xyz`.',
         question: 'Where does Ana type her password?', options: ['On id.example.com', 'On app.test, which forwards it', 'Nowhere'], answer: 0 },
       { text: 'She authenticates at the provider, which shows a consent screen for "openid email". She approves. The provider redirects to `https://app.test/callback?code=SplxlO&state=xyz`.',
-        question: 'What must app.test check first?', options: ['That state equals the saved "xyz"', 'That the code is long enough', 'Nothing; call /token immediately'], answer: 0 },
+        question: 'What must app.test check first?', options: ['That state equals the saved "xyz"', 'That the code is long enough', 'Nothing; call /token immediately with the code'], answer: 0 },
       { text: 'State matches, so this browser started the flow. app.test\'s server POSTs `grant_type=authorization_code&code=SplxlO&redirect_uri=https://app.test/callback` to `/token`, authenticating with its client id and secret.',
         question: 'Why does the token request repeat redirect_uri?', options: ['The provider checks it matches the one the code was issued for', 'To tell the provider where to send the token'], answer: 0 },
       { text: 'The provider checks the code (unused, unexpired, issued to this client for this redirect URI) and answers with JSON: an access token, its lifetime, and, because `openid` was requested, an ID token. app.test then creates its **own** session for Ana. Provider tokens are not used as app session cookies.' },
@@ -136,6 +136,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
     cases: [
       { args: [CFG, 'xyz'], expect: authUrlRef(CFG, 'xyz') },
       { args: [CFG2, 'a/b+c'], expect: authUrlRef(CFG2, 'a/b+c') },
+      { args: [{"authorizeEndpoint":"https://id.test/authorize?prompt=login","clientId":"app 1","redirectUri":"https://app.test/cb?x=1&y=2","scopes":["openid","email"]},"st/1+2"], expect: "https://id.test/authorize?prompt=login&response_type=code&client_id=app+1&redirect_uri=https%3A%2F%2Fapp.test%2Fcb%3Fx%3D1%26y%3D2&scope=openid+email&state=st%2F1%2B2", label: "edge: an existing query is kept and values are escaped" },
     ],
     starter: S('buildAuthorizeUrl(config, state)'),
     solution: code`
@@ -149,7 +150,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         return url.href;
       }
     `,
-    hints: ['`searchParams.set` handles all the escaping, including the `?` and `=` inside redirect_uri.'],
+    hints: ['`searchParams.set` handles all the escaping, including the `?` and `=` inside redirect_uri.', "`const url = new URL(config.authorizeEndpoint)`, then call `url.searchParams.set` five times in the listed order, using `config.scopes.join(' ')` for scope."],
     explanation: 'Letting `URLSearchParams` encode values avoids the classic bug of a redirect URI with its own query string corrupting the outer URL. The second case keeps the endpoint\'s `tenant` parameter and safely encodes a space, slash, and plus.',
     skills: ['authentication', 'http-semantics'],
   }),
@@ -177,7 +178,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         return { code };
       }
     `,
-    hints: ['An empty expected state must never match an empty incoming state.'],
+    hints: ['An empty expected state must never match an empty incoming state.', "Check `!expectedState || params.get('state') !== expectedState` first; then `params.get('error')`, then `params.get('code')`."],
     explanation: 'The state check comes first so nothing from an unsolicited callback is trusted, not even its error. Refusing an empty expected state closes the hole where a session without a pending flow would match a callback with `state=`.',
     skills: ['authentication'],
   }),
@@ -186,7 +187,8 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
     title: 'Build the token request',
     prompt: "Export `buildTokenRequest(config, code)` returning `{ method: 'POST', url: config.tokenEndpoint, headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + base64(clientId + ':' + clientSecret) }, body }`, where `body` is `new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: config.redirectUri }).toString()`.",
     fn: 'buildTokenRequest',
-    cases: [CFG, CFG2].map((c, i) => {
+    cases: [CFG, CFG2,
+      {"tokenEndpoint":"https://id.test/token","clientId":"app","clientSecret":"s3cr3t:with:colons","redirectUri":"https://app.test/cb"},].map((c, i) => {
       const codeVal = i ? 'a b&c' : 'SplxlO';
       return { args: [c, codeVal], expect: { method: 'POST', url: c.tokenEndpoint, headers: { 'content-type': 'application/x-www-form-urlencoded', authorization: 'Basic ' + Buffer.from(`${c.clientId}:${c.clientSecret}`).toString('base64') }, body: new URLSearchParams({ grant_type: 'authorization_code', code: codeVal, redirect_uri: c.redirectUri }).toString() } };
     }),
@@ -202,7 +204,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         };
       }
     `,
-    hints: ['HTTP Basic is `base64(id + ":" + secret)`, plain base64 (not base64url).'],
+    hints: ['HTTP Basic is `base64(id + ":" + secret)`, plain base64 (not base64url).', "`Buffer.from(clientId + ':' + clientSecret).toString('base64')` gives the credentials; build the body with `new URLSearchParams({ ... }).toString()`."],
     explanation: 'The token endpoint takes a form-encoded body, not JSON, and authenticates the client with HTTP Basic. Building the request as data keeps it testable here; in production the same object goes to `fetch`.',
     skills: ['authentication', 'http-semantics'],
   }),
@@ -261,7 +263,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         return registered.includes(requested) ? requested : null;
       }
     `,
-    hints: ['`Array#includes` is an exact string comparison.'],
+    hints: ['`Array#includes` is an exact string comparison.', "When `requested === undefined`, return `registered.length === 1 ? registered[0] : null`; otherwise `registered.includes(requested) ? requested : null`."],
     explanation: 'Exact matching is deliberately unforgiving: a trailing slash, an extra query parameter, or a case change all fail. Every "convenient" relaxation has been used in real attacks to redirect codes to attacker-controlled pages.',
     skills: ['authentication', 'crud-validation'],
   }),
@@ -304,7 +306,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         };
       }
     `,
-    hints: ['Turn the relative `expires_in` into an absolute time right away.'],
+    hints: ['Turn the relative `expires_in` into an absolute time right away.', "Validate `typeof json.access_token === 'string' && json.access_token !== ''` and `String(json.token_type).toLowerCase() === 'bearer'` before building the result."],
     explanation: 'Converting `expires_in` to an absolute timestamp at receipt time avoids drift bugs later. Validating `token_type` makes sure the client will send the token the way the server expects (as a Bearer header).',
     skills: ['tokens', 'crud-validation'],
   }),
@@ -449,6 +451,7 @@ Parse the query with \`URL\`. Compare \`state\` against the value saved before t
         assert.deepStrictEqual(client.finish('https://app.test/cb?state=st1'), { error: 'missing-code' });
         assert.deepStrictEqual(client.finish('https://app.test/cb?code=x&state=st1'), { error: 'state-mismatch' }, 'consumed by the failed attempt');
         assert.equal(calls, 0);`),
+      { name: "the URL format, and a state is spent even by an error callback", code: "assert.equal(typeof mod.createOAuthClient, 'function', 'export a function named createOAuthClient');\nlet n = 0;\nconst codes = [];\nconst client = mod.createOAuthClient({ authorizeEndpoint: 'https://id.test/auth', clientId: 'c1', redirectUri: 'https://app.test/cb', newState: () => 's' + (++n), exchange: (code) => { codes.push(code); return { access: 'at-' + code }; } });\nassert.deepStrictEqual(client.begin(), { url: 'https://id.test/auth?response_type=code&client_id=c1&redirect_uri=https://app.test/cb&state=s1', state: 's1' });\nassert.deepStrictEqual(client.finish('https://app.test/cb?error=denied&state=s1'), { error: 'denied' });\nassert.deepStrictEqual(client.finish('https://app.test/cb?code=k&state=s1'), { error: 'state-mismatch' }, 'the error callback used up the state');\nclient.begin();\nassert.deepStrictEqual(client.finish('https://app.test/cb?code=k2&state=s2'), { tokens: { access: 'at-k2' } });\nassert.deepStrictEqual(codes, ['k2']);" },
     ],
     hints: ['A `Set` of pending states supports several tabs at once.', 'Remove the state as soon as it is matched, even if the rest of the callback fails.'],
     explanation: 'This is the same flow seen from the client: state binds the callback to a flow this browser started, and single use stops replays. Supporting several pending states avoids breaking users who open sign-in in two tabs.',
@@ -521,7 +524,7 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
     prompt: 'A mobile app uses the authorization-code flow without a client secret. What does PKCE protect against?',
     options: [
       'An attacker who intercepts the authorization code redeeming it, since they lack the code_verifier',
-      'Phishing pages that imitate the provider\'s login screen',
+      'Phishing pages that imitate the provider\'s login screen and collect the user\'s password before redirecting',
       'XSS in the mobile app',
       'Expired access tokens',
     ],
@@ -634,7 +637,7 @@ This is the example from RFC 7636. Hash the ASCII verifier with SHA-256 and enco
         }
       }
     `,
-    hints: ['Wrap both JSON decodes in one try/catch.'],
+    hints: ['Wrap both JSON decodes in one try/catch.', "Split on `.`; with exactly three parts, `JSON.parse(Buffer.from(part, 'base64url').toString('utf8'))` the first two inside `try`, and return `null` from `catch`."],
     explanation: 'Decoding is not verification: the `alg: none` token parses fine. This function only gives you the pieces; the next exercises decide whether to trust them.',
     skills: ['tokens'],
   }),

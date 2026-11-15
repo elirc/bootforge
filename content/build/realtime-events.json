@@ -1,6 +1,7 @@
 {
  "id": "realtime-events",
  "order": 27,
+ "strict": true,
  "title": "Events, Queues & Real-Time Apps",
  "description": "Event-driven architecture from the inside out: build emitters and pub/sub brokers, design versioned message protocols, write resilient real-time client logic, run job queues with retries and idempotency, and stream with SSE. Everything runs as a deterministic simulation with injected clocks, schedulers and random sources (no real sockets or timers).",
  "modules": [
@@ -463,7 +464,7 @@
        "xp": 15,
        "options": [
         "10,000 listeners stay registered, keeping every old response alive and running on each change",
-        "Only the newest listener runs, so older clients miss updates",
+        "Only the newest listener runs, so the older clients silently miss every update that is published after it",
         "Node automatically removes listeners after the response ends",
         "The emitter throws once it has more than 10 listeners"
        ],
@@ -574,7 +575,8 @@
         }
        ],
        "hints": [
-        "Check for name === 'error' and an empty listener list before looping."
+        "Check for name === 'error' and an empty listener list before looping.",
+        "With no error listeners: `throw err instanceof Error ? err : new Error('Unhandled error: ' + String(err))`. Otherwise call the listeners in order and return `true` when there were any, `false` when there were none."
        ],
        "explanation": "The asymmetry is intentional. A missing listener for an ordinary event means nobody cares, but a missing 'error' listener means a failure is about to vanish. Throwing at the emit site forces the owner to decide how errors are handled. Wrapping non-Error values keeps a useful message and stack trace.",
        "skills": [
@@ -671,6 +673,10 @@
         {
          "name": "leaves other listeners alone",
          "code": "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); let other = 0; e.on('data', () => other++); const dispose = mod.subscribeAll(e, { data: () => {} }); dispose(); dispose(); e.emit('data'); assert.equal(other, 1); assert.equal(e.listenerCount('data'), 1);"
+        },
+        {
+         "name": "one function on two events is removed from both; dispose twice is safe",
+         "code": "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const seen = []; const fn = (x) => seen.push(x); const dispose = mod.subscribeAll(e, { a: fn, b: fn }); e.emit('a', 1); e.emit('b', 2); dispose(); dispose(); e.emit('a', 3); e.emit('b', 4); assert.deepStrictEqual(seen, [1, 2]); assert.equal(e.listenerCount('a') + e.listenerCount('b'), 0);"
         }
        ],
        "hints": [
@@ -737,6 +743,10 @@
         {
          "name": "cleans up every name",
          "code": "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const p = mod.onceAny(e, ['a', 'b', 'c']); e.emit('b'); await p; assert.deepStrictEqual(['a', 'b', 'c'].map((n) => e.listenerCount(n)), [0, 0, 0]);"
+        },
+        {
+         "name": "several arguments, and a later event changes nothing",
+         "code": "const { EventEmitter } = await import('node:events'); const e = new EventEmitter(); const p = mod.onceAny(e, ['x', 'y', 'z']); e.emit('y', 1, 'two'); e.emit('x', 'late'); assert.deepStrictEqual(await p, { name: 'y', args: [1, 'two'] }); assert.equal(e.listenerCount('x') + e.listenerCount('y') + e.listenerCount('z'), 0);"
         }
        ],
        "hints": [
@@ -874,7 +884,7 @@
        "xp": 5,
        "options": [
         "The order service no longer needs to know which features react to new orders",
-        "Messages are delivered faster than function calls",
+        "Messages are delivered faster than function calls, so checkout finishes sooner",
         "The broker guarantees every handler succeeds",
         "It removes the need to validate order data"
        ],
@@ -1064,6 +1074,10 @@
         {
          "name": "empty inputs",
          "code": "assert.deepStrictEqual(mod.routingTable([], ['a']), {}); assert.deepStrictEqual(mod.routingTable(['a'], []), { a: [] });"
+        },
+        {
+         "name": "# matches zero or more words, * exactly one",
+         "code": "assert.deepStrictEqual(mod.routingTable(['a.#', 'a.*', '#', '*.b'], ['a', 'a.b', 'a.b.c', 'x.b']), { 'a.#': ['a', 'a.b', 'a.b.c'], 'a.*': ['a.b'], '#': ['a', 'a.b', 'a.b.c', 'x.b'], '*.b': ['a.b', 'x.b'] });"
         }
        ],
        "hints": [
@@ -1234,7 +1248,7 @@
        "xp": 15,
        "options": [
         "Throw an uncaught exception in the message handler, which may crash the process or drop the connection for everyone",
-        "Nothing: JSON.parse returns undefined for bad input",
+        "Nothing: JSON.parse returns undefined for bad input, so the handler simply skips that one message and carries on",
         "Only their own message is ignored",
         "JSON.parse fixes the input automatically"
        ],
@@ -1282,10 +1296,15 @@
         {
          "name": "rejects bad types",
          "code": "const deps = { id: () => 'a', now: () => 0 }; assert.throws(() => mod.makeEnvelope('', {}, deps), { name: 'TypeError', message: 'type must be a non-empty string' }); assert.throws(() => mod.makeEnvelope(5, {}, deps), TypeError);"
+        },
+        {
+         "name": "id and now run once per envelope, and not for a rejected one",
+         "code": "let ids = 0; let clock = 0; const deps = { id: () => 'id-' + ++ids, now: () => (clock += 5) }; const payload = { n: 1 }; const a = mod.makeEnvelope('t', payload, deps); const b = mod.makeEnvelope('t', null, deps); assert.deepStrictEqual(a, { type: 't', v: 1, id: 'id-1', ts: 5, payload }); assert.strictEqual(a.payload, payload); assert.deepStrictEqual(b, { type: 't', v: 1, id: 'id-2', ts: 10, payload: null }); assert.throws(() => mod.makeEnvelope('', {}, deps), TypeError); assert.equal(ids, 2, 'do not call id() for a rejected envelope');"
         }
        ],
        "hints": [
-        "Validate type first, then call id() and now() once each."
+        "Validate type first, then call id() and now() once each.",
+        "`if (typeof type !== 'string' || type === '') throw new TypeError('type must be a non-empty string');` comes before any call to `id()` or `now()`, so a rejected envelope uses no id."
        ],
        "explanation": "Injecting id and now keeps envelope creation pure from the test's point of view, so tests can assert the exact object. In production, id would be crypto.randomUUID and now would be Date.now, passed in at the edge of the program.",
        "skills": [
@@ -1462,6 +1481,10 @@
         {
          "name": "unknown variant throws at runtime",
          "code": "assert.throws(() => mod.describe({ type: 'pong' }), { message: 'unexpected message: {\"type\":\"pong\"}' });"
+        },
+        {
+         "name": "falsy fields still render",
+         "code": "assert.equal(mod.describe({ type: 'error', id: 'e1', code: 0 }), 'error e1 (0)'); assert.equal(mod.describe({ type: 'event', topic: '', data: null }), 'event on '); assert.equal(mod.describe({ type: 'ack', id: '' }), 'ack ');"
         }
        ],
        "hints": [
@@ -1607,7 +1630,7 @@
        "xp": 5,
        "options": [
         "All 50,000 reconnect in synchronized waves at 1s, 2s, 4s…, overloading the server each time",
-        "The clients naturally spread out because their networks differ",
+        "The clients naturally spread out because their networks and machines differ, so jitter adds nothing",
         "Exponential backoff alone prevents any spike",
         "Only the first client reconnects"
        ],
@@ -1629,7 +1652,7 @@
        "xp": 5,
        "options": [
         "A heartbeat timeout: no message (or pong) within the expected interval means the connection is treated as dead",
-        "The close event, which always fires when the network changes",
+        "The close event, which always fires as soon as the network changes or the peer disappears completely",
         "Exponential backoff",
         "Sequence numbers on chat messages"
        ],
@@ -1719,7 +1742,8 @@
         }
        ],
        "hints": [
-        "Compute the cap first, then multiply by one random() value."
+        "Compute the cap first, then multiply by one random() value.",
+        "`const cap = Math.min(max, base * 2 ** attempt); return Math.floor(random() * cap);` calls `random` exactly once, so a test can inject a fixed value."
        ],
        "explanation": "Full jitter picks uniformly between 0 and the exponential cap. Experiments show it spreads load best of the common strategies, at the cost of sometimes retrying very quickly. Calling random exactly once keeps the function easy to reason about with a scripted random source.",
        "skills": [
@@ -1752,7 +1776,8 @@
         }
        ],
        "hints": [
-        "half = cap / 2, then half + random() * half, then floor."
+        "half = cap / 2, then half + random() * half, then floor.",
+        "With `random()` returning 0 the result is `Math.floor(cap / 2)`; with values close to 1 it approaches `cap` but never reaches it."
        ],
        "explanation": "Equal jitter trades a little spreading for a guaranteed minimum wait. That is useful when instant retries are costly, for example when a reconnect triggers an expensive full state sync. Computing in floats and flooring once at the end avoids accumulating rounding errors.",
        "skills": [
@@ -1850,6 +1875,10 @@
         {
          "name": "beats extend life",
          "code": "let clock = 0; const m = mod.createHeartbeatMonitor({ timeoutMs: 100, now: () => clock }); clock = 90; m.beat(); clock = 180; assert.equal(m.isAlive(), true); assert.equal(m.msSinceLastBeat(), 90); clock = 191; assert.equal(m.isAlive(), false);"
+        },
+        {
+         "name": "exactly at the timeout is alive; one ms later is not",
+         "code": "let t = 1000; const m = mod.createHeartbeatMonitor({ timeoutMs: 50, now: () => t }); t = 1050; assert.equal(m.isAlive(), true); assert.equal(m.msSinceLastBeat(), 50); t = 1051; assert.equal(m.isAlive(), false); m.beat(); assert.equal(m.msSinceLastBeat(), 0); assert.equal(m.isAlive(), true);"
         }
        ],
        "hints": [
@@ -1998,7 +2027,7 @@
        "options": [
         "Buffer 43, drop 41 as a duplicate, apply 42 and then the buffered 43",
         "Apply all three in arrival order",
-        "Apply 43 and drop the rest as old",
+        "Apply 43 and drop the rest as old, since 43 is the newest sequence number",
         "Throw an error on 43"
        ],
        "answerIndex": 0,
@@ -2103,6 +2132,10 @@
         {
          "name": "boundary is inclusive and nothing expired keeps reference",
          "code": "const s = { a: { name: 'A', lastSeen: 100 } }; const r = mod.expirePresence(s, 130, 30); assert.equal(r.state, s); assert.deepStrictEqual(r.expired, []);"
+        },
+        {
+         "name": "several expire, sorted, and the input is untouched",
+         "code": "const state = { zed: { lastSeen: 0 }, amy: { lastSeen: 10 }, bo: { lastSeen: 100 } }; const before = JSON.stringify(state); const r = mod.expirePresence(state, 200, 150); assert.deepStrictEqual(r.expired, ['amy', 'zed']); assert.deepStrictEqual(r.state, { bo: { lastSeen: 100 } }); assert.equal(JSON.stringify(state), before);"
         }
        ],
        "hints": [
@@ -2208,10 +2241,15 @@
         {
          "name": "invalid",
          "code": "assert.equal(mod.classify(1, 2.5), 'invalid'); assert.equal(mod.classify(1, '2'), 'invalid'); assert.equal(mod.classify(1, undefined), 'invalid');"
+        },
+        {
+         "name": "from zero, far gaps, and non-numbers",
+         "code": "assert.equal(mod.classify(0, 1), 'apply'); assert.equal(mod.classify(0, 0), 'duplicate'); assert.equal(mod.classify(0, 100), 'gap'); assert.equal(mod.classify(5, -1), 'duplicate'); assert.equal(mod.classify(5, NaN), 'invalid'); assert.equal(mod.classify(5, '6'), 'invalid');"
         }
        ],
        "hints": [
-        "Check validity first, then duplicate, then next, otherwise gap."
+        "Check validity first, then duplicate, then next, otherwise gap.",
+        "`if (!Number.isInteger(seq)) return 'invalid'; if (seq <= lastSeq) return 'duplicate'; if (seq === lastSeq + 1) return 'apply'; return 'gap';`"
        ],
        "explanation": "This tiny function is the decision at the heart of ordered delivery. Rejecting non-integers matters because \"2\" (a string from a sloppy serializer) compared with numbers would silently coerce and could be applied twice.",
        "skills": [
@@ -2389,7 +2427,7 @@
        "xp": 5,
        "options": [
         "At-least-once: jobs are never lost but may run more than once",
-        "Exactly-once: the queue guarantees a single execution",
+        "Exactly-once: the queue guarantees a single execution of every job",
         "At-most-once: jobs may be lost but never repeated",
         "No guarantee at all"
        ],
@@ -2723,6 +2761,10 @@
         {
          "name": "gives up after max and on permanent errors",
          "code": "const send = async (e) => { if (e.to === 'bad') { const err = new Error('550 no such user'); err.permanent = true; throw err; } throw new Error('timeout'); }; const r = await mod.sendOutbox([{ id: 'p', to: 'bad' }, { id: 't', to: 'slow' }], send, { maxAttempts: 2 }); assert.deepStrictEqual(r, { sent: [], failed: [{ id: 'p', attempts: 1, reason: '550 no such user', permanent: true }, { id: 't', attempts: 2, reason: 'timeout', permanent: false }] });"
+        },
+        {
+         "name": "one failing email does not stop the rest; a thrown string is recorded",
+         "code": "const tries = {}; const send = async (e) => { tries[e.id] = (tries[e.id] ?? 0) + 1; if (e.id === 'b') throw 'smtp down'; }; const r = await mod.sendOutbox([{ id: 'a' }, { id: 'b' }, { id: 'c' }], send, { maxAttempts: 2 }); assert.deepStrictEqual(r, { sent: [{ id: 'a', attempts: 1 }, { id: 'c', attempts: 1 }], failed: [{ id: 'b', attempts: 2, reason: 'smtp down', permanent: false }] }); assert.deepStrictEqual(tries, { a: 1, b: 2, c: 1 });"
         }
        ],
        "hints": [
@@ -2753,7 +2795,7 @@
        "xp": 5,
        "options": [
         "After the charge succeeds, ideally in the same transaction as the charge record",
-        "As soon as the message is received, before charging",
+        "As soon as the message is received, before charging, so a crash cannot repeat it",
         "Only when the message is a duplicate",
         "Never: the queue guarantees exactly-once delivery"
        ],
@@ -2865,7 +2907,8 @@
         }
        ],
        "hints": [
-        "Check for a duplicate first, then validate, then build the new ledger."
+        "Check for a duplicate first, then validate, then build the new ledger.",
+        "`if (ledger.applied.includes(msg.id)) return ledger;` then reject amounts that fail `Number.isInteger(amount) && amount > 0`, and return `{ balance: ledger.balance + msg.amount, applied: [...ledger.applied, msg.id] }`."
        ],
        "explanation": "Storing the applied ids next to the balance makes the deduplication atomic with the effect. In SQL this would be a unique constraint on the message id inside the same transaction as the balance update. Reducing over a stream with redeliveries gives the correct balance however many duplicates arrive.",
        "skills": [
@@ -3000,6 +3043,10 @@
         {
          "name": "unacked messages reappear",
          "code": "let clock = 0; const q = mod.createVisibilityQueue({ timeoutMs: 30, now: () => clock }); q.send('m1', 'a'); q.receive(); clock = 29; assert.equal(q.receive(), null); clock = 30; assert.deepStrictEqual(q.receive(), { id: 'm1', body: 'a', receiveCount: 2 }); q.ack('m1'); clock = 100; assert.equal(q.receive(), null);"
+        },
+        {
+         "name": "empty queue, unknown ack, send order, and the exact timeout",
+         "code": "let t = 0; const q = mod.createVisibilityQueue({ timeoutMs: 10, now: () => t }); assert.equal(q.receive(), null); assert.equal(q.ack('nope'), false); q.send('a', 1); q.send('b', 2); assert.deepStrictEqual(q.receive(), { id: 'a', body: 1, receiveCount: 1 }); assert.deepStrictEqual(q.receive(), { id: 'b', body: 2, receiveCount: 1 }); assert.equal(q.receive(), null); assert.equal(q.ack('a'), true); t = 10; assert.deepStrictEqual(q.receive(), { id: 'b', body: 2, receiveCount: 2 });"
         }
        ],
        "hints": [
@@ -3115,7 +3162,7 @@
        "xp": 5,
        "options": [
         "Not until a blank line arrives to end the event",
-        "Immediately, when the data line arrives",
+        "Immediately, when the data line arrives from the server",
         "After the retry interval",
         "Only when the connection closes"
        ],
@@ -3462,6 +3509,10 @@
         {
          "name": "partial block discarded on reconnect",
          "code": "const c = mod.createEventSourceClient({ url: '/s' }); c.receive('id: 1\\ndata: a\\n\\nid: 2\\ndata: half'); const req = c.reconnectRequest(); assert.deepStrictEqual(req.headers, { 'last-event-id': '1' }, 'id 2 was never dispatched, so do not resume from it'); assert.deepStrictEqual(c.receive('\\n\\n'), []); assert.deepStrictEqual(c.receive('id: 2\\ndata: again\\n\\n'), [{ event: 'message', data: 'again', id: '2' }]);"
+        },
+        {
+         "name": "comments skipped, a non-numeric retry ignored, the id carries over",
+         "code": "const c = mod.createEventSourceClient({ url: '/s' }); assert.deepStrictEqual(c.receive(': hi\\nretry: 2x\\nid: 7\\ndata: a\\n\\ndata: b\\n\\n'), [{ event: 'message', data: 'a', id: '7' }, { event: 'message', data: 'b', id: '7' }]); assert.deepStrictEqual(c.reconnectRequest(), { url: '/s', headers: { 'last-event-id': '7' }, delayMs: 3000 }); assert.deepStrictEqual(mod.createEventSourceClient({ url: '/x' }).reconnectRequest(), { url: '/x', headers: {}, delayMs: 3000 });"
         }
        ],
        "hints": [
@@ -3536,7 +3587,7 @@
        "xp": 15,
        "options": [
         "Poll a status endpoint every few seconds (with backoff), and stop when it reports done",
-        "Open a WebSocket per user for the duration of the session",
+        "Open a WebSocket per user for the duration of the session, so the report can be pushed",
         "Keep an SSE stream open for every visitor of every page",
         "Ask the user to refresh the page manually"
        ],
@@ -3584,10 +3635,15 @@
         {
          "name": "boundaries",
          "code": "assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 10, serverUpdatesPerMinute: 0, needsResume: false }), 'polling'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 11, serverUpdatesPerMinute: 0, needsResume: false }), 'websocket'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 1, needsResume: false }), 'sse');"
+        },
+        {
+         "name": "rule order and needsResume on its own",
+         "code": "assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 11, serverUpdatesPerMinute: 100, needsResume: true }), 'websocket'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 0, serverUpdatesPerMinute: 0, needsResume: true }), 'sse'); assert.equal(mod.chooseTransport({ clientMessagesPerMinute: 10, serverUpdatesPerMinute: 0.5, needsResume: false }), 'polling');"
         }
        ],
        "hints": [
-        "Check the rules in the order given. The first match wins."
+        "Check the rules in the order given. The first match wins.",
+        "`if (clientMessagesPerMinute > 10) return 'websocket'; if (serverUpdatesPerMinute >= 1 || needsResume) return 'sse'; return 'polling';` Exactly 10 client messages is not enough for a WebSocket."
        ],
        "explanation": "Encoding the decision as an ordered rule list makes the trade-off explicit and reviewable. Real choices also weigh infrastructure (some proxies buffer SSE, and some corporate networks block WebSockets) and browser connection limits. The core question is still who talks, and how often.",
        "skills": [
@@ -3655,7 +3711,8 @@
         }
        ],
        "hints": [
-        "Clamp prevDelay up to min before multiplying."
+        "Clamp prevDelay up to min before multiplying.",
+        "`const p = Math.max(min, prevDelay)`; changed returns `min`, unchanged `Math.min(max, p * 2)`, error `Math.min(max, p * 4)`."
        ],
        "explanation": "Adaptive polling is backoff applied to \"nothing new\" as well as to errors. Reacting to errors more strongly means a struggling server sheds load quickly, while a change snaps clients back to responsive polling. Clamping to min guards against a zero or missing previous delay turning into a tight loop.",
        "skills": [
@@ -3682,6 +3739,10 @@
         {
          "name": "nothing new",
          "code": "assert.deepStrictEqual(mod.longPollRead([{ seq: 1, data: 'x' }], 1, 5), { status: 204, events: [], cursor: 1 });"
+        },
+        {
+         "name": "gaps in seq, and a cursor past the end",
+         "code": "const log = [{ seq: 2, data: 'a' }, { seq: 5, data: 'b' }, { seq: 9, data: 'c' }]; assert.deepStrictEqual(mod.longPollRead(log, 3, 10), { status: 200, events: [{ seq: 5, data: 'b' }, { seq: 9, data: 'c' }], cursor: 9 }); assert.deepStrictEqual(mod.longPollRead(log, 50, 10), { status: 204, events: [], cursor: 50 });"
         }
        ],
        "hints": [
@@ -3713,6 +3774,10 @@
         {
          "name": "drain empties and unknown ids",
          "code": "const f = mod.createFanout({ maxBuffer: 5 }); f.subscribe('a'); f.publish(1); f.drain('a'); assert.deepStrictEqual(f.drain('a'), []); assert.deepStrictEqual(f.drain('ghost'), []); assert.equal(f.dropped('ghost'), 0);"
+        },
+        {
+         "name": "drops are counted per subscriber",
+         "code": "const f = mod.createFanout({ maxBuffer: 1 }); f.subscribe('a'); f.subscribe('b'); assert.equal(f.publish(1), 0); assert.equal(f.publish(2), 2); f.drain('a'); assert.equal(f.publish(3), 1); assert.deepStrictEqual(f.drain('a'), [3]); assert.deepStrictEqual(f.drain('b'), [3]); assert.equal(f.dropped('a'), 1); assert.equal(f.dropped('b'), 2);"
         }
        ],
        "hints": [
@@ -3744,6 +3809,10 @@
         {
          "name": "no loss for connected subscribers",
          "code": "const f = mod.createStrictFanout({ maxBuffer: 3 }); f.subscribe('x'); assert.deepStrictEqual(f.publish('m1'), []); f.publish('m2'); f.publish('m3'); assert.deepStrictEqual(f.drain('x'), ['m1', 'm2', 'm3']); assert.equal(f.isConnected('x'), true);"
+        },
+        {
+         "name": "draining keeps a subscriber connected; a disconnected one gets nothing more",
+         "code": "const f = mod.createStrictFanout({ maxBuffer: 2 }); f.subscribe('fast'); f.subscribe('slow'); f.publish(1); f.publish(2); f.drain('fast'); assert.deepStrictEqual(f.publish(3), ['slow']); assert.equal(f.isConnected('slow'), false); assert.deepStrictEqual(f.drain('slow'), []); assert.deepStrictEqual(f.publish(4), []); assert.deepStrictEqual(f.drain('fast'), [3, 4]);"
         }
        ],
        "hints": [
@@ -3782,7 +3851,8 @@
         }
        ],
        "hints": [
-        "findIndex for the key, then map to replace or spread to append."
+        "findIndex for the key, then map to replace or spread to append.",
+        "`const i = buffer.findIndex((u) => u.key === msg.key); return i === -1 ? [...buffer, msg] : buffer.map((u, j) => (j === i ? msg : u));`"
        ],
        "explanation": "Coalescing is lossless for state-like data: a slow client doesn't need every intermediate price, only the latest one per symbol. The buffer size is then bounded by the number of distinct keys instead of the message rate, which is why market-data and presence systems use it.",
        "skills": [
@@ -3936,7 +4006,7 @@
        "options": [
         "Nothing improves. At most 4 instances can own partitions, and the rest sit idle until partitions are added.",
         "Throughput rises by about 66%",
-        "Each partition is split between instances automatically",
+        "Each partition is split between the extra instances automatically, so all five instances share the work",
         "Lag resets to zero"
        ],
        "answerIndex": 0,
@@ -3961,7 +4031,7 @@
         "It is lost. The restart begins after the committed offset (at-most-once).",
         "It is processed twice (at-least-once)",
         "It is processed exactly once",
-        "The broker detects the crash and redelivers it anyway"
+        "The broker detects the crash and redelivers it anyway, because commits are per message"
        ],
        "answerIndex": 0,
        "hints": [
@@ -4208,7 +4278,8 @@
         }
        ],
        "hints": [
-        "A Set keeps insertion order, so `seen.values().next().value` is the oldest id."
+        "A Set keeps insertion order, so `seen.values().next().value` is the oldest id.",
+        "Return `false` for an id already in the Set. Otherwise call the handler first; only after it returns, add the id, drop the oldest when `seen.size > windowSize`, and return `true`."
        ],
        "explanation": "Redeliveries in a log consumer are close together: they come from a crash or rebalance, which replays the last uncommitted batch. A window a few times larger than a batch catches them with constant memory. Remembering an id only after success keeps a failed message retryable. When duplicates can be arbitrarily old, the id or offset has to be stored durably, as the next drill does.",
        "skills": [
@@ -4345,7 +4416,8 @@
         }
        ],
        "hints": [
-        "Compute the mean once, then compare each count against `factor * mean`."
+        "Compute the mean once, then compare each count against `factor * mean`.",
+        "Return `[]` for an empty array or a mean of 0. Otherwise collect each index `i` with `counts[i] > factor * mean`, which is already ascending."
        ],
        "explanation": "Key-based partitioning balances load only if keys are evenly busy. One celebrity room or one bulk-importing tenant puts its entire load on one partition, and its single consumer falls behind while the others idle. Detecting the skew is the first step. Fixes include salting the hot key (giving up its ordering) or giving that tenant its own topic.",
        "skills": [
@@ -4372,10 +4444,15 @@
         {
          "name": "tombstones delete",
          "code": "assert.equal(typeof mod.compact, 'function', 'export a function named compact');\nassert.deepStrictEqual(mod.compact([{ offset: 0, key: 'a', value: 1 }, { offset: 1, key: 'a', value: null }, { offset: 2, key: 'b', value: 2 }]), [{ offset: 2, key: 'b', value: 2 }]); assert.deepStrictEqual(mod.compact([]), []);"
+        },
+        {
+         "name": "a key deleted and then written again survives with its new value",
+         "code": "assert.equal(typeof mod.compact, 'function', 'export a function named compact');\nassert.deepStrictEqual(mod.compact([{ offset: 1, key: 'a', value: 1 }, { offset: 2, key: 'a', value: null }, { offset: 3, key: 'b', value: 2 }, { offset: 4, key: 'a', value: 3 }]), [{ offset: 3, key: 'b', value: 2 }, { offset: 4, key: 'a', value: 3 }]); assert.deepStrictEqual(mod.compact([]), []);"
         }
        ],
        "hints": [
-        "A Map assignment keeps the last record per key. Then filter tombstones and sort by offset."
+        "A Map assignment keeps the last record per key. Then filter tombstones and sort by offset.",
+        "`const last = new Map(); for (const r of records) last.set(r.key, r);` then `[...last.values()].filter((r) => r.value !== null).sort((a, b) => a.offset - b.offset)`."
        ],
        "explanation": "Compaction turns an event log into a durable snapshot of current state: user profiles, feature flags, or the presence map from `apply-presence`. Offsets stay unchanged, so consumers can still track progress. Tombstones are how a delete is expressed in an append-only system, since you cannot remove a record, only supersede it.",
        "skills": [
@@ -4453,7 +4530,8 @@
         }
        ],
        "hints": [
-        "For each partition, compare its position with its committed offset (defaulting to 0)."
+        "For each partition, compare its position with its committed offset (defaulting to 0).",
+        "Records from the committed offset (inclusive) up to the position (exclusive) are delivered again. A partition with no commit starts at 0, and a partition whose position equals its commit adds nothing."
        ],
        "explanation": "The gap between position and committed offset is exactly the at-least-once duplicate window. Committing more often shrinks it, at the cost of more commit traffic, but it never reaches zero. That is why this number guides how often to commit, while correctness still comes from idempotent handlers.",
        "skills": [
@@ -5425,7 +5503,8 @@
         ],
         [
          ">",
-         "!=="
+         "!==",
+         "!="
         ]
        ],
        "mode": "code",
@@ -5452,7 +5531,8 @@
          "#"
         ],
         [
-         "==="
+         "===",
+         "=="
         ]
        ],
        "mode": "code",
@@ -7070,7 +7150,7 @@
          "text": "Seq 43 arrives first. The next expected seq is 42, so 43 is ahead of it.",
          "question": "What happens to seq 43?",
          "options": [
-          "Apply it now",
+          "Apply it now, out of order",
           "Buffer it, because 42 is missing",
           "Drop it"
          ],
@@ -7092,7 +7172,7 @@
          "options": [
           "Only 42",
           "42, then the buffered 43",
-          "43, then 42"
+          "43, then 42, in arrival order"
          ],
          "answerIndex": 1
         },

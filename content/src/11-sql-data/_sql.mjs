@@ -3,7 +3,7 @@
 // against the seed with node:sqlite, then baked into the test code as literals.
 // NOTE: node:sqlite rows have a null prototype, so tests always spread rows
 // into plain objects before deepStrictEqual.
-import { codeEx } from '../_lib.mjs';
+import { codeEx, notNullProbes, sqlRowsCheck } from '../_lib.mjs';
 import { DatabaseSync } from 'node:sqlite';
 
 function freshDb(seed) {
@@ -11,6 +11,50 @@ function freshDb(seed) {
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec(seed);
   return db;
+}
+
+/**
+ * Wave 17 (d2+ floor): extra datasets for the same schema, so one exercise checks its query on more than one
+ * set of rows (a hard-coded answer fails). Each variant appends statements to the seed that remove rows
+ * (foreign keys off while deleting, back on afterwards).
+ */
+export function seedVariants(seed) {
+  const tables = [...seed.matchAll(/CREATE TABLE\s+(?:IF NOT EXISTS\s+)?["`]?(\w+)/gi)].map((m) => m[1]);
+  if (!tables.length) return [];
+  const wrap = (stmts) => 'PRAGMA foreign_keys = OFF;\n' + stmts.join('\n') + '\nPRAGMA foreign_keys = ON;\n';
+  const del = (pick, list) => wrap(list.map((t) => `DELETE FROM ${t} WHERE rowid = (SELECT ${pick}(rowid) FROM ${t});`));
+  const parity = (rest, list) => wrap(list.map((t) => `DELETE FROM ${t} WHERE rowid % 2 = ${rest};`));
+  return [
+    { label: 'the last row of each table removed', sql: del('MAX', tables) },
+    { label: 'the first row of each table removed', sql: del('MIN', tables) },
+    { label: 'every second row removed', sql: parity(0, tables) },
+    { label: 'the odd-numbered rows removed', sql: parity(1, tables) },
+    { label: 'every third row removed', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid % 3 = 0;`)) },
+    { label: 'only the first two rows of each table kept', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid NOT IN (SELECT rowid FROM ${t} ORDER BY rowid LIMIT 2);`)) },
+    { label: 'only the last two rows of each table kept', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid NOT IN (SELECT rowid FROM ${t} ORDER BY rowid DESC LIMIT 2);`)) },
+    { label: 'the second row of each table removed', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid = (SELECT rowid FROM ${t} ORDER BY rowid LIMIT 1 OFFSET 1);`)) },
+    { label: 'the third row of each table removed', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid = (SELECT rowid FROM ${t} ORDER BY rowid LIMIT 1 OFFSET 2);`)) },
+    { label: 'only the last row of each table kept', sql: wrap(tables.map((t) => `DELETE FROM ${t} WHERE rowid <> (SELECT MAX(rowid) FROM ${t});`)) },
+    ...tables.map((t) => ({ label: `the last row of ${t} removed`, sql: del('MAX', [t]) })),
+    ...tables.map((t) => ({ label: `the first row of ${t} removed`, sql: del('MIN', [t]) })),
+    ...tables.map((t) => ({ label: `every second row of ${t} removed`, sql: parity(0, [t]) })),
+  ];
+}
+
+/** Add variant-dataset tests until there are 3 tests with at least 2 different expected results. */
+export function withVariants(tests, keys, seed, difficulty, buildFor) {
+  if (difficulty < 2) return tests;
+  for (const v of seedVariants(seed)) {
+    if (tests.length >= 3 && new Set(keys).size >= 2) break;
+    let built;
+    try { built = buildFor(seed + '\n' + v.sql, v.label); } catch { continue; }
+    for (const { test, key } of built) {
+      if (keys.includes(key) && new Set(keys).size < 2) continue;
+      tests.push(test);
+      keys.push(key);
+    }
+  }
+  return tests;
 }
 
 export function rowsOf(seed, sql, params = []) {
@@ -45,21 +89,22 @@ export function queryEx({
   explanation,
   xp,
 }) {
-  const tests = paramSets.map((params) => {
-    const expected = rowsOf(seed, sql, params);
+  const buildFor = (seedX, label) => paramSets.map((params) => {
+    const expected = rowsOf(seedX, sql, params);
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    const base = params.length ? `query with params [${argList}] returns the expected rows` : 'query returns the expected rows';
     return {
-      name: params.length
-        ? `query with params [${argList}] returns the expected rows`
-        : 'query returns the expected rows',
-      code:
-        SETUP(seed) +
-        `
-const rows = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
-assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
-`,
+      key: JSON.stringify(expected),
+      test: {
+        name: label ? `${base} (dataset: ${label})` : base,
+        code:
+          SETUP(seedX) +
+          sqlRowsCheck({ freshDb: () => freshDb(seedX), sql, params, call: `db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }))` }),
+      },
     };
   });
+  const first = buildFor(seed, '');
+  const tests = withVariants(first.map((b) => b.test), first.map((b) => b.key), seed, difficulty, buildFor);
   return codeEx({
     slug,
     title,
@@ -93,8 +138,8 @@ export function mutationEx({
   explanation,
   xp,
 }) {
-  const tests = paramSets.map((params) => {
-    const db = freshDb(seed);
+  const buildFor = (seedX, label) => paramSets.map((params) => {
+    const db = freshDb(seedX);
     const info = db.prepare(sql).run(...params);
     const expected = db
       .prepare(verify)
@@ -105,20 +150,27 @@ export function mutationEx({
       expectChanges === null
         ? `assert.equal(info.changes, ${info.changes}, 'expected ${info.changes} row(s) to change');`
         : `assert.equal(info.changes, ${expectChanges}, 'expected ${expectChanges} row(s) to change');`;
+    const base = params.length ? `run with params [${argList}], then verify table state` : 'run the statement, then verify table state';
     return {
-      name: params.length
-        ? `run with params [${argList}], then verify table state`
-        : 'run the statement, then verify table state',
-      code:
-        SETUP(seed) +
-        `
+      key: JSON.stringify(expected),
+      test: {
+        name: label ? `${base} (dataset: ${label})` : base,
+        code:
+          SETUP(seedX) +
+          `
 const info = db.prepare(mod.query).run(${argList});
 ${changeCheck}
 const rows = db.prepare(${JSON.stringify(verify)}).all().map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
+      },
     };
   });
+  const first = buildFor(seed, '');
+  // An explicit expectChanges is a fact about the original dataset, so variants are only added without one.
+  const tests = expectChanges === null
+    ? withVariants(first.map((b) => b.test), first.map((b) => b.key), seed, difficulty, buildFor)
+    : first.map((b) => b.test);
   return codeEx({
     slug,
     title,
@@ -151,8 +203,8 @@ export function returningEx({
   explanation,
   xp,
 }) {
-  const tests = paramSets.map((params) => {
-    const db = freshDb(seed);
+  const buildFor = (seedX, label) => paramSets.map((params) => {
+    const db = freshDb(seedX);
     const returned = db
       .prepare(sql)
       .all(...params)
@@ -162,18 +214,24 @@ export function returningEx({
       .all()
       .map((r) => ({ ...r }));
     const argList = params.map((p) => JSON.stringify(p)).join(', ');
+    const base = `statement returns rows via RETURNING${params.length ? ` (params [${argList}])` : ''}`;
     return {
-      name: `statement returns rows via RETURNING${params.length ? ` (params [${argList}])` : ''}`,
-      code:
-        SETUP(seed) +
-        `
+      key: JSON.stringify(expected),
+      test: {
+        name: label ? `${base} (dataset: ${label})` : base,
+        code:
+          SETUP(seedX) +
+          `
 const returned = db.prepare(mod.query).all(${argList}).map((r) => ({ ...r }));
 assert.deepStrictEqual(returned, ${JSON.stringify(returned)}, 'the RETURNING clause should hand back the affected rows');
 const rows = db.prepare(${JSON.stringify(verify)}).all().map((r) => ({ ...r }));
 assert.deepStrictEqual(rows, ${JSON.stringify(expected)});
 `,
+      },
     };
   });
+  const first = buildFor(seed, '');
+  const tests = withVariants(first.map((b) => b.test), first.map((b) => b.key), seed, difficulty, buildFor);
   return codeEx({
     slug,
     title,
@@ -204,7 +262,9 @@ export function ddlEx({
   explanation,
   xp,
 }) {
-  const tests = probes.map((p) => ({
+  const autoProbes = notNullProbes({ ddl: solutionDdl, prompt, openDb: () => new DatabaseSync(':memory:') })
+    .filter((auto) => !probes.some((p) => p.name === auto.name));
+  const tests = [...probes, ...autoProbes].map((p) => ({
     name: p.name,
     code: `
 assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');

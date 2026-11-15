@@ -1,10 +1,12 @@
 import { lesson, module_, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
-import { createHash } from 'node:crypto';
+import { createHash, scryptSync } from 'node:crypto';
+import { timingSafeSpy, withTests } from '../_timing.mjs';
 
 // Build-time helpers so expected values in fnEx cases are never hand-computed.
 const b64url = (s) => Buffer.from(s).toString('base64url');
 const tokenOf = (payload) => b64url(JSON.stringify(payload));
 const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+const scryptHex = (password, salt) => scryptSync(password, salt, 64).toString('hex');
 
 // ---------- Lesson: pagination ----------
 
@@ -60,10 +62,10 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       prompt:
         'Why must the server clamp `?limit=` to a maximum instead of trusting the client?',
       options: [
-        'One huge request would fetch and serialize an enormous result set',
+        'A huge limit makes one request fetch and serialize huge result sets',
         'HTTP caps query parameter values at 1000',
         'Databases reject LIMIT values above 500',
-        'An unclamped limit lets the client read rows that belong to other users',
+        'Because limit must always equal page size × 2 for the offset maths to work out',
       ],
       answer: 0,
       explanation:
@@ -74,10 +76,10 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       prompt:
         'A feed gets new rows inserted constantly. Why does cursor pagination beat page/offset pagination here?',
       options: [
-        'The cursor names the last row seen, so inserts cannot shift items across pages',
-        'A cursor holds a lock on the feed, so no rows can be inserted between requests',
+        'The cursor names the last row seen, so new inserts cannot shift pages',
+        'Cursors are encrypted, so they are more secure',
         'OFFSET is not supported by most databases',
-        'Cursor pagination lets the client jump straight to page 50',
+        'Cursor pagination lets the client jump straight to page 50 without reading pages 1 to 49',
       ],
       answer: 0,
       explanation:
@@ -87,10 +89,10 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
       slug: 'quiz-meta-why',
       prompt: 'Why do list responses carry `meta: { page, totalPages, total }` alongside `data` instead of just the rows?',
       options: [
-        'The pager needs whole-collection facts ("page 2 of 9") that the slice cannot reveal',
-        'JSON cannot serialize a bare top-level array, so rows must be wrapped in an object',
+        'The pager needs whole-collection facts, like "page 2 of 9"',
+        'HTTP requires a meta field on arrays',
         'It makes the JSON smaller',
-        'meta is where authentication tokens are returned',
+        'meta is where authentication tokens are returned to the client after each request',
       ],
       answer: 0,
       explanation:
@@ -130,6 +132,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
               return n;
             }
           `,
+          nudge: "Query values arrive as strings; anything that is not a whole number of at least 1 gets the fallback.",
           hint: 'parseInt with radix 10, then check Number.isNaN and the < 1 floor.',
           why: 'Query values are strings or absent, so every numeric query param goes through this exact gauntlet: parse with an explicit radix, reject NaN, reject out-of-range. Returning the fallback (instead of throwing) keeps list endpoints forgiving of junk input.',
         },
@@ -150,6 +153,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
             }
           `,
           hint: 'Math.max enforces the floor of 1, Math.min the ceiling of max.',
+          hint2: "return Math.min(max, Math.max(1, limit));",
           why: 'The inner `Math.max(1, limit)` raises anything below 1 up to 1 (a limit of 0 would make every page empty forever); the outer `Math.min(max, …)` caps runaway values. This two-call clamp is the standard idiom.',
         },
         {
@@ -169,6 +173,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
             }
           `,
           hint: 'One Math.ceil of the division handles every case, including 0.',
+          hint2: "return Math.ceil(total / limit);",
           why: '`Math.ceil` rounds the fractional page up: 21/10 = 2.1 → 3 pages, because the last row still needs somewhere to live. `ceil(0/10)` is 0, so the empty case needs no special guard.',
         },
       ],
@@ -182,7 +187,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -285,7 +290,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
           return Buffer.from('id:' + id).toString('base64url');
         }
       `,
-      hints: ["Build the string 'id:' + id first, then Buffer.from(...).toString('base64url')."],
+      hints: ["The cursor is an opaque string: the text id:<id>, encoded so it is safe in a URL.", "Build the string 'id:' + id first, then Buffer.from(...).toString('base64url')."],
       explanation:
         "Base64url is base64 made URL-safe (no `+`, `/`, or padding `=`), so the cursor can ride in a query string untouched. Encoding is not encryption — it just makes the cursor *opaque*, signalling to clients 'hand this back verbatim, do not construct your own'.",
     }),
@@ -432,6 +437,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
           ],
           sol: 'export function offsetFor(page, limit) {\n  return (page - 1) * limit;\n}',
           hint: 'Pages before this one, times rows per page.',
+          hint2: "return (page - 1) * limit;",
           why: 'This one-liner is the bridge between the API vocabulary (page numbers, 1-based) and the storage vocabulary (offsets, 0-based). Keeping it a named function means the off-by-one lives in exactly one place.',
         },
         {
@@ -446,6 +452,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
           ],
           sol: 'export function hasNextPage(total, page, limit) {\n  return page * limit < total;\n}',
           hint: 'Rows consumed through this page vs rows that exist in total.',
+          hint2: "return page * limit < total;",
           why: '`page * limit` is how many rows pages 1..page can hold; if the total exceeds it, something is left over. This single comparison fuels the next link and the "load more" button without speculatively fetching the next page.',
         },
         {
@@ -464,6 +471,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
               return Math.min(limit, Math.max(0, remaining));
             }
           `,
+          nudge: "The last page may be partial, and a page past the end has zero items.",
           hint: 'Rows remaining after skipping earlier pages, clamped into [0, limit].',
           why: 'Remaining-then-clamp covers all three regimes in two lines: full pages (clamped by limit), the short last page (clamped by what remains), and pages past the end (clamped at 0). UIs use this to render the right number of skeleton rows before data arrives.',
         },
@@ -478,7 +486,7 @@ An opaque cursor is just the id, encoded so clients treat it as a black box: \`B
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -636,10 +644,10 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       prompt:
         'Your endpoint passes `query.sort` directly into the SQL ORDER BY clause. What is the risk?',
       options: [
-        'It allows SQL injection, and sorting by private columns leaks their values',
+        'Clients could probe private columns, or inject SQL through the value',
         'Sorting is slow without an index, so the endpoint might take 50ms longer',
         'None — ORDER BY cannot change data',
-        'An unknown column makes the database throw a syntax error, which fails safely',
+        'The database will throw a syntax error, which is safe',
       ],
       answer: 0,
       explanation:
@@ -649,10 +657,10 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       slug: 'quiz-sort-mutates',
       prompt: 'What is wrong with `rows.sort(byPriority)` inside a handler that received `rows` from a shared cache?',
       options: [
-        '`sort` reorders the shared cached array in place for every reader',
-        'Nothing: `sort` returns a sorted copy and leaves the original array untouched',
+        '`sort` reorders the cached array in place for every other reader',
+        'Nothing — sort returns a new array',
         '`sort` only works on arrays of strings',
-        'It throws because cached arrays are frozen',
+        'It throws, because the cache freezes every array it stores before handing it out',
       ],
       answer: 0,
       explanation:
@@ -845,6 +853,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           ],
           sol: "export function filterEq(rows, field, value) {\n  return rows.filter((r) => r[field] === value);\n}",
           hint: 'One filter with strict equality.',
+          hint2: "return rows.filter((r) => r[field] === value);",
           why: "Strict equality means `priority: 2` never matches the string '2' — type-aware filtering starts with refusing coercion. Equality is the default operator every filter syntax falls back to.",
         },
         {
@@ -864,6 +873,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
             }
           `,
           hint: 'Lowercase both sides, then .includes.',
+          hint2: "const needle = value.toLowerCase(); return rows.filter((r) => r[field].toLowerCase().includes(needle));",
           why: "Case-insensitive substring match is what users mean by 'search'. Lowercasing the needle once outside the loop (instead of per row) is a small but real courtesy to the CPU. This is the in-memory twin of SQL's LIKE '%...%'.",
         },
         {
@@ -878,6 +888,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           ],
           sol: "export function filterGte(rows, field, value) {\n  return rows.filter((r) => r[field] >= value);\n}",
           hint: 'filter with >=.',
+          hint2: "return rows.filter((r) => r[field] >= value);",
           why: 'gte/lte turn a single field into a range query (`priority >= 2`, `createdAt >= date`). Numbers compare numerically because both sides stay numbers — the type-preservation discipline from parsing pays off here.',
         },
         {
@@ -888,9 +899,11 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           cases: [
             { args: [TASK_ROWS, 'createdAt', '2024-01-03'], expect: TASK_ROWS.filter((r) => r.createdAt <= '2024-01-03') },
             { args: [TASK_ROWS, 'priority', 1], expect: TASK_ROWS.filter((r) => r.priority <= 1) },
+            { args: [[{"id":5,"title":"Write docs2","status":"todo","priority":11,"createdAt":"2024-01-05"},{"id":4,"title":"Deploy app b","status":"todo","priority":12,"createdAt":"2024-01-04"},{"id":3,"title":"Add tests2","status":"todo","priority":10,"createdAt":"2024-01-03"},{"id":2,"title":"Build API b","status":"doing","priority":11,"createdAt":"2024-01-02"},{"id":1,"title":"Write spec2","status":"done","priority":9,"createdAt":"2024-01-01"}],"createdAt","2024-01-03"], expect: [{"id":3,"title":"Add tests2","status":"todo","priority":10,"createdAt":"2024-01-03"},{"id":2,"title":"Build API b","status":"doing","priority":11,"createdAt":"2024-01-02"},{"id":1,"title":"Write spec2","status":"done","priority":9,"createdAt":"2024-01-01"}], label: 'another input' },
           ],
           sol: "export function filterLte(rows, field, value) {\n  return rows.filter((r) => r[field] <= value);\n}",
           hint: 'filter with <= — ISO date strings compare correctly as strings.',
+          hint2: "return rows.filter((r) => r[field] <= value);",
           why: "ISO-8601 dates ('2024-01-03') sort and compare correctly as plain strings because the fields run from most to least significant — the whole reason APIs standardize on that format. One `<=` serves numbers and dates alike.",
         },
       ],
@@ -904,7 +917,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           difficulty: 2,
           starter: `export function ${p.fn}(rows, field, value) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1005,10 +1018,10 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
       slug: 'quiz-and-default',
       prompt: 'A client sends `?status=todo&priority=2`. What do multiple filters conventionally mean in a list API?',
       options: [
-        'AND: a row must satisfy every filter',
+        'AND: a row must match every filter, so stacking narrows',
         'OR — a row matching any filter is returned',
         'XOR — exactly one filter must match',
-        'The server picks whichever gives more results',
+        'The server picks whichever combination gives more results for the current page',
       ],
       answer: 0,
       explanation:
@@ -1032,6 +1045,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
               return { field, op, value: rest.join(':') };
             }
           `,
+          nudge: "The value may itself contain colons; only the first two colons separate the parts.",
           hint: 'split, destructure two parts, re-join the rest.',
           why: "Rest-destructuring plus re-join is the standard 'split on the first N separators' idiom — values like times ('10:30') survive intact. The value staying a string is deliberate: type conversion belongs to the field's declared type, not the parser.",
         },
@@ -1043,6 +1057,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           cases: [
             { args: [TASK_ROWS, 'status'], expect: { done: 1, doing: 1, todo: 3 } },
             { args: [[], 'status'], expect: {} },
+            { args: [[{"id":5,"title":"Write docs2","status":"todo","priority":11,"createdAt":"2024-01-05"},{"id":4,"title":"Deploy app b","status":"todo","priority":12,"createdAt":"2024-01-04"},{"id":3,"title":"Add tests2","status":"todo","priority":10,"createdAt":"2024-01-03"},{"id":2,"title":"Build API b","status":"doing","priority":11,"createdAt":"2024-01-02"},{"id":1,"title":"Write spec2","status":"done","priority":9,"createdAt":"2024-01-01"}],"status"], expect: {"todo":3,"doing":1,"done":1}, label: 'another input' },
           ],
           sol: code`
             export function countBy(rows, field) {
@@ -1054,6 +1069,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
             }
           `,
           hint: 'The counting-into-an-object pattern: (counts[k] ?? 0) + 1.',
+          hint2: "for (const row of rows) counts[row[field]] = (counts[row[field]] ?? 0) + 1;",
           why: 'These tallies are the numbers in faceted filters — "todo (3), doing (1), done (1)" — computed in one pass. The `?? 0` bootstrap handles each first occurrence; SQL spells the same thing GROUP BY + COUNT.',
         },
         {
@@ -1072,6 +1088,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
             }
           `,
           hint: 'map the field out, dedupe with a Set, spread back to an array.',
+          hint2: "return [...new Set(rows.map((r) => r[field]))];",
           why: 'Sets preserve insertion order in JavaScript, so map → Set → spread dedupes while keeping first-appearance order — exactly what a filter dropdown needs. One expression replaces a loop with a seen-check.',
         },
       ],
@@ -1085,7 +1102,7 @@ If you pass \`query.sort\` straight into an ORM or SQL string, the client can so
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1227,13 +1244,26 @@ function readToken(token) {
 
 \`sub\` (subject) is who the token identifies; \`exp\` is when it stops being valid, as a millisecond timestamp. Encoding is JSON → base64url. Decoding wraps *everything* in try/catch: invalid base64, invalid JSON, wrong shape — any of them means \`null\`, never a crash. **This token is readable and forgeable by anyone** — real JWTs append a cryptographic signature; the parsing and expiry logic, however, is identical.
 
-### Two rules you keep forever
+### Three rules you keep forever
 
 1. **Inject the clock.** \`isExpired(token, nowMs)\` takes \`now\` as an argument. Code that calls \`Date.now()\` internally cannot be tested without time travel.
-2. **Never store passwords; store salted hashes.** \`sha256(salt + ':' + password)\` — the salt makes identical passwords hash differently, killing rainbow tables.
+2. **Never store passwords; store salted, deliberately slow hashes.** \`crypto.scryptSync(password, salt, 64)\` from \`node:crypto\` derives a 64-byte key; store its hex next to the salt. The salt makes identical passwords hash differently, killing rainbow tables, and scrypt's built-in cost (CPU and memory per guess) makes brute force expensive. A fast hash such as SHA-256 is fine for checksums and ETags, but an attacker with a GPU can try billions of SHA-256 password guesses per second.
+3. **Compare secrets in constant time.** To verify, recompute the hash with the stored salt and compare with \`crypto.timingSafeEqual(a, b)\` on two Buffers. It throws when the lengths differ, so check \`a.length === b.length\` first.
+
+\`\`\`js
+import { scryptSync, timingSafeEqual } from 'node:crypto';
+
+function verifyPassword(password, salt, storedHex) {
+  const expected = Buffer.from(storedHex, 'hex');
+  const candidate = scryptSync(password, salt, 64);
+  return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+}
+\`\`\`
 
 ### Common mistakes
 
+- Hashing passwords with plain \`sha256\`, even salted. It is far too fast for passwords; use scrypt, bcrypt or argon2.
+- Comparing hashes with \`===\`. String comparison stops at the first differing character, so its timing leaks how much of a guess matched.
 - \`header.split(' ')[1]\` accepts \`'Basic xyz'\` too. Check the scheme is exactly \`Bearer\`.
 - Treating an *unparseable* token differently from an *expired* one — both are 401s, but log-worthy for different reasons.
 `,
@@ -1243,23 +1273,23 @@ function readToken(token) {
       prompt:
         'Our hand-rolled token is base64url of the JSON payload, with no signature. Why can the server not trust `sub` from such a token?',
       options: [
-        'Anyone can mint a token with any `sub`',
+        'Anyone can mint a token with any `sub`; only a verified signature counts',
         'base64url is lossy, so the sub might be corrupted',
-        'It can trust it as long as the token is sent over HTTPS',
+        'It can trust it as long as the token is always sent over HTTPS, never plain HTTP',
         'It can trust it if the exp has not passed',
       ],
       answer: 0,
       explanation:
-        "base64url is an encoding, not authentication: only a signature the server verifies makes the payload trustworthy. Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
+        "Encoding is reversible by everyone and provable by no one. A client can run `Buffer.from(JSON.stringify({sub:'admin',exp:9e15})).toString('base64url')` just like the server. Real JWTs fix this with an HMAC or asymmetric signature over the payload; HTTPS only protects the token in transit, not its honesty.",
     }),
     quiz({
       slug: 'quiz-inject-now',
       prompt: 'Why does `isExpired(token, nowMs)` take the current time as an argument instead of calling `Date.now()` inside?',
       options: [
-        'So tests can pin the time and check both sides of expiry',
+        'So tests can pass fixed times just before and just after expiry',
         'Date.now() is too slow to call in a hot path',
         'Date.now() is not available inside modules',
-        'Because tokens store seconds and Date.now returns milliseconds',
+        'Because tokens store seconds and Date.now returns milliseconds, which never match',
       ],
       answer: 0,
       explanation:
@@ -1269,14 +1299,14 @@ function readToken(token) {
       slug: 'quiz-salt',
       prompt: 'Two users both choose the password `hunter2`. Why does salting make their stored hashes different, and why does that matter?',
       options: [
-        'A per-user salt changes each hash, which defeats precomputed tables',
-        'Salts encrypt the password so it can be decrypted later',
-        'Salting slows each hash down, so brute-forcing any one password takes far longer',
+        'A per-user salt makes equal passwords hash differently, defeating tables',
+        'Salts encrypt the password, so that it can be decrypted later during a reset',
+        'Salting makes the hash longer, which is harder to store',
         'It does not matter; sha256 alone is unbreakable',
       ],
       answer: 0,
       explanation:
-        'Unsalted, identical passwords hash identically — one lookup table cracks every user at once. A per-user salt makes every hash unique, so each must be attacked individually and precomputed tables are useless. (Production systems go further: bcrypt/scrypt/argon2 add deliberate slowness. The salt principle is the same.)',
+        'Unsalted, identical passwords hash identically — one lookup table cracks every user at once. A per-user salt makes every hash unique, so each must be attacked individually and precomputed tables are useless. Salting alone does not make a fast hash safe: that is why the exercises below use scrypt, which also makes every individual guess expensive.',
     }),
     fnEx({
       slug: 'parse-bearer',
@@ -1317,6 +1347,7 @@ function readToken(token) {
       cases: [
         { args: [{ sub: 'u1', exp: 1000 }], expect: tokenOf({ sub: 'u1', exp: 1000 }) },
         { args: [{ a: 1 }], expect: tokenOf({ a: 1 }) },
+        { args: [{"sub":"u1 b","exp":1005}], expect: "eyJzdWIiOiJ1MSBiIiwiZXhwIjoxMDA1fQ", label: 'another input' },
       ],
       difficulty: 2,
       starter:
@@ -1335,6 +1366,7 @@ function readToken(token) {
         }
       `,
       hints: [
+        "decodePayload is the inverse of encodePayload, and returns null for anything that does not decode to JSON.",
         'encode: JSON.stringify then Buffer → base64url. decode: the mirror image inside try/catch.',
       ],
       explanation:
@@ -1409,55 +1441,61 @@ function readToken(token) {
     }),
     fnEx({
       slug: 'hash-password',
-      title: 'Salted hash',
+      title: 'Salted, slow password hash',
       prompt:
-        "Export `hashPassword(password, salt)` returning the sha256 hex digest of the string `salt + ':' + password`. Use `createHash` from `node:crypto`.",
+        "Export `hashPassword(password, salt)` returning the hex string of `scryptSync(password, salt, 64)` (a 64-byte key derived with scrypt). Use `scryptSync` from `node:crypto`.",
       fn: 'hashPassword',
       cases: [
-        { args: ['hunter2', 's1'], expect: sha256('s1:hunter2') },
-        { args: ['hunter2', 's2'], expect: sha256('s2:hunter2') },
-        { args: ['', 'x'], expect: sha256('x:') },
+        { args: ['hunter2', 's1'], expect: scryptHex('hunter2', 's1') },
+        { args: ['hunter2', 's2'], expect: scryptHex('hunter2', 's2') },
+        { args: ['', 'x'], expect: scryptHex('', 'x') },
       ],
       difficulty: 2,
       starter:
-        "import { createHash } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // your code here\n}\n",
+        "import { scryptSync } from 'node:crypto';\n\nexport function hashPassword(password, salt) {\n  // your code here\n}\n",
       solution: code`
-        import { createHash } from 'node:crypto';
+        import { scryptSync } from 'node:crypto';
 
         export function hashPassword(password, salt) {
-          return createHash('sha256').update(salt + ':' + password).digest('hex');
+          return scryptSync(password, salt, 64).toString('hex');
         }
       `,
-      hints: ["createHash('sha256').update(...).digest('hex') — build the salted string first."],
+      hints: ['scryptSync(password, salt, keylen) returns a Buffer.', "Turn the 64-byte Buffer into text with .toString('hex')."],
       explanation:
-        "The first two cases are the lesson: the same password with different salts produces completely unrelated digests, which is exactly the property that defeats precomputed tables. The `salt + ':' + password` layout with a separator avoids ambiguity (salt 'ab' + password 'c' vs salt 'a' + password 'bc').",
+        "The first two cases are the lesson: the same password with different salts produces completely unrelated keys, which is exactly the property that defeats precomputed tables. scrypt takes the salt as its own argument, so there is no `salt + ':' + password` concatenation to get ambiguous. Unlike SHA-256, scrypt is deliberately expensive in CPU and memory, so every guess an attacker makes against a stolen hash costs them real time.",
     }),
-    fnEx({
-      slug: 'verify-password',
-      title: 'Verify against the stored hash',
-      prompt:
-        'Export `verifyPassword(password, salt, expectedHash)` that returns `true` exactly when `hashPassword(password, salt)` (sha256 hex of `salt + \':\' + password`) equals `expectedHash`.',
-      fn: 'verifyPassword',
-      cases: [
-        { args: ['hunter2', 's1', sha256('s1:hunter2')], expect: true },
-        { args: ['hunter3', 's1', sha256('s1:hunter2')], expect: false },
-        { args: ['hunter2', 's2', sha256('s1:hunter2')], expect: false },
-      ],
-      difficulty: 2,
-      starter:
-        "import { createHash } from 'node:crypto';\n\nexport function verifyPassword(password, salt, expectedHash) {\n  // your code here\n}\n",
-      solution: code`
-        import { createHash } from 'node:crypto';
+    withTests(
+      fnEx({
+        slug: 'verify-password',
+        title: 'Verify against the stored hash',
+        prompt:
+          'Export `verifyPassword(password, salt, expectedHash)` that returns `true` exactly when the hex of `scryptSync(password, salt, 64)` matches `expectedHash` (a hex string). Compare in constant time: turn both into Buffers, return `false` when their lengths differ, and otherwise use `timingSafeEqual` from `node:crypto`. A malformed or truncated `expectedHash` returns `false`; it must not throw.',
+        fn: 'verifyPassword',
+        cases: [
+          { args: ['hunter2', 's1', scryptHex('hunter2', 's1')], expect: true },
+          { args: ['hunter3', 's1', scryptHex('hunter2', 's1')], expect: false },
+          { args: ['hunter2', 's2', scryptHex('hunter2', 's1')], expect: false },
+          { args: ['hunter2', 's1', scryptHex('hunter2', 's1').slice(0, 64)], expect: false },
+          { args: ['hunter2', 's1', ''], expect: false },
+        ],
+        difficulty: 2,
+        starter:
+          "import { scryptSync, timingSafeEqual } from 'node:crypto';\n\nexport function verifyPassword(password, salt, expectedHash) {\n  // your code here\n}\n",
+        solution: code`
+          import { scryptSync, timingSafeEqual } from 'node:crypto';
 
-        export function verifyPassword(password, salt, expectedHash) {
-          const hash = createHash('sha256').update(salt + ':' + password).digest('hex');
-          return hash === expectedHash;
-        }
-      `,
-      hints: ['Recompute the hash from the candidate password and compare strings.'],
-      explanation:
-        'Verification never decrypts anything — hashes are one-way. You re-run the same salted hash on the login attempt and compare. The third case shows why the salt must be stored alongside the hash: without the original salt, even the correct password cannot be verified.',
-    }),
+          export function verifyPassword(password, salt, expectedHash) {
+            const expected = Buffer.from(expectedHash, 'hex');
+            const candidate = scryptSync(password, salt, 64);
+            return candidate.length === expected.length && timingSafeEqual(candidate, expected);
+          }
+        `,
+        hints: ['Recompute the key from the candidate password with the SAME salt.', "Buffer.from(expectedHash, 'hex') gives the stored bytes; timingSafeEqual throws on unequal lengths, so check lengths first."],
+        explanation:
+          'Verification never decrypts anything: hashes are one-way. You re-run scrypt on the login attempt with the stored salt and compare the bytes. The third case shows why the salt must be stored alongside the hash: without the original salt, even the correct password cannot be verified. `timingSafeEqual` looks at every byte no matter where the first difference is, so response time reveals nothing; the length check turns a truncated hash into a clean `false` instead of an exception.',
+      }),
+      [{ name: 'compares with crypto.timingSafeEqual', code: timingSafeSpy(`mod.verifyPassword('hunter2', 's1', ${JSON.stringify(scryptHex('hunter2', 's1'))})`, 'true', 'the hash comparison') }],
+    ),
     ...variants(
       [
         {
@@ -1481,6 +1519,7 @@ function readToken(token) {
               }
             }
           `,
+          nudge: "An unreadable token, or one without a string sub and a numeric exp, gives null.",
           hint: 'Same decode-and-shape-check dance, then return just the sub.',
           why: 'Handlers rarely want the whole payload — they want "who is this?". Wrapping the decode in a purpose-named accessor keeps the null-handling in one place instead of sprinkled through route code.',
         },
@@ -1505,6 +1544,7 @@ function readToken(token) {
               }
             }
           `,
+          nudge: "Remaining time is exp minus now, never negative; a bad token has none left.",
           hint: 'Math.max(0, exp - now); unreadable tokens have zero life.',
           why: 'Clients use remaining-TTL to schedule refreshes ("renew when under 60s left"). Flooring at 0 means the caller never sees a negative duration, and unreadable → 0 keeps the fail-closed convention: no life in a token you cannot read.',
         },
@@ -1531,6 +1571,7 @@ function readToken(token) {
               }
             }
           `,
+          nudge: "Refresh only a token that is still valid but will expire within the window.",
           hint: 'Compute the remaining time and check it sits inside (0, windowMs].',
           why: 'Refresh-before-expiry is how real apps avoid mid-request 401s: inside the window, renew; already dead, re-login (refreshing a dead token is pointless, hence `false`). The half-open interval (0, windowMs] is the entire logic.',
         },
@@ -1545,7 +1586,7 @@ function readToken(token) {
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1559,6 +1600,7 @@ function readToken(token) {
           cases: [
             { args: ['u1', 1000], expect: tokenOf({ sub: 'u1', exp: 1000 }) },
             { args: ['admin', 99], expect: tokenOf({ sub: 'admin', exp: 99 }) },
+            { args: ["u1 b",1005], expect: "eyJzdWIiOiJ1MSBiIiwiZXhwIjoxMDA1fQ", label: 'another input' },
           ],
           sol: code`
             export function makeToken(sub, exp) {
@@ -1566,6 +1608,7 @@ function readToken(token) {
             }
           `,
           hint: 'Build the payload object, stringify, Buffer → base64url.',
+          hint2: "return Buffer.from(JSON.stringify({ sub, exp })).toString('base64url');",
           why: 'Minting is the login endpoint’s job: authenticate the password, then issue `{ sub, exp }`. Property order matters for byte-identical output ({ sub, exp }, as written), which is why tests can compare tokens as strings.',
         },
         {
@@ -1576,6 +1619,7 @@ function readToken(token) {
           cases: [
             { args: ['u1', 60000, 1000], expect: tokenOf({ sub: 'u1', exp: 61000 }) },
             { args: ['u2', 0, 500], expect: tokenOf({ sub: 'u2', exp: 500 }) },
+            { args: ["u1 b",60005,1006], expect: "eyJzdWIiOiJ1MSBiIiwiZXhwIjo2MTAxMX0", label: 'another input' },
           ],
           sol: code`
             export function makeTokenTtl(sub, ttlMs, nowMs) {
@@ -1583,6 +1627,7 @@ function readToken(token) {
             }
           `,
           hint: 'exp is an absolute instant: now plus the lifetime.',
+          hint2: "return Buffer.from(JSON.stringify({ sub, exp: nowMs + ttlMs })).toString('base64url');",
           why: 'Callers think in lifetimes ("one hour"), tokens store absolute instants — this function is where the conversion happens, once. The injected `nowMs` keeps minting as deterministic as checking; a ttl of 0 mints a token that is already at its expiry instant.',
         },
         {
@@ -1607,6 +1652,7 @@ function readToken(token) {
               return { scheme, credentials };
             }
           `,
+          nudge: "A header like \"Bearer abc\" splits at its first space into a scheme and a value; either part being empty is invalid.",
           hint: 'indexOf the first space, slice both sides, reject empties.',
           why: 'The HTTP grammar is `scheme SP credentials` — splitting on the first space keeps credentials containing spaces (rare but legal) intact where a naive split(" ") would truncate them. parseBearer is this function specialized to one scheme.',
         },
@@ -1621,7 +1667,7 @@ function readToken(token) {
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1645,7 +1691,7 @@ function readToken(token) {
           return secret.slice(0, 4) + '***';
         }
       `,
-      hints: ['Guard the short case first; otherwise slice(0, 4) plus the fixed mask.'],
+      hints: ['Guard the short case first; otherwise slice(0, 4) plus the fixed mask.', "return secret.length <= 4 ? '***' : secret.slice(0, 4) + '***';"],
       explanation:
         "Tokens and keys end up in logs eventually; a masking helper used at every log site is the practical defense. Two details are deliberate: the mask has FIXED length (so logs don't leak the secret's length) and short secrets show nothing at all (4 visible chars of a 5-char secret would be most of it).",
     }),
@@ -1875,7 +1921,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       options: [
         '`304 Not Modified` with an empty body',
         '`200 OK` with the full body, to be safe',
-        '`204 No Content` and delete the cached copy',
+        '`204 No Content`, which tells the client to delete its cached copy',
         '`412 Precondition Failed`',
       ],
       answer: 0,
@@ -1887,10 +1933,10 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       prompt:
         'Why does an idempotency key come from the CLIENT (a header it generates) rather than the server hashing the request body?',
       options: [
-        'Identical bodies can be two real orders; only the client knows which is a retry',
+        'Two real orders can have identical bodies; only the client knows a retry',
         'Hashing bodies is too slow for production',
-        'Servers cannot read request bodies before responding',
-        'Body hashes collide often, so two different orders would end up sharing one key',
+        'Servers cannot read request bodies before responding, so hashing them is impossible',
+        'It does not matter; both behave identically',
       ],
       answer: 0,
       explanation:
@@ -1918,7 +1964,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           return '"' + hex + '"';
         }
       `,
-      hints: ['Stringify, hash, hex, wrap in literal double-quote characters.'],
+      hints: ["The same body must always give the same tag, so hash a deterministic serialization of it.", 'Stringify, hash, hex, wrap in literal double-quote characters.'],
       explanation:
         'An ETag is a cheap fingerprint: deterministic serialization in, collision-resistant hash out. The surrounding double quotes are not decoration — the HTTP spec defines entity-tags as quoted strings, and clients echo them back verbatim, quotes included, in `If-None-Match`.',
     }),
@@ -1980,9 +2026,11 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           cases: [
             { args: [ENTRY_A], expect: 6000 },
             { args: [{ storedAt: 0, ttlMs: 100 }], expect: 100 },
+            { args: [{"storedAt":1004,"ttlMs":5005}], expect: 6009, label: 'another input' },
           ],
           sol: 'export function expiresAt(entry) {\n  return entry.storedAt + entry.ttlMs;\n}',
           hint: 'Pure addition.',
+          hint2: "return entry.storedAt + entry.ttlMs;",
           why: 'Naming the expiry instant turns every later freshness question into a single comparison against it. Trivial functions with the right name are how time logic stays readable.',
         },
         {
@@ -1997,6 +2045,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           ],
           sol: 'export function isFresh(entry, nowMs) {\n  return nowMs < entry.storedAt + entry.ttlMs;\n}',
           hint: 'Strict less-than against the expiry instant.',
+          hint2: "return nowMs < entry.storedAt + entry.ttlMs;",
           why: 'The boundary is pinned: at the exact expiry millisecond the entry is already stale (strict `<`). Pinning boundaries in tests is what prevents the off-by-one cache bug where entries live one tick too long.',
         },
         {
@@ -2011,6 +2060,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           ],
           sol: 'export function remainingTtl(entry, nowMs) {\n  return Math.max(0, entry.storedAt + entry.ttlMs - nowMs);\n}',
           hint: 'Expiry instant minus now, clamped at zero.',
+          hint2: "return Math.max(0, entry.storedAt + entry.ttlMs - nowMs);",
           why: 'Remaining TTL feeds response headers (`Cache-Control: max-age=...`) and refresh scheduling. Clamping at 0 means callers never do arithmetic with negative durations.',
         },
       ],
@@ -2024,7 +2074,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -2309,9 +2359,9 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
       slug: 'quiz-no-store-vs-no-cache',
       prompt: 'Cache-Control: what is the difference between `no-store` and `no-cache`?',
       options: [
-        '`no-store` forbids keeping a copy; `no-cache` stores but revalidates before each reuse',
+        '`no-store` keeps no copy; `no-cache` stores but revalidates each time',
         'They are synonyms kept for backwards compatibility',
-        '`no-cache` forbids keeping a copy; `no-store` stores and may reuse it without revalidating',
+        '`no-cache` forbids storing a copy; `no-store` allows stale reuse until it expires',
         'Both disable ETags',
       ],
       answer: 0,
@@ -2338,6 +2388,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
               return method + ' ' + path + '?' + pairs.join('&');
             }
           `,
+          nudge: "Method and path always go into the key; the query adds name=value pairs only when there are some.",
           hint: 'Sort the keys before joining — ?a=1&b=2 and ?b=2&a=1 must produce ONE key.',
           why: 'Query strings are order-insensitive to the server but order-sensitive as text — without sorting, the same logical request would occupy two cache slots and halve your hit rate. Canonicalization (sorted, deterministic) is step one of every cache key design.',
         },
@@ -2354,6 +2405,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           ],
           sol: 'export function shouldCacheStatus(status) {\n  return status === 200;\n}',
           hint: 'One strict comparison.',
+          hint2: "return status === 200;",
           why: 'Caching a 500 would keep serving the outage after the server recovers; caching a 201 makes no sense (creations are not repeatable reads). Starting with "only 200" and loosening deliberately beats starting loose and caching an error page for an hour.',
         },
         {
@@ -2372,6 +2424,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
             }
           `,
           hint: 'Strict equality; a missing header is undefined and never equals an etag.',
+          hint2: "return headers['if-none-match'] === etag;",
           why: 'Isolating the predicate makes the conditional-GET handler read like the spec: `if (notModified(req.headers, etag)) return 304`. Missing header → undefined → false, so first-time requests fall through to the full 200 with zero special-casing.',
         },
       ],
@@ -2385,7 +2438,7 @@ A TTL cache must compare "when was this stored" with "what time is it now". Prod
           difficulty: 2,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

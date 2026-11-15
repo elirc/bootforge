@@ -1,4 +1,4 @@
-import { lesson, codeEx, fnEx, quiz, outputEx, writtenEx, code } from '../_lib.mjs';
+import { lesson, codeEx, fnEx, quiz, outputEx, writtenEx, fillEx, code } from '../_lib.mjs';
 import { queryEx, mutationEx, ORDERS_SEED, ORDERS_MD } from './_sql.mjs';
 
 // Systems view lesson (wave 5): how the SQL from this course behaves when data and
@@ -63,8 +63,8 @@ The first plan says \`SCAN\`: SQLite will visit every row and test the condition
       prompt: 'A table gets 5,000 inserts per second and is read mostly by `id`. A teammate adds indexes on all 12 columns. What is the main effect?',
       options: [
         'Every query becomes faster at no cost',
-        'Every INSERT must also update 12 indexes, so writes slow down and storage grows, while most of those indexes are never used by reads',
-        'SQLite ignores indexes on tables with many inserts',
+        'Every write updates 12 indexes, most of which no read ever uses',
+        'SQLite ignores indexes on tables with many inserts, so they only cost storage',
         'Indexes only affect DELETE statements',
       ],
       answer: 1,
@@ -78,7 +78,7 @@ The first plan says \`SCAN\`: SQLite will visit every row and test the condition
       prompt: 'An endpoint pages through 10 million orders with `ORDER BY id LIMIT 20 OFFSET ?`. Why does page 400,000 get slow, and what fixes it?',
       options: [
         'LIMIT is slow on large tables; remove it',
-        'The database still steps past all 8 million skipped rows. Keyset pagination (`WHERE id > :lastSeenId ORDER BY id LIMIT 20`) jumps straight to the start of the page',
+        'It still steps past 8 million rows; keyset paging seeks to the page',
         'OFFSET values above 1 million are not allowed',
         'Adding more replicas makes OFFSET constant-time',
       ],
@@ -94,8 +94,8 @@ The first plan says \`SCAN\`: SQLite will visit every row and test the condition
         'A user edits their display name (the write goes to the primary) and the app immediately reloads the profile from a read replica that is 2 seconds behind. What do they see, and what is a common fix?',
       options: [
         'The new name; replicas are always current',
-        'The old name. Route that user\'s reads to the primary (or to a replica known to have caught up) for a short time after they write',
-        'An error, because replicas reject reads during lag',
+        'The old name; read from the primary for a while after a write',
+        'An error, because replicas reject every read while they are lagging behind',
         'Half old and half new name',
       ],
       answer: 1,
@@ -272,11 +272,86 @@ assert.equal(mod.isFullScan(db, 'SELECT * FROM orders WHERE id = 3'), false);
 assert.equal(mod.isFullScan(db, 'SELECT 1'), false);
 assert.equal(mod.isFullScan(db, 'SELECT customer FROM orders ORDER BY total_cents'), true);`,
         },
+        { name: 'any scanned table in a join counts', code: `${DB_SETUP}\ndb.exec('CREATE TABLE notes (id INTEGER PRIMARY KEY, order_id INTEGER, body TEXT)');\nassert.equal(mod.isFullScan(db, 'SELECT o.id FROM orders o JOIN notes n ON n.order_id = o.id WHERE o.id = 1'), true);\ndb.exec('CREATE INDEX idx_notes_order ON notes (order_id)');\nassert.equal(mod.isFullScan(db, 'SELECT o.id FROM orders o JOIN notes n ON n.order_id = o.id WHERE o.id = 1'), false);` },
       ],
       skills: [SD, 'schema-design'],
       hints: ['Map or loop over the plan rows and look at `detail`.', '`SELECT 1` produces `SCAN CONSTANT ROW`, which reads no table.'],
       explanation:
         'Query plans are data you can test. Turning "does this query scan?" into a function lets a test suite catch a missing index before the table is large enough to hurt. Lookups by INTEGER PRIMARY KEY are searches on the table\'s own B-tree, which is why `WHERE id = 3` never needs an extra index.',
+    }),
+    codeEx({
+      slug: 'index-two-filters-and-sort',
+      title: 'One index for two filters and a sort',
+      prompt:
+        'The "open orders" widget runs `SELECT id, total_cents FROM orders WHERE customer = ? AND status = ? ORDER BY placed_at DESC`. Export a string `ddl` with exactly ONE `CREATE INDEX` statement on `orders` so that `EXPLAIN QUERY PLAN` for that query:\n\n- is a `SEARCH ... USING INDEX` (or `USING COVERING INDEX`) whose condition uses BOTH equality columns, `customer=?` and `status=?`;\n- contains no `SCAN` and no `USE TEMP B-TREE FOR ORDER BY` (the index must also deliver the order).\n\nThe query must still return the same rows. Same `orders` table as above:\n\n' +
+        ORDERS_MD,
+      starter: 'export const ddl = `\n  -- your CREATE INDEX statement here\n`;\n',
+      solution: 'export const ddl = `\nCREATE INDEX idx_orders_customer_status_placed ON orders (customer, status, placed_at);\n`;\n',
+      tests: [
+        {
+          name: 'the plan searches on both equality columns',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${DB_SETUP}
+db.exec(mod.ddl);
+const p = plan('SELECT id, total_cents FROM orders WHERE customer = ? AND status = ? ORDER BY placed_at DESC').join(' | ');
+assert.ok(/SEARCH orders USING (COVERING )?INDEX \\S+ \\((customer=\\? AND status=\\?|status=\\? AND customer=\\?)/.test(p), 'expected a SEARCH using both customer=? and status=?, got: ' + p);`,
+        },
+        {
+          name: 'edge: no full scan and no extra sort step',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${DB_SETUP}
+db.exec(mod.ddl);
+const p = plan('SELECT id, total_cents FROM orders WHERE customer = ? AND status = ? ORDER BY placed_at DESC').join(' | ');
+assert.ok(!p.includes('SCAN'), 'the plan still scans: put the equality columns first in the index, got: ' + p);
+assert.ok(!p.includes('TEMP B-TREE'), 'SQLite still sorts the matches itself: the sort column must come right after the equality columns, got: ' + p);`,
+        },
+        {
+          name: 'exactly one index is created and results are unchanged',
+          code: `assert.equal(typeof mod.ddl, 'string', 'export a DDL string named ddl');
+${DB_SETUP}
+db.exec(mod.ddl);
+const n = db.prepare("SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index' AND tbl_name = 'orders' AND name NOT LIKE 'sqlite_%'").get().n;
+assert.equal(n, 1, 'create exactly one index: every extra index slows every INSERT and UPDATE');
+const rows = db.prepare('SELECT id FROM orders WHERE customer = ? AND status = ? ORDER BY placed_at DESC').all('ada', 'shipped').map((r) => r.id);
+assert.deepStrictEqual(rows, [3, 1]);`,
+        },
+      ],
+      skills: ['indexing', SD],
+      hints: ['Equality columns go first in a composite index; their order between themselves does not matter here.', 'Put the ORDER BY column last: `(customer, status, placed_at)`. SQLite can read an index backwards for DESC.'],
+      explanation:
+        'With `(customer, status, placed_at)` SQLite jumps to the rows for one customer and one status, and inside that slice they are already sorted by time, so it reads them backwards for DESC and never sorts. `(customer, status)` finds the rows but leaves a TEMP B-TREE sort, and `(customer, placed_at)` searches on customer alone and filters status row by row. The rule of thumb is equality columns first, then the sort column, and one well-chosen index instead of several partial ones.',
+    }),
+    outputEx({
+      slug: 'output-leftmost-prefix',
+      title: 'Which queries can use the index?',
+      code: code`
+        process.removeAllListeners('warning');
+        const { DatabaseSync } = await import('node:sqlite');
+        const db = new DatabaseSync(':memory:');
+        db.exec('CREATE TABLE orders (id INTEGER PRIMARY KEY, customer TEXT, status TEXT, placed_at TEXT)');
+        db.exec('CREATE INDEX idx_customer_time ON orders (customer, placed_at)');
+        const plan = (sql) => db.prepare('EXPLAIN QUERY PLAN ' + sql).all().map((r) => r.detail).join(' | ');
+        console.log(plan("SELECT * FROM orders WHERE customer = 'ada'"));
+        console.log(plan("SELECT * FROM orders WHERE placed_at > '2024-02-01'"));
+        console.log(plan("SELECT * FROM orders WHERE customer = 'ada' AND placed_at > '2024-02-01'"));
+        console.log(plan("SELECT id FROM orders WHERE placed_at > '2024-02-01'"));
+      `,
+      difficulty: 2,
+      skills: ['indexing'],
+      hints: ['A composite index is sorted by its first column, then by the second within each first value.', 'An index that holds every column a query needs can be read instead of the table, even when it cannot be searched.'],
+      explanation:
+        'Line 1 uses the leftmost column, so it is a SEARCH. Line 2 filters only on the second column, which is scattered across every customer, so SQLite scans the table. Line 3 uses the equality column and then a range on the next one, both inside the index. Line 4 is the trap: it says USING COVERING INDEX, but it is still a SCAN, because the small index holds id and placed_at and is cheaper to read end to end than the table. "USING INDEX" alone does not mean the index made the lookup fast; look for SEARCH.',
+    }),
+    fillEx({
+      slug: 'fill-composite-column-order',
+      title: 'Column order for a list query',
+      prompt: 'A project page runs the query in the comment. Fill the index columns in the order that lets SQLite search and return the rows already sorted, then the first word the plan will show.',
+      template: '-- SELECT * FROM tasks WHERE project_id = ? ORDER BY due_date LIMIT 20\nCREATE INDEX idx_tasks_project_due ON tasks (___, ___);\n-- EXPLAIN QUERY PLAN for the query now starts with the word: ___',
+      blanks: [['project_id'], ['due_date'], ['SEARCH']],
+      hints: ['The equality filter decides where the index can jump to.', 'Equality column first, then the ORDER BY column.'],
+      explanation:
+        'The index is sorted by project_id and, inside each project, by due_date. The WHERE jumps to one project and the rows come out in due_date order, so there is no extra sort and the LIMIT stops after 20 index entries. With the columns reversed the plan would become `SCAN tasks USING INDEX ...`, a walk over the whole index.',
+      skills: ['indexing'],
     }),
     tag(
       queryEx({
@@ -444,6 +519,7 @@ assert.throws(() => mod.bulkInsert(db, [{ id: 2, kind: 'view' }, { id: 3, kind: 
 assert.deepStrictEqual(db.prepare('SELECT id FROM events ORDER BY id').all().map((r) => r.id), [1]);
 assert.equal(mod.bulkInsert(db, [{ id: 2, kind: 'view' }]), 1);`,
         },
+        { name: 'an empty batch inserts nothing and leaves no open transaction', code: "const { DatabaseSync } = await import('node:sqlite'); const db = new DatabaseSync(':memory:'); db.exec('CREATE TABLE events (id INTEGER PRIMARY KEY, kind TEXT NOT NULL)'); assert.equal(mod.bulkInsert(db, []), 0); db.exec('BEGIN'); db.exec('ROLLBACK'); assert.equal(mod.bulkInsert(db, [{ id: 5, kind: 'a' }]), 1); assert.deepStrictEqual(db.prepare('SELECT id, kind FROM events').all().map((r) => ({ ...r })), [{ id: 5, kind: 'a' }]);" },
       ],
       skills: [SD, 'sql-transactions'],
       hints: ['Prepare the statement once, outside the loop.', 'Same BEGIN / try / COMMIT / catch ROLLBACK shape as the previous exercise.'],
@@ -532,7 +608,7 @@ assert.equal(replica.prepare('SELECT body FROM notes WHERE id = 1').get().body, 
       `,
       skills: [SD, 'consistency'],
       reviewOf: 'sql-data/mutations-and-modeling/systems-view/read-router',
-      hints: ['`Array.prototype.find` returns the first match or undefined.'],
+      hints: ["Any replica that has applied the session's last write can serve the read; otherwise use the primary.", '`Array.prototype.find` returns the first match or undefined.'],
       explanation:
         'Comparing log positions is more precise than "use the primary for 5 seconds after a write": the session reads from a replica as soon as one has its data, and falls back to the primary only while every replica is behind. A session that never wrote (position 0) can use any replica.',
     }),

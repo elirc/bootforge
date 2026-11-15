@@ -9,6 +9,7 @@ import practiceLab from './58-production-architecture/practice-lab.mjs';
 export default {
   id: 'production-architecture',
   order: 58,
+  strict: true,
   track: 'architecture',
   title: 'Production Architecture: Deploys, DR & Capacity',
   description:

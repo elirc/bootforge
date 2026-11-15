@@ -85,7 +85,7 @@ Line by line: \`Date.parse\` turns the ISO string into epoch ms. Dividing by the
       options: [
         'Store an absolute `expiresAt = clock() + ttlMs` with each entry and compare `clock() < expiresAt` on read, where `clock` is injected',
         'Start a real 30-second `setTimeout` per entry that deletes it',
-        'Store the TTL and the entry\'s age, and increment the age every second with `setInterval`',
+        'Store the TTL and the entry\'s current age next to the value, then increment every stored entry\'s age once per second with a `setInterval` timer',
         'Call `Date.now()` inside `get` and hope tests run fast enough',
       ],
       answer: 0,
@@ -102,7 +102,7 @@ Line by line: \`Date.parse\` turns the ISO string into epoch ms. Dividing by the
         'Floor the request\'s UTC epoch ms to a multiple of 60,000, so every server uses identical bucket boundaries',
         'Start counting from when the server booted, in 60-second chunks',
         'Use the server\'s local wall-clock minute in its own time zone',
-        'Let each server pick its own boundaries and have the dashboard interpolate',
+        'Let each server pick its own bucket boundaries and have the dashboard interpolate between them when it merges the series',
       ],
       answer: 0,
       skills: ['system-design', 'observability'],
@@ -559,7 +559,7 @@ assert.equal(c1.get('k'), 'one');
         }
       `,
       skills: ['system-design', 'consistency'],
-      hints: ['Translate the formulas directly, keeping the parentheses.'],
+      hints: ["The offset is the average of (t1 - t0) and (t2 - t3); the delay is the round trip minus the server's processing time.", 'Translate the formulas directly, keeping the parentheses.'],
       explanation:
         'Each leg of the trip mixes network delay with clock offset. Averaging the outbound difference (t1 - t0) and the inbound difference (t2 - t3) cancels the delay, assuming the two legs take equally long, and leaves the offset. Subtracting the server\'s processing time (t2 - t1) from the total round trip gives the network delay, which bounds how wrong the estimate can be.',
     }),
@@ -659,6 +659,26 @@ assert.equal(c1.get('k'), 'one');
           expect: [
             { bucket: '2024-03-10T00:00:00.000Z', total: 0, errors: 0 },
             { bucket: '2024-03-10T01:00:00.000Z', total: 0, errors: 0 },
+          ],
+        },
+        {
+          label: 'unsorted events, offset timestamps, partial last bucket',
+          args: [
+            [
+              { at: '2024-03-10T10:11:30Z', ok: false },
+              { at: '2024-03-10T12:06:00+02:00', ok: true },
+              { at: '2024-03-10T10:12:00Z', ok: false },
+              { at: '2024-03-10T10:04:59Z', ok: true },
+              { at: '2024-03-10T10:00:00Z', ok: true },
+            ],
+            '2024-03-10T10:00:00Z',
+            '2024-03-10T10:12:00Z',
+            5,
+          ],
+          expect: [
+            { bucket: '2024-03-10T10:00:00.000Z', total: 2, errors: 0 },
+            { bucket: '2024-03-10T10:05:00.000Z', total: 1, errors: 0 },
+            { bucket: '2024-03-10T10:10:00.000Z', total: 1, errors: 1 },
           ],
         },
       ],

@@ -92,7 +92,7 @@ Each line converts one thing: the amount stays in integer minor units (never flo
       { text: 'Start with the fields you need and ignore the rest (`tax_exempt`, `preferred_locales`). The tolerant reader does not care that they exist.',
         question: 'How should `email` be stored?', options: ['Lowercased: `ana@x.com`', 'As sent: `ANA@X.COM`', 'Dropped'], answer: 0 },
       { text: 'Normalize at the edge: `dto.email.toLowerCase()`, so lookups by email work everywhere else. Next, `created`.',
-        question: 'Which expression converts `created` correctly?', options: ['`new Date(dto.created * 1000).toISOString()`', '`new Date(dto.created).toISOString()`', '`String(dto.created)`'], answer: 0 },
+        question: 'Which expression converts `created` correctly?', options: ['`new Date(dto.created * 1000).toISOString()`', '`new Date(dto.created).toISOString().slice(0, 19)`', '`String(dto.created)`'], answer: 0 },
       { text: '`created` is Unix **seconds**, and `Date` expects milliseconds, so multiply by 1000. The address is nested, and the provider omits it for some customers.',
         question: 'Which expression reads the postal code safely?', options: ['`dto.address?.postal_code ?? null`', '`dto.address.postal_code`', '`dto.postal_code`'], answer: 0 },
       { text: 'Final mapper:\n\n```js\nconst mapCustomer = (dto) => ({\n  id: dto.id,\n  email: dto.email.toLowerCase(),\n  createdAt: new Date(dto.created * 1000).toISOString(),\n  postalCode: dto.address?.postal_code ?? null,\n});\n```\n\nFour fields out, every conversion explicit, and missing optional data becomes `null` instead of a crash.' },
@@ -398,7 +398,7 @@ Each line converts one thing: the amount stays in integer minor units (never flo
         };
       }
     `,
-    hints: ['`Object.hasOwn` avoids matching inherited names like `toString`.'],
+    hints: ['`Object.hasOwn` avoids matching inherited names like `toString`.', "Look the type up in a table object; return `null` unless it is an own property, else build the result with `new Date(event.created * 1000).toISOString()`."],
     explanation: 'Translating events at the edge means your domain code subscribes to `PaymentSucceeded` whatever the provider calls it. Keeping `sourceEventId` lets you trace a domain event back to the delivery and dedupe on it. Unknown types return `null`, the tolerant-reader rule for events.',
     skills: ['data-transformation', 'event-driven'],
   }),
@@ -475,11 +475,11 @@ The loader reads a plain \`env\` object (so tests pass a literal instead of touc
     prompt: 'Your loader receives `{ APP_ENV: "staging", PAY_API_KEY: "sk_live_abc" }`. Walk through what it should do.',
     steps: [
       { text: 'Read `APP_ENV` (staging) and the key. The key starts with `sk_live_`, so its mode is **live**.',
-        question: 'Is a live key acceptable in staging?', options: ['No, live keys are only for production', 'Yes, staging is close to production', 'Only on weekends'], answer: 0 },
+        question: 'Is a live key acceptable in staging?', options: ['No, live keys are only for production', 'Yes, staging is close enough to production', 'Only on weekends'], answer: 0 },
       { text: 'Staging should use the sandbox: it runs test data and automated tests. Record the error `live key outside production`. Next, the webhook secret is missing.',
         question: 'Should the loader throw now, on the first error?', options: ['No, collect all errors and throw once', 'Yes, stop at the first error'], answer: 0 },
       { text: 'Collecting every error means one failed deploy shows every problem, instead of one per redeploy. Add `PAY_WEBHOOK_SECRET is required`.',
-        question: 'What does the loader do at the end?', options: ['Throws `invalid config: live key outside production; PAY_WEBHOOK_SECRET is required`', 'Returns a config with the sandbox URL', 'Logs a warning and continues'], answer: 0 },
+        question: 'What does the loader do at the end?', options: ['Throws `invalid config: live key outside production; PAY_WEBHOOK_SECRET is required`', 'Returns a config with the sandbox URL, so the app starts and can still serve pages to users', 'Logs a warning and continues'], answer: 0 },
       { text: 'It throws one error listing both problems, and the process exits before serving traffic. With valid input it would return a **frozen** config whose base URL is derived from the key\'s mode, so the URL and key can never disagree.' },
     ],
     hints: ['A config loader is a validator that runs once, at startup.'],
@@ -506,7 +506,7 @@ The loader reads a plain \`env\` object (so tests pass a literal instead of touc
         return 'unknown';
       }
     `,
-    hints: ['Check the full prefix including the trailing underscore.'],
+    hints: ['Check the full prefix including the trailing underscore.', "Check `typeof key === 'string'` first, then `['sk_test_', 'pk_test_', 'rk_test_'].some((p) => key.startsWith(p))`, and the same for the live prefixes."],
     explanation: 'Matching the full prefix with its trailing underscore avoids false positives like `sk_tests_`. Returning `unknown` instead of guessing lets the config loader treat unrecognized keys as an error.',
     skills: ['deployment'],
   }),

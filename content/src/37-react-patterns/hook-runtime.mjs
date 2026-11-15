@@ -50,7 +50,7 @@ If a hook runs inside an \`if\`, a loop, or after an early \`return\`, the numbe
     prompt: 'In a hook runtime that stores state in numbered slots, why must a component call its hooks in the same order on every render?',
     options: [
       'Each call finds its stored value by its position, so a skipped call shifts every later hook onto the wrong slot',
-      'Because hooks are slower when called in a different order',
+      'Because React matches each hook call to the previous render\'s call by its variable name, and a skipped call breaks that match',
       'Because JavaScript runs functions in alphabetical order',
       'So the browser can cache the component',
     ],
@@ -679,7 +679,7 @@ Rendering with 1, then 2, then 3 returns \`undefined\`, 1, 2.
       'Nothing; each component has its own state from its own hook call',
       'It becomes true, because the hook is shared',
       'It throws, because a hook can only be used once',
-      'It becomes true only if both use the same variable name',
+      'It becomes true too, because both components call the same hook, which holds one shared state',
     ],
     answer: 0,
     hints: ['Where does each `useState` call store its value?'],

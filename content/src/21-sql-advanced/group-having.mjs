@@ -35,8 +35,8 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       slug: 'quiz-where-vs-having',
       prompt: 'What is the actual difference between WHERE and HAVING?',
       options: [
-        'WHERE filters rows before grouping; HAVING filters groups after aggregation',
-        'They are interchangeable; HAVING is the older syntax',
+        'WHERE filters rows before grouping and HAVING filters groups after aggregation, so only HAVING can test aggregates',
+        'They are interchangeable: HAVING is only the older spelling of WHERE, kept so that legacy SQL queries still run unchanged',
         'HAVING is faster because it runs first',
         'WHERE works on numbers, HAVING on text',
       ],
@@ -50,10 +50,10 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       prompt:
         "`SELECT customer, region, SUM(total_cents) FROM orders GROUP BY customer` — `region` is neither grouped nor aggregated. What happens in SQLite?",
       options: [
-        "It runs and returns region from an arbitrary row of each group",
-        'It throws an error, as PostgreSQL would, because region is not in the GROUP BY',
+        "It runs and returns region from an arbitrary row of each group, a latent bug once a customer spans regions",
+        'It throws an error, like PostgreSQL would',
         'It returns NULL for region',
-        'It runs and adds region to the grouping automatically, giving one row per customer and region',
+        'It quietly adds region to the GROUP BY for you, so each customer and region pair becomes its own separate row',
       ],
       answer: 0,
       skills: ['sql-aggregation'],
@@ -109,6 +109,11 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
           task: 'Export `query` returning `customer` and `total_cents` (SUM over all their orders) for customers whose total exceeds **15000** cents, ordered by `customer`.',
           sql: 'SELECT customer, SUM(total_cents) AS total_cents FROM orders GROUP BY customer HAVING SUM(total_cents) > 15000 ORDER BY customer',
           hint: 'The condition tests a SUM — it can only live in HAVING.',
+          nudge: "WHERE runs before the groups exist; the filter here is on a group total.",
+          extra: [
+            { name: "a total of exactly 15000 is not over 15000", sql: "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'margaret', 'north', 'shipped', 1502, '2024-03-05');" },
+            { name: "a total of 15001 is over 15000", sql: "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'margaret', 'north', 'shipped', 1503, '2024-03-05');" },
+          ],
           why: 'The groups are built for all four customers, then HAVING discards linus (3897) and margaret (13498), keeping ada (36496) and grace (15997). HAVING is a filter on finished group summaries.',
         },
         {
@@ -152,7 +157,8 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
           seed: REVENUE_SEED,
           sql: p.sql,
           difficulty: 2,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint].filter(Boolean),
+          extra: p.extra,
           explanation: p.why,
           reviewOf: p.reviewOf,
           skills: ['sql-aggregation'],
@@ -166,7 +172,10 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       sql: "SELECT substr(placed_at, 1, 7) AS month, SUM(total_cents) AS revenue_cents FROM orders WHERE status = 'shipped' GROUP BY month HAVING SUM(total_cents) >= ? ORDER BY month",
       paramSets: [[20000], [10000]],
       difficulty: 2,
-      hints: ['Placeholders work in HAVING too — the comparison just happens at group level.'],
+      extra: [
+        { name: "query with params [2499] keeps a month exactly at the threshold", sql: "", params: [2499] },
+      ],
+      hints: ["Build the shipped revenue per month first; the threshold then filters whole months, not rows.", 'Placeholders work in HAVING too — the comparison just happens at group level.'],
       explanation:
         'Parameters are not restricted to WHERE: binding the floor into HAVING makes one prepared statement serve every threshold the UI slider picks. At 20000 only January qualifies; at 10000, January and February.',
       skills: ['sql-aggregation', 'injection-defense', 'sql-data/queries'],
@@ -178,6 +187,10 @@ Grouping by **several columns** gives one group per distinct combination: \`GROU
       seed: REVENUE_SEED,
       sql: "SELECT customer, COUNT(*) AS n, SUM(total_cents) AS revenue_cents, MIN(placed_at) AS first_order, MAX(placed_at) AS last_order FROM orders WHERE status = 'shipped' GROUP BY customer HAVING COUNT(*) >= 2 ORDER BY revenue_cents DESC, customer",
       difficulty: 3,
+      extra: [
+        { name: "a second shipped order qualifies a customer", sql: "INSERT INTO orders (id, customer, region, status, total_cents, placed_at) VALUES (13, 'linus', 'west', 'shipped', 99, '2024-03-05');" },
+        { name: "a newly shipped order changes the count, total and last date", sql: "UPDATE orders SET status = 'shipped', placed_at = '2024-03-20' WHERE id = 7;" },
+      ],
       hints: [
         'Four aggregates over one grouping; WHERE handles shipped, HAVING handles the repeat requirement.',
         'MIN/MAX work on ISO date strings because they sort lexicographically.',

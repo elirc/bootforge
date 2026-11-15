@@ -37,6 +37,21 @@ fs.writeFileSync(path.join(build, 'later.json'), JSON.stringify({
     { id: 'updates', title: 'Updates', explanation: 'Immutable updates.', exercises: [laterA, laterB] },
   ] }],
 }));
+// Wave 15 "honest mastery": closed-answer formats, flashcards and Mid/Senior rubrics, in a course of their own.
+const honestEx = (slug, extra) => ({ ...ex(slug), id: `honest/basics/rules/${slug}`, skills: ['honest/basics'], ...(extra?.type ? { solution: undefined, tests: undefined, starter: undefined, language: undefined } : {}), ...extra });
+const honestQuiz = honestEx('pick-one', { type: 'quiz', options: ['a', 'b', 'c', 'd'], answerIndex: 0 });
+const honestFill = honestEx('fill-one', { type: 'fill', template: 'const ___ = 1;', blanks: [['x']], mode: 'code' });
+const honestCard = honestEx('recall-one', { type: 'flashcard', back: 'The answer.' });
+const honestCode = honestEx('write-one');
+const leveled = honestEx('leveled', { type: 'written', starter: '', rubric: [
+  { id: 'm1', label: 'Mid bar: names the bottleneck' }, { id: 'm2', label: 'Mid bar: gives a number' },
+  { id: 's1', label: 'Senior bar: says when the design stops working' },
+], solution: 'A model answer.' });
+fs.writeFileSync(path.join(build, 'honest.json'), JSON.stringify({
+  id: 'honest', order: 3, title: 'Honest Course', description: 'Mastery rules fixture', modules: [{ id: 'basics', title: 'Basics', lessons: [
+    { id: 'rules', title: 'Rules', explanation: 'Grading rules.', exercises: [honestQuiz, honestFill, honestCard, honestCode, leveled] },
+  ] }],
+}));
 const oldDb = new DatabaseSync(path.join(scratch, 'progress.db'));
 oldDb.exec(`CREATE TABLE progress (exercise_id TEXT PRIMARY KEY, status TEXT NOT NULL DEFAULT 'attempted', attempts INTEGER NOT NULL DEFAULT 0, solved_at TEXT);
   INSERT INTO progress VALUES ('test/core/second/legacy', 'solved', 7, '2026-01-01T00:00:00.000Z');
@@ -119,7 +134,8 @@ describe('durable learning progress', () => {
     expect(database.allReviews()[0]).toMatchObject({ exercise_id: variant.id, due_at: '2026-10-03T00:00:00.000Z' });
     learning.scheduleReview(variant, true, false, new Date('2026-10-03T00:00:00.000Z'));
     expect(database.allReviews()[0].exercise_id).not.toBe(variant.id);
-    expect(database.allReviews()[0].due_at).toBe('2026-10-06T00:00:00.000Z');
+    // Cleared at the 1-day interval: the next rung of the ladder is 2 days (wave C; it used to be 3).
+    expect(database.allReviews()[0].due_at).toBe('2026-10-05T00:00:00.000Z');
     expect(learning.deferReview('test/core/first', new Date('2026-10-08T00:00:00.000Z'))).toBe(true);
     expect(database.allReviews()[0].due_at).toBe('2026-10-09T00:00:00.000Z');
   });
@@ -148,8 +164,8 @@ describe('durable learning progress', () => {
     const eighty = 'A migration renamed the column first; restore it, replay the jobs, compare counts.';
     expect(twenty).toHaveLength(20);
     expect(eighty.length).toBeGreaterThanOrEqual(80);
-    // Only the heading text is subtracted; the 4 blank-line separators inside the trimmed answer still count.
-    expect(ownWrittenChars(starter, starter)).toBe(4);
+    // The heading text is removed and (wave 16) whitespace between sentences no longer counts, so the bare template is 0.
+    expect(ownWrittenChars(starter, starter)).toBe(0);
     expect(ownWrittenChars('## Root cause', starter)).toBe(0);
     expect(ownWrittenChars(`  ${twenty}  `, '')).toBe(20);
     expect(learning.gradeWritten(templated, starter, criteria).pass).toBe(false);
@@ -202,6 +218,8 @@ describe('durable learning progress', () => {
 
   it('reviews per lesson and interleaves concept reviews only from current or earlier courses', () => {
     const now = new Date('2026-10-01T00:00:00.000Z');
+    // Wave 16: concept reviews only target lessons the learner has worked in (or tested out of), so open this one.
+    database.recordAttempt(fallback.id);
     learning.scheduleReview(fallback, false, false, now);
     // The only earlier-or-same-course immutability exercise is the source itself, so no concept review.
     expect(database.allReviews().map((review) => review.skill_id)).toEqual(['test/core/first']);
@@ -302,15 +320,13 @@ describe('learning API contracts', () => {
     expect(state.submissions[0]).toMatchObject({ answer, result: { submissionId: result.submissionId } });
   });
 
-  it('does not show the expected output on a miss, so a retry still earns full credit', async () => {
+  it('counts the exact expected answer in output feedback as assistance on retry', async () => {
     const failed = await (await post('/api/grade-output', { exerciseId: prediction.id, answer: '5' })).json();
-    expect(failed).toMatchObject({ pass: false, results: [{ actual: '5' }] });
-    expect(JSON.stringify(failed)).not.toContain('"expected"');
+    expect(failed).toMatchObject({ pass: false, results: [{ actual: '5', expected: '4' }] });
     const retry = await (await post('/api/grade-output', { exerciseId: prediction.id, answer: '4' })).json();
-    expect(retry).toMatchObject({ pass: true, mastery: 'independent' });
-    expect(retry.xpAwarded).toBeGreaterThan(0);
+    expect(retry).toMatchObject({ pass: true, mastery: 'assisted', xpAwarded: 0 });
     const state = await (await fetch(`${base}/api/exercise-state?exerciseId=${encodeURIComponent(prediction.id)}`)).json();
-    expect(state).toMatchObject({ attempts: 2, revealed: false, mastery: 'independent' });
+    expect(state).toMatchObject({ attempts: 2, revealed: true, mastery: 'assisted' });
     expect(state.submissions).toHaveLength(2);
   });
 
@@ -329,9 +345,10 @@ describe('learning API contracts', () => {
   it('serves stats, achievements, and answer-free practice sets', async () => {
     const activity = await (await fetch(`${base}/api/activity`)).json();
     expect(activity.totals.solved).toBeGreaterThanOrEqual(2); // written + prediction passed above
-    expect(activity.totals.assisted).toBeGreaterThanOrEqual(1); // the written response is self-assessed
-    expect(activity.days.at(-1).solves).toBeGreaterThanOrEqual(2);
-    expect(activity.courses).toMatchObject([{ id: 'test', total: 6 }, { id: 'later', total: 2 }]);
+    expect(activity.totals.assisted).toBeGreaterThanOrEqual(2);
+    // The written pass is self-assessed, so only the output prediction counts as today's verified solve.
+    expect(activity.days.at(-1).solves).toBeGreaterThanOrEqual(1);
+    expect(activity.courses).toMatchObject([{ id: 'test', total: 6 }, { id: 'later', total: 2 }, { id: 'honest', total: 5 }]);
     const badges = await (await fetch(`${base}/api/achievements`)).json();
     expect(badges.find((badge) => badge.id === 'first-solve')).toMatchObject({ earned: true });
     expect(badges.find((badge) => badge.id === 'independent-25')).toMatchObject({ earned: false, independentOnly: true });
@@ -364,8 +381,12 @@ describe('learning API contracts', () => {
     expect((await put('/api/notes/gone/old/lesson', { body: '' })).status).toBe(200);
     const goal = (g) => fetch(`${base}/api/daily-goal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ goal: g }) });
     expect((await goal(33)).status).toBe(400);
-    expect(await (await goal(100)).json()).toEqual({ dailyGoal: 100 });
-    expect(await (await fetch(`${base}/api/stats`)).json()).toMatchObject({ dailyGoal: 100 });
+    // The goal is now "clear today's queue": due reviews plus N new exercises. Old XP goals still map onto N.
+    expect(await (await goal(100)).json()).toMatchObject({ dailyNew: 10 });
+    const newCount = (n) => fetch(`${base}/api/daily-goal`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ newCount: n }) });
+    expect((await newCount(4)).status).toBe(400);
+    expect(await (await newCount(5)).json()).toMatchObject({ dailyNew: 5, queue: { newTarget: 5 } });
+    expect(await (await fetch(`${base}/api/stats`)).json()).toMatchObject({ dailyNew: 5, queue: { newTarget: 5 } });
     const set = await (await fetch(`${base}/api/practice?mode=unsolved&count=25`)).json();
     expect(set.items.length).toBe(set.available);
     expect(set.items.map((item) => item.exercise.id)).not.toContain(written.id);
@@ -390,19 +411,21 @@ describe('streaks', () => {
     expect(database.saveNote('test', 'core', 'first', '   ')).toBeNull();
     expect(database.allNotes()).toEqual([]);
 
-    // A learner who never chose a goal gets the default.
-    expect(database.stats()).toMatchObject({ todayXp: 0, dailyGoal: 50 });
-    database.setDailyGoal(0);
-    expect(database.getDailyGoal()).toBe(0);
-    database.setDailyGoal(50);
+    expect(database.stats()).toMatchObject({ todayXp: 0, dailyNew: 3 });
+    // One-time migration: a stored XP goal becomes a new-exercise count.
+    database.db.prepare("INSERT INTO learning_state (key, value_json) VALUES ('dailyGoal', '50')").run();
     const now = new Date();
     database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(now.toISOString(), 'x', 20);
     database.db.prepare('INSERT INTO xp_events (ts, exercise_id, xp) VALUES (?, ?, ?)').run(new Date(now.getTime() - 3 * 86400000).toISOString(), 'y', 999);
-    expect(database.stats()).toMatchObject({ todayXp: 20, dailyGoal: 50 });
-    database.db.exec("UPDATE learning_state SET value_json = '7' WHERE key = 'dailyGoal'");
-    expect(database.getDailyGoal()).toBe(0);
-    database.db.exec("UPDATE learning_state SET value_json = 'not json' WHERE key = 'dailyGoal'");
-    expect(database.getDailyGoal()).toBe(0);
+    expect(database.stats()).toMatchObject({ todayXp: 20, dailyNew: 5 });
+    expect(database.getState('dailyNew')).toBe(5);
+    database.setDailyNew(10);
+    expect(database.getDailyNew()).toBe(10);
+    database.db.exec("UPDATE learning_state SET value_json = '7' WHERE key = 'dailyNew'");
+    database.db.exec("DELETE FROM learning_state WHERE key = 'dailyGoal'");
+    expect(database.getDailyNew()).toBe(3);
+    database.db.exec("UPDATE learning_state SET value_json = 'not json' WHERE key = 'dailyNew'");
+    expect(database.getDailyNew()).toBe(3);
     // Local-day boundaries: 00:30 today counts, 23:30 yesterday does not.
     database.db.exec('DELETE FROM xp_events');
     const noon = new Date(2026, 5, 15, 12, 0);
@@ -414,10 +437,67 @@ describe('streaks', () => {
     database.db.exec('DELETE FROM notes');
   });
 
-  it('builds a skill check for one course and nothing for an unknown one (details in path.test.mjs)', () => {
+  it('records a closed-answer pass after wrong guesses as assisted, with half XP', () => {
+    database.db.exec("DELETE FROM submissions; DELETE FROM xp_events; DELETE FROM reviews; DELETE FROM review_log; DELETE FROM progress WHERE exercise_id LIKE 'honest/%';");
+    const miss = { pass: false, xpAwarded: 0, results: [] };
+    const hit = { pass: true, xpAwarded: 0, results: [] };
+    learning.completeSubmission(honestQuiz, '1', miss);
+    const guessed = learning.completeSubmission(honestQuiz, '0', hit);
+    expect(guessed).toMatchObject({ pass: true, mastery: 'assisted', retried: true, xpAwarded: 5 });
+    // A first-try pass is independent with full XP; re-attempts of solved work are never "retried".
+    database.db.exec("DELETE FROM progress WHERE exercise_id LIKE 'honest/%'; DELETE FROM submissions;");
+    expect(learning.completeSubmission(honestQuiz, '0', hit)).toMatchObject({ mastery: 'independent', xpAwarded: 10 });
+    learning.completeSubmission(honestQuiz, '1', miss);
+    expect(learning.completeSubmission(honestQuiz, '0', hit)).toMatchObject({ mastery: 'independent', xpAwarded: 0 });
+    expect(learning.completeSubmission(honestQuiz, '0', hit)).not.toHaveProperty('retried');
+    // Fill gets one free miss; code iterates against tests without penalty.
+    learning.completeSubmission(honestFill, '["y"]', miss);
+    expect(learning.completeSubmission(honestFill, '["x"]', hit)).toMatchObject({ mastery: 'independent' });
+    for (let i = 0; i < 3; i++) learning.completeSubmission(honestCode, 'wrong', miss);
+    expect(learning.completeSubmission(honestCode, honestCode.solution, hit)).toMatchObject({ mastery: 'independent', xpAwarded: 10 });
+  });
+
+  it('pays no XP for self-rated flashcards and keeps them out of streaks and active days', () => {
+    database.db.exec("DELETE FROM submissions; DELETE FROM xp_events; DELETE FROM reviews; DELETE FROM review_log; DELETE FROM progress WHERE exercise_id LIKE 'honest/%';");
+    const result = learning.completeSubmission(honestCard, '"good"', { pass: true, xpAwarded: 0, selfAssessed: true, results: [] });
+    expect(result).toMatchObject({ pass: true, xpAwarded: 0, mastery: 'assisted' });
+    expect(database.stats().streak).toBe(0);
+    learning.completeSubmission(honestCode, honestCode.solution, { pass: true, xpAwarded: 0, results: [] });
+    expect(database.stats().streak).toBe(1);
+  });
+
+  it('honours a client assistance flag and pays refresh XP only for unassisted passes a week apart', () => {
+    database.db.exec("DELETE FROM submissions; DELETE FROM xp_events; DELETE FROM reviews; DELETE FROM review_log; DELETE FROM progress WHERE exercise_id LIKE 'honest/%';");
+    const hit = { pass: true, xpAwarded: 0, results: [] };
+    learning.completeSubmission(honestCode, honestCode.solution, hit);
+    const viewed = learning.completeSubmission(honestCode, honestCode.solution, hit, new Date(), { assisted: true });
+    expect(viewed).toMatchObject({ pass: true, xpAwarded: 0, mastery: 'independent' });
+    expect(database.exerciseState(honestCode.id).submissions[0].assisted).toBe(true);
+    // Same week: nothing extra. Eight days later: +2 refresh XP, once.
+    expect(learning.completeSubmission(honestCode, honestCode.solution, hit)).not.toHaveProperty('refreshXp');
+    database.db.prepare('UPDATE submissions SET submitted_at = ? WHERE exercise_id = ?').run(new Date(Date.now() - 8 * 86400000).toISOString(), honestCode.id);
+    expect(learning.completeSubmission(honestCode, honestCode.solution, hit)).toMatchObject({ xpAwarded: 2, refreshXp: 2 });
+    expect(learning.completeSubmission(honestCode, honestCode.solution, hit)).not.toHaveProperty('refreshXp');
+  });
+
+  it('passes written work on the Mid bar and reports the level from optional Senior bar items', () => {
+    const answer = 'The primary database is the bottleneck at about 4,000 writes per second; it stops working past one region.'.padEnd(140, '.');
+    expect(learning.gradeWritten(leveled, answer, ['m1']).pass).toBe(false);
+    const mid = learning.gradeWritten(leveled, answer, ['m1', 'm2']);
+    expect(mid).toMatchObject({ pass: true, level: 'mid' });
+    expect(mid.results.find((r) => r.name.startsWith('Senior'))).toMatchObject({ pass: false, optional: true });
+    expect(learning.gradeWritten(leveled, answer, ['m1', 'm2', 's1'])).toMatchObject({ pass: true, level: 'senior' });
+    // The minimum grows with the rubric: three items need 120 characters of the learner's own text.
+    expect(learning.gradeWritten(leveled, answer.slice(0, 119), ['m1', 'm2']).pass).toBe(false);
+  });
+
+  it('builds a skill check with two first-try probes per lesson, in course order, preferring output/code over quizzes', () => {
     const check = insights.practiceSet({ mode: 'check', courseId: 'test', count: 10 }, () => 0);
-    expect(check.items.length).toBeGreaterThan(0);
-    expect(check.items.every((item) => item.reason === 'check' && item.courseId === 'test')).toBe(true);
+    // Wave C: two probes per lesson (code counts as a probe now); written work never does.
+    expect(check.items.map((item) => [item.lessonTitle, item.exercise.type, item.reason])).toEqual([['First lesson', 'output', 'check'], ['First lesson', 'code', 'check'], ['Second lesson', 'code', 'check']]);
+    expect(check.available).toBe(2);
+    const honest = insights.practiceSet({ mode: 'check', courseId: 'honest', count: 10 }, () => 0);
+    expect(honest.items.map((item) => item.exercise.type)).toEqual(['fill', 'code']); // the quiz is only a fallback
     expect(check.items[0].exercise).not.toHaveProperty('expected');
     expect(insights.practiceSet({ mode: 'check', courseId: 'missing', count: 10 })).toEqual({ items: [], available: 0 });
   });
@@ -429,5 +509,59 @@ describe('streaks', () => {
     expect(database.streaks(['2026-09-01', '2026-09-02', '2026-09-03', '2026-09-04', '2026-10-13'], today)).toEqual({ streak: 0, bestStreak: 4 });
     expect(database.streaks(['2026-10-31', '2026-11-01'], new Date(2026, 10, 1, 23))).toEqual({ streak: 2, bestStreak: 2 });
     expect(database.streaks([], today)).toEqual({ streak: 0, bestStreak: 0 });
+  });
+});
+
+describe('wave C: test-out, pre-tests and completion', () => {
+  beforeEach(() => {
+    database.db.exec('DELETE FROM progress; DELETE FROM submissions; DELETE FROM reviews; DELETE FROM xp_events; DELETE FROM review_log; DELETE FROM tested_out; DELETE FROM retired_units;');
+  });
+  const ok = { pass: true, xpAwarded: 0, results: [] };
+  const miss = { pass: false, xpAwarded: 0, results: [] };
+
+  it('tests a lesson out after two first-try check passes and seeds one review a week later', () => {
+    const now = new Date('2026-10-01T00:00:00.000Z');
+    const first = learning.completeSubmission(honestFill, '["x"]', ok, now, { context: 'check' });
+    expect(first.testedOut).toBeUndefined();
+    const second = learning.completeSubmission(honestCode, 'code', ok, now, { context: 'check' });
+    expect(second.testedOut).toMatchObject({ lessonKey: 'honest/basics/rules', title: 'Rules' });
+    expect(database.testedOutLessons().has('honest/basics/rules')).toBe(true);
+    const review = database.allReviews().find((row) => row.skill_id === 'honest/basics/rules');
+    expect(review).toMatchObject({ interval_days: 7, due_at: '2026-10-08T00:00:00.000Z' });
+    expect([honestFill.id, honestCode.id]).not.toContain(review.exercise_id);
+  });
+
+  it('does not test a lesson out when a probe was missed first', () => {
+    learning.completeSubmission(honestFill, '["y"]', miss, undefined, { context: 'check' });
+    learning.completeSubmission(honestFill, '["x"]', ok, undefined, { context: 'check' });
+    expect(learning.completeSubmission(honestCode, 'code', ok, undefined, { context: 'check' }).testedOut).toBeUndefined();
+    expect(database.testedOutLessons().size).toBe(0);
+    // A failed check probe schedules no review.
+    expect(database.allReviews().some((row) => row.source_exercise_id === honestFill.id && row.reason.includes('failed'))).toBe(false);
+  });
+
+  it('a missed pre-test schedules no review, but a missed closed-format probe is not a free guess (wave 16, A7)', () => {
+    const missed = learning.completeSubmission(honestQuiz, '1', miss, undefined, { context: 'pretest' });
+    expect(missed.pass).toBe(false);
+    expect(database.allReviews()).toEqual([]);
+    // The quiz allows no wrong answer (RETRY_LIMITS quiz: 0), and the pre-test miss counts, so the later pass is retried.
+    const passed = learning.completeSubmission(honestQuiz, '0', ok);
+    expect(passed).toMatchObject({ mastery: 'assisted', retried: true, xpAwarded: 5 });
+    // A generative probe keeps its allowance: fill gets one miss, so a pass after one pre-test miss is still independent.
+    learning.completeSubmission(honestFill, '["y"]', miss, undefined, { context: 'pretest' });
+    expect(learning.completeSubmission(honestFill, '["x"]', ok)).toMatchObject({ mastery: 'independent', xpAwarded: 10 });
+  });
+
+  it('counts a lesson complete at 80% with its challenge solved, or when tested out', async () => {
+    const completion = await import('../server/completion.ts');
+    const { lessonComplete } = await import('../shared/paths.ts');
+    expect(lessonComplete({ total: 5, solved: 4, challenges: 0, challengesSolved: 0 })).toBe(true);
+    expect(lessonComplete({ total: 5, solved: 3, challenges: 0, challengesSolved: 0 })).toBe(false);
+    expect(lessonComplete({ total: 10, solved: 9, challenges: 1, challengesSolved: 0 })).toBe(false);
+    expect(lessonComplete({ total: 10, solved: 8, challenges: 1, challengesSolved: 1 })).toBe(true);
+    expect(lessonComplete({ total: 10, solved: 0, challenges: 1, challengesSolved: 0, testedOut: true })).toBe(true);
+    for (const exercise of [honestQuiz, honestFill, honestCard, honestCode]) learning.completeSubmission(exercise, 'x', ok);
+    const state = completion.courseStates().find((course) => course.course.id === 'honest');
+    expect(state).toMatchObject({ lessonsDone: 1, lessonsTotal: 1, complete: true });
   });
 });

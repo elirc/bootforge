@@ -108,8 +108,8 @@ Line by line: \`map\` always builds a **new array**, so \`next !== todos\`. The 
       prompt:
         'A list renders `todos.map((t, i) => <Row key={i} todo={t} />)`. The user deletes the FIRST todo. What goes wrong?',
       options: [
-        "Nothing: React notices the shift, re-keys the remaining rows, and moves each row's state with its todo",
-        'React matches rows to the wrong items, so per-row state (like an open editor) shifts to the wrong todo',
+        'Nothing; index keys are always fine, as long as every todo has a unique text',
+        'Rows get new keys, so per-row state such as an open editor moves to the wrong todo',
         'React throws a duplicate-key error',
         'The deleted row stays on screen',
       ],
@@ -117,7 +117,7 @@ Line by line: \`map\` always builds a **new array**, so \`next !== todos\`. The 
       skills: ['react-rendering'],
       hints: ['After the delete, which todo has key 0?'],
       explanation:
-        'Keys tell React which element is which between renders. With index keys, every remaining row gets a different key than before: the todo that used to be key 1 becomes key 0, so React reuses the old first row (and its state) for a different item. A stable id like `key={t.id}` keeps each row attached to its own todo.',
+        'Keys tell React which element is which between renders. With index keys, the todo that used to be key 1 becomes key 0, so React reuses the old first row (and its state) for a different item. A stable id like `key={t.id}` keeps each row attached to its own todo.',
     }),
     codeEx({
       slug: 'todo-list-tree',

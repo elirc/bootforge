@@ -1,5 +1,6 @@
 import { lesson, codeEx, fnEx, quiz, outputEx, variants, code } from '../_lib.mjs';
 import { ELEMENT_CONVENTION } from './_shared.mjs';
+import { liftingExtras } from './w16-key-ideas.mjs';
 import reviewComponentRefactor, { fixPresenceEffect } from './review-checkpoint.mjs';
 
 export default lesson(
@@ -66,8 +67,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       prompt: 'What makes an input component "controlled"?',
       options: [
         'It validates its own value',
-        'Its displayed value comes from a prop, and every change is reported through a callback instead of stored locally',
-        'It uses useRef to read the DOM value',
+        'Its value comes from a prop, and changes go out through a callback',
+        'It uses useRef to read the DOM value whenever the parent asks for it',
         'It disables itself while loading',
       ],
       answer: 1,
@@ -80,8 +81,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
         'A child "optimizes" by doing `props.items.push(newItem)` instead of calling `props.onAdd(newItem)`. What breaks?',
       options: [
         'Nothing — it is faster',
-        'The parent’s state array is mutated behind React’s back: no re-render now, phantom item later, and memoization lies',
-        'The push throws because props are frozen',
+        'The parent\'s state array is mutated behind React\'s back',
+        'The push throws, because React freezes props in production builds as well',
         'Only TypeScript projects are affected',
       ],
       answer: 1,
@@ -192,6 +193,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
               },
             },
             { args: [{ items: [] }], expect: { type: 'ul', props: {}, children: [] } },
+            { args: [{ items: [] }], expect: {"type":"ul","props":{},"children":[]}, label: "edge: empty list" },
           ],
           sol: code`
             export function ListView({ items }) {
@@ -203,6 +205,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
             }
           `,
           hint: 'map items into li elements; remember parentheses around the returned object literal.',
+          hint2: "return { type: 'ul', props: {}, children: items.map((item) => ({ type: 'li', props: { key: item }, children: [item] })) };",
           why: 'Lists are maps — the array of data becomes an array of elements. The `key` prop is how React matches old and new children across renders; a stable identity per item keeps edits from scrambling sibling state.',
           d: 2,
         },
@@ -236,6 +239,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
                 children: [{ type: 'h2', props: {}, children: ['Bob'] }],
               },
             },
+            { args: [{ name: 'Bo', isAdmin: false }], expect: {"type":"div","props":{"className":"card"},"children":[{"type":"h2","props":{},"children":["Bo"]}]}, label: "regular user, no badge" },
           ],
           sol: code`
             export function UserCard({ name, isAdmin }) {
@@ -247,6 +251,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
             }
           `,
           hint: 'Build the children array first; push the badge only for admins.',
+          hint2: "const children = [nameEl]; if (isAdmin) children.push(badgeEl); return { type: 'div', props: { className: 'card' }, children };",
           why: 'Conditional rendering without JSX is just conditional array building. Note that the badge is ABSENT for non-admins — not rendered-but-hidden; the tree simply does not contain it, exactly like `{isAdmin && <Badge/>}`.',
           d: 2,
         },
@@ -270,6 +275,8 @@ Testing this without a DOM is easy: call the component function, inspect the ret
                 ],
               },
             },
+            { args: [{ sidebar: { type: 'ul', props: {}, children: ['x'] }, content: { type: 'h1', props: {}, children: ['Home'] } }], expect: {"type":"div","props":{"className":"layout"},"children":[{"type":"aside","props":{},"children":[{"type":"ul","props":{},"children":["x"]}]},{"type":"main","props":{},"children":[{"type":"h1","props":{},"children":["Home"]}]}]}, label: "other elements pass through" },
+            { args: [{ sidebar: 'text sidebar', content: { type: 'section', props: { id: 's' }, children: [] } }], expect: {"type":"div","props":{"className":"layout"},"children":[{"type":"aside","props":{},"children":["text sidebar"]},{"type":"main","props":{},"children":[{"type":"section","props":{"id":"s"},"children":[]}]}]}, label: "a string child is placed as-is" },
           ],
           sol: code`
             export function Layout({ sidebar, content }) {
@@ -284,6 +291,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
             }
           `,
           hint: 'Place the received elements inside the wrappers — Layout never looks inside them.',
+          hint2: "return { type: 'div', props: { className: 'layout' }, children: [{ type: 'aside', props: {}, children: [sidebar] }, { type: 'main', props: {}, children: [content] }] };",
           why: 'Slot composition: Layout positions elements it treats as opaque values. Because elements are just data, passing them as props is passing any other value — the key to reusable shells (layouts, modals, cards) that know nothing about their contents.',
           d: 2,
         },
@@ -298,7 +306,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
           difficulty: p.d,
           starter: `export function ${p.fn}(props) {\n  // return the element tree\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -307,7 +315,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       prompt: 'Why does React want a stable `key` on list items (and why is the array INDEX a poor key for reorderable lists)?',
       options: [
         'Keys are only for debugging output',
-        'Keys let React match old and new children by identity; with index keys, reordering re-matches items to the WRONG old state (checkboxes, inputs stay behind)',
+        'Keys match children by identity; index keys move state to the wrong items',
         'Keys make rendering faster but have no correctness impact',
         'Index keys throw a warning and render nothing',
       ],
@@ -370,6 +378,7 @@ Testing this without a DOM is easy: call the component function, inspect the ret
             assert.deepStrictEqual(deleted, [7]);
           `,
         },
+        { name: 'a done todo: checked box and done class', code: `const el = mod.TodoItem({ todo: { id: 'k', text: 'ship', done: true }, onToggle() {}, onDelete() {} }); assert.equal(el.props.className, 'todo done'); assert.equal(el.children[0].props.checked, true); assert.deepStrictEqual(el.children[1], { type: 'span', props: {}, children: ['ship'] }); assert.deepStrictEqual(el.children[2].children, ['×']);` },
       ],
       hints: [
         'Each handler is an arrow closing over todo.id and the callback prop.',
@@ -762,9 +771,9 @@ Testing this without a DOM is easy: call the component function, inspect the ret
       prompt: 'How far up should state be lifted?',
       options: [
         'Always to the app root, for consistency',
-        'To the CLOSEST common ancestor of every component that reads or writes it — and no higher',
+        'To the closest common ancestor of every reader and writer',
         'To the first component that has no props',
-        'State should never be lifted; use effects to sync',
+        'State should never be lifted; use effects to keep the copies in sync instead',
       ],
       answer: 1,
       explanation:
@@ -772,5 +781,6 @@ Testing this without a DOM is easy: call the component function, inspect the ret
     }),
     fixPresenceEffect,
     reviewComponentRefactor,
+    ...liftingExtras,
   ]
 );

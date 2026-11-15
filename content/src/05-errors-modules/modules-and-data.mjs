@@ -44,7 +44,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       skills: ['modules'],
       prompt: 'What is the key difference between importing a named export and a default export?',
       options: [
-        'Named imports can be renamed; default imports cannot',
+        'Named imports can be renamed with `as`; default imports cannot be renamed and must always use the original exported name',
         'A named import must match the exported name (inside `{ }`); a default import is bare and the local name is your choice',
         'Default exports are faster to load',
         'Named exports only work for functions',
@@ -95,7 +95,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       options: [
         'Imports slugify for local use only',
         'Re-exports slugify as part of THIS module’s public API, without creating a local binding',
-        'Copies the source code of slugify into index.js',
+        'Copies the source code of slugify into index.js at build time, so the original file is no longer needed',
         'Makes slugify global',
       ],
       answer: 1,
@@ -109,7 +109,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
         '`bar` is `undefined` and code runs normally',
         'A SyntaxError/module resolution error at load time — the requested binding does not exist',
         '`bar` is `null`',
-        'The import silently falls back to the default export',
+        'The import silently falls back to the module\'s default export, so `bar` holds whatever that is',
       ],
       answer: 1,
       explanation:
@@ -120,8 +120,8 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       prompt: "In Node ESM, what distinguishes `import express from 'express'` from `import helpers from './helpers.js'`?",
       options: [
         'Nothing — both search node_modules',
-        "A bare specifier ('express') resolves from node_modules; a relative specifier must start with './' or '../' and include the file extension",
-        "Relative imports are asynchronous, bare ones aren't",
+        "A bare specifier ('express') resolves from node_modules; a relative one starts with './' or '../' and includes the extension",
+        "Relative imports are asynchronous while bare ones aren't, so every relative import must be awaited before its exports are used",
         'Bare specifiers only work for default exports',
       ],
       answer: 1,
@@ -172,8 +172,9 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
           tests: [
             { name: 'APP_NAME exported', code: "assert.equal(mod.APP_NAME, 'bootforge', 'export const APP_NAME');" },
             { name: 'MAX_USERS exported', code: "assert.equal(mod.MAX_USERS, 50, 'export const MAX_USERS');" },
+            { name: 'the constants have the right types', code: "assert.strictEqual(typeof mod.APP_NAME, 'string'); assert.strictEqual(typeof mod.MAX_USERS, 'number', 'MAX_USERS must be a number, not a string');" },
           ],
-          hints: ['`export const NAME = value;` — the export keyword goes right on the declaration.'],
+          hints: ["Named exports are declarations with the export keyword in front.", '`export const NAME = value;` — the export keyword goes right on the declaration.'],
           why: 'Exporting a `const` declaration in place is the idiomatic way to publish module constants. Consumers import exactly these names: `import { APP_NAME, MAX_USERS } from ...` — any other spelling fails at load time.',
         },
         {
@@ -186,8 +187,9 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
           tests: [
             { name: 'default export is a function', code: "assert.equal(typeof mod.default, 'function', 'export default a function');" },
             { name: 'squares its input', code: 'assert.equal(mod.default(5), 25); assert.equal(mod.default(-3), 9);' },
+            { name: 'zero and decimals', code: "assert.equal(mod.default(0), 0); assert.equal(mod.default(1.5), 2.25);" },
           ],
-          hints: ['`export default function (n) { ... }` — anonymous is fine here.'],
+          hints: ["A module has at most one default export, and it does not need a name.", '`export default function (n) { ... }` — anonymous is fine here.'],
           why: 'On the module namespace, the default export lives under the literal key `default` — which is how the test reaches it as `mod.default`. An importer would write `import square from "./this.js"` and pick any local name.',
         },
         {
@@ -202,7 +204,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
             { name: 'sub works', code: "assert.equal(typeof mod.sub, 'function', 'export sub'); assert.equal(mod.sub(7, 3), 4);" },
             { name: 'default multiplies', code: "assert.equal(typeof mod.default, 'function', 'export a default function'); assert.equal(mod.default(4, 5), 20);" },
           ],
-          hints: ['A module can freely combine named exports with one default.'],
+          hints: ["Two named exports and one default can live in the same module.", 'A module can freely combine named exports with one default.'],
           why: 'This is the classic utility-module shape: the "main" operation takes the default slot while helpers ride along as named exports. A consumer writes `import mul, { add, sub } from "./math.js"` — default first, names in braces.',
         },
         {
@@ -215,8 +217,9 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
           tests: [
             { name: 'default is the config object', code: "assert.deepStrictEqual(mod.default, { port: 3000, host: 'localhost', debug: false });" },
             { name: 'VERSION named export', code: "assert.equal(mod.VERSION, '1.0.0');" },
+            { name: 'VERSION is separate from the default object', code: "assert.equal(mod.VERSION, '1.0.0'); assert.equal(mod.default.VERSION, undefined, 'VERSION is a named export, not a key of the default object');" },
           ],
-          hints: ['`export default { ... };` — any expression can fill the default slot.'],
+          hints: ["The default export can be any value, including an object literal, next to a named export.", '`export default { ... };` — any expression can fill the default slot.'],
           why: '`export default` accepts an arbitrary expression, so an object literal works directly — a common pattern for configuration modules. Named constants that tooling needs to grab individually (like VERSION) stay named for precise imports.',
         },
         {
@@ -229,8 +232,9 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
           tests: [
             { name: 'format is exported', code: "assert.equal(typeof mod.format, 'function', 'export the function under the name format'); assert.equal(mod.format('hi'), '[hi]');" },
             { name: 'internalFormat is NOT exported', code: "assert.equal(mod.internalFormat, undefined, 'do not export internalFormat');" },
+            { name: 'wraps any string, including an empty one', code: "assert.equal(mod.format(''), '[]'); assert.equal(mod.format('a b'), '[a b]');" },
           ],
-          hints: ['Declare normally, then at the bottom: `export { internalFormat as format };`'],
+          hints: ["Keep the internal name inside the module and choose the public name in an export list.", 'Declare normally, then at the bottom: `export { internalFormat as format };`'],
           why: 'The export-list form decouples internal naming from the public API — you can rename inside the module without breaking consumers, or expose a stable name over an implementation that changes. The test for `undefined` confirms the private name stayed private.',
         },
         {
@@ -255,7 +259,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
             { name: 'stores coordinates', code: 'const p = new mod.Point(3, 4); assert.equal(p.x, 3); assert.equal(p.y, 4);' },
             { name: 'distanceFromOrigin', code: 'assert.equal(new mod.Point(3, 4).distanceFromOrigin(), 5); assert.equal(new mod.Point(0, 0).distanceFromOrigin(), 0);' },
           ],
-          hints: ['`export class Point { ... }` — classes export like any other declaration.'],
+          hints: ["A class is exported just like a function: put export in front of the declaration.", '`export class Point { ... }` — classes export like any other declaration.'],
           why: 'Classes are values too, so `export class` works exactly like `export function` or `export const`. Consumers import the name and `new` it — which is how error classes travelled between modules in the previous module of this course.',
         },
         {
@@ -360,7 +364,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       prompt: 'Module A does `export let count = 0; export function inc() { count++; }`. Module B imports both, calls `inc()`, then reads `count`. What does B see?',
       difficulty: 2,
       options: [
-        '`0` — imports are copies made at import time',
+        '`0` — imports are copies of the exported values, made once at import time and never updated afterwards',
         '`1` — imports are live bindings that always reflect the current value in the exporting module',
         '`undefined` — let exports are not allowed',
         'A TypeError — B cannot read a mutated export',
@@ -373,7 +377,7 @@ Re-exporting lets an \`index.js\` act as a public façade: \`export { double } f
       slug: 'quiz-single-eval',
       prompt: 'Three different files all `import "./setup.js"`. How many times does the code in setup.js run?',
       difficulty: 2,
-      options: ['Three times — once per import', 'Once — modules are evaluated a single time and cached', 'Zero — side-effect imports are ignored', 'It depends on import order'],
+      options: ['Three times — once per import', 'Once — modules are evaluated a single time and cached', 'Zero — side-effect imports are ignored by the module loader', 'It depends on import order'],
       answer: 1,
       explanation:
         'A module is evaluated exactly once per process; every subsequent import receives the same cached module namespace. This is what makes top-level module state (connection pools, registries, counters in a closure) behave like a singleton for free.',
@@ -482,7 +486,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
       skills: ['closures'],
       prompt: 'What exactly does a returned inner function "close over"?',
       options: [
-        'A copy of the outer variables, frozen at return time',
+        'A copy of the outer variables, frozen at the moment the outer function returns its result',
         'The outer function’s live variables from the scope where the inner function was defined',
         'Only the outer function’s parameters',
         'The global scope only',
@@ -498,7 +502,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
         'Because objects are always deep-copied',
         'Each CALL of makeCounter creates a new scope with its own `count` variable; each returned API closes over its own',
         'Because `let` variables cannot be shared',
-        'They do share a count — the example is wrong',
+        'They do share a count, because every returned API refers to the same single module-level count variable, so the example is wrong',
       ],
       answer: 1,
       explanation:
@@ -522,7 +526,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
       slug: 'quiz-closure-lifetime',
       prompt: 'An outer function has returned. Its local variable is still referenced by a returned inner function. What happens to the variable?',
       options: [
-        'It is garbage-collected when the outer function returns',
+        'It is garbage-collected as soon as the outer function returns its value',
         'It stays alive as long as any closure referencing it is reachable',
         'It becomes `undefined` but keeps its name',
         'It is copied onto the inner function as a property',
@@ -629,7 +633,7 @@ This **factory function** pattern is the module pattern in miniature: expose a s
             { name: 'peek does not advance', code: 'const c = mod.makeCounter(5); assert.equal(c.peek(), 5); assert.equal(c.peek(), 5); assert.equal(c.next(), 5); assert.equal(c.peek(), 6);' },
             { name: 'independent counters', code: 'const a = mod.makeCounter(1); const b = mod.makeCounter(100); a.next(); assert.equal(b.next(), 100);' },
           ],
-          hints: ['Store `current` in a let; next() must save the value BEFORE incrementing.'],
+          hints: ["Keep the current value in a closure; next returns it and then moves it on, peek only looks.", 'Store `current` in a let; next() must save the value BEFORE incrementing.'],
           why: 'The save-then-increment dance in `next` implements return-current-then-advance semantics, while `peek` reads without touching — a read-only window into private state. Both methods share the same closed-over `current`, which is what keeps them consistent.',
         },
         {
@@ -1153,8 +1157,10 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           cases: [
             { args: ['2024-03-15T00:00:00Z'], expect: 2024 },
             { args: ['1999-12-31T23:59:59Z'], expect: 1999 },
+            { args: ['1999-12-31T23:59:59Z'], expect: 1999, label: 'last second of the year' },
           ],
           sol: "export function yearOf(iso) {\n  return new Date(iso).getUTCFullYear();\n}",
+          nudge: "Build a Date from the string and read the year with a UTC getter.",
           hint: 'Construct the Date, call getUTCFullYear().',
           why: 'Constructing from the full ISO-with-Z string and reading with the UTC getter keeps the answer timezone-independent — the local `getFullYear()` could return 1999 OR 2000 for that New Year’s Eve timestamp depending on the machine.',
         },
@@ -1166,8 +1172,10 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           cases: [
             { args: ['2024-03-05T14:30:00Z'], expect: '2024-03-05' },
             { args: ['2024-12-25T00:00:00Z'], expect: '2024-12-25' },
+            { args: ['2024-12-31T23:59:59.999Z'], expect: '2024-12-31', label: 'the end of the day stays on that date' },
           ],
           sol: "export function formatYMD(iso) {\n  return new Date(iso).toISOString().slice(0, 10);\n}",
+          nudge: "The canonical ISO string already starts with the date part you need.",
           hint: 'toISOString() always starts with YYYY-MM-DD — slice it.',
           why: '`toISOString()` is normalized and zero-padded by spec, so slicing its first 10 characters is the most reliable YYYY-MM-DD formatter — no manual padding of single-digit months, no locale surprises from `toLocaleDateString`.',
         },
@@ -1190,6 +1198,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return MONTHS[new Date(iso).getUTCMonth()];
             }
           `,
+          nudge: "Months come back as numbers from 0 to 11, which index straight into a list of names.",
           hint: 'An array of 12 names, indexed by getUTCMonth() — the 0-indexing becomes an asset.',
           why: 'Here 0-indexed months finally help: `getUTCMonth()` is directly a valid array index, no `- 1` needed. A lookup table beats a 12-branch switch for pure data-to-data mappings.',
         },
@@ -1209,6 +1218,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return day === 0 || day === 6;
             }
           `,
+          nudge: "Read the UTC day of the week and check for the two weekend values.",
           hint: 'getUTCDay(): 0 is Sunday, 6 is Saturday.',
           why: '`getUTCDay()` numbers the week from Sunday = 0, so the weekend is the pair {0, 6} — not {6, 7}. Business-day logic (deadlines, SLA timers, delivery estimates) is built on exactly this check.',
         },
@@ -1232,6 +1242,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return Math.round((to - from) / MS_PER_DAY);
             }
           `,
+          nudge: "Turn both dates into milliseconds, subtract, and convert to days.",
           hint: 'Subtract the getTime() values, divide by 86400000, Math.round.',
           why: 'All date differences reduce to millisecond subtraction. The leap-year test (2024-02-28 → 03-01 is 2 days, because Feb 29 exists) passes with zero special-casing — the epoch milliseconds already encode the calendar. Math.round guards against daylight-saving-length days when inputs aren’t pure UTC.',
         },
@@ -1253,6 +1264,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return new Date(t).toISOString().slice(0, 10);
             }
           `,
+          nudge: "Work in milliseconds: move the timestamp by whole days and format the result as a date.",
           hint: 'getTime() + days * 86400000, wrap in new Date, format with toISOString().slice(0, 10).',
           why: 'Adding at the millisecond level delegates every hard calendar question — month ends, leap days (note 2024-03-01 minus a day is Feb 29), year rollovers — to the Date engine. Hand-incrementing the day-of-month field is how the classic "Jan 32nd" bugs are born.',
         },
@@ -1264,6 +1276,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           cases: [
             { args: [['2024-05-01T00:00:00Z', '2024-01-15T00:00:00Z', '2024-03-10T00:00:00Z']], expect: '2024-01-15T00:00:00Z' },
             { args: [['2024-01-01T00:00:00Z']], expect: '2024-01-01T00:00:00Z' },
+            { args: [['2024-01-01T00:00:00Z', '2023-12-31T23:00:00-02:00']], expect: '2024-01-01T00:00:00Z', label: 'offsets are compared as instants' },
           ],
           sol: code`
             export function earliest(isoDates) {
@@ -1274,6 +1287,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return best;
             }
           `,
+          nudge: "Compare the dates as points in time, but return the original string of the winner.",
           hint: 'Track the best-so-far string; compare via getTime().',
           why: 'Comparing through `getTime()` is explicit and always correct. (Full ISO-with-Z strings of the same format also sort correctly as plain strings — a useful property of the format — but converting to numbers states the intent and survives mixed formats.)',
         },
@@ -1293,6 +1307,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return DAYS[new Date(iso).getUTCDay()];
             }
           `,
+          nudge: "Weekdays come back as numbers starting with Sunday; use them as an index into a list of names.",
           hint: 'A 7-element lookup array indexed by getUTCDay() — remember it starts at Sunday.',
           why: 'Same lookup-table shape as monthName, with the crucial detail that `getUTCDay()` numbers from Sunday, not Monday — put Monday first in the array and every label shifts by one day, a bug that looks right six days a week in testing.',
         },
@@ -1313,6 +1328,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
               return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
             }
           `,
+          nudge: "Ask the Date engine for the day before the 1st of the next month.",
           hint: 'Day 0 of NEXT month rolls back to the final day of this one; read it with getUTCDate().',
           why: "`Date.UTC(y, m + 1, 0)` exploits Date's field normalization: day 0 is 'one before day 1', i.e. the last day of the previous month. The engine handles 28/29/30/31 and leap years — encoding those rules yourself is a rite of passage nobody needs.",
         },
@@ -1328,7 +1344,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           cases: p.cases,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1355,7 +1371,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           return \`\${MONTHS[d.getUTCMonth()]} \${d.getUTCDate()}, \${d.getUTCFullYear()}\`;
         }
       `,
-      hints: ['Month lookup table + getUTCDate() (already unpadded) + getUTCFullYear() in one template literal.'],
+      hints: ["Three UTC parts: month name, day without padding, and year, assembled into one string.", 'Month lookup table + getUTCDate() (already unpadded) + getUTCFullYear() in one template literal.'],
       explanation:
         '`getUTCDate()` returns a plain number, so "5" needs no de-padding — unlike slicing it from the ISO string, which would give "05". Choosing getters vs string slicing depends on the target format: machine formats slice the ISO string; human formats use the numeric getters.',
     }),
@@ -1378,7 +1394,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           return Math.floor(new Date(iso).getUTCMonth() / 3) + 1;
         }
       `,
-      hints: ['Months 0-2 are Q1, 3-5 Q2... integer-divide the 0-indexed month by 3, then + 1.'],
+      hints: ["Every three months form one quarter; work from the 0-based month number.", 'Months 0-2 are Q1, 3-5 Q2... integer-divide the 0-indexed month by 3, then + 1.'],
       explanation:
         'The arithmetic trick: 0-indexed months divide evenly into quarters with `Math.floor(month / 3)`, giving 0-3, then `+ 1` humanizes it. The boundary tests (Mar 31 vs Apr 1, Sep 30 vs Oct 1) pin the edges where off-by-one bugs live.',
     }),
@@ -1395,6 +1411,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           expect: ['2024-01-15T00:00:00Z', '2024-03-10T00:00:00Z', '2024-05-01T00:00:00Z'],
         },
         { args: [[]], expect: [] },
+        { args: [['2024-01-01T23:00:00-05:00', '2024-01-02T00:00:00Z', '2023-06-01T00:00:00Z']], expect: ['2023-06-01T00:00:00Z', '2024-01-02T00:00:00Z', '2024-01-01T23:00:00-05:00'], label: 'offsets sort by instant, not by text' },
       ],
       starter: 'export function sortDatesAsc(isoDates) {\n  // your code here\n}\n',
       solution: code`
@@ -1430,7 +1447,7 @@ later.toISOString().slice(0, 10);                        // 'YYYY-MM-DD'
           return Math.floor(diff / MS_PER_DAY);
         }
       `,
-      hints: ['Same subtraction as daysBetween, but Math.floor — partial days don’t count toward age.'],
+      hints: ["Only completed days count, so round down.", 'Same subtraction as daysBetween, but Math.floor — partial days don’t count toward age.'],
       explanation:
         'The rounding mode is the design decision: `floor` means "completed days only", so 36 hours is 1 day and 23 hours is 0 — matching how people read "N days old". `round` would call 36 hours "2 days". Pick floor/round/ceil deliberately per use case; they differ on every partial day.',
     }),
@@ -1532,7 +1549,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
       skills: ['regex-basics'],
       prompt: 'Why does `/\\d+/.test("item42")` return `true`, and how do you make a pattern that only accepts ALL-digit strings?',
       options: [
-        'It is a bug; `test` always checks the whole string',
+        'It is a bug in the engine, because `test` is supposed to check the whole string from its first character to its last',
         'Unanchored patterns match anywhere inside the string; anchor with `/^\\d+$/` to require digits from start to end',
         'Add the `g` flag',
         'Use `.match` instead of `.test`',
@@ -1556,7 +1573,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
       options: [
         'No difference',
         "Without `g` only the FIRST match is replaced ('a#b2'); with `g` all matches are ('a#b#')",
-        'The `g` flag makes the pattern case-insensitive',
+        'The `g` flag makes the pattern case-insensitive, so both results are \'a#b#\' whatever the input',
         'Without `g` replace throws on multiple matches',
       ],
       answer: 1,
@@ -1568,7 +1585,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
       prompt: 'Why does `/v1.2/.test("v132")` return `true`, and what pattern tests for the literal text "v1.2"?',
       difficulty: 2,
       options: [
-        'It is a browser bug; the pattern is fine',
+        'It is a browser bug; the pattern is fine, because `.` only ever matches a literal dot character in a regex',
         'An unescaped `.` matches ANY character, so it matched the 3; escape it as `/v1\\.2/` for a literal dot',
         'The pattern needs the `g` flag',
         '`test` ignores punctuation by default',
@@ -1617,6 +1634,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: [''], expect: false },
           ],
           sol: 'export function hasDigit(s) {\n  return /\\d/.test(s);\n}',
+          nudge: "You only need to know whether a digit appears anywhere.",
           hint: 'One \\d, no anchors — "contains" is the unanchored default.',
           why: '`test` with an unanchored single `\\d` asks exactly "is there a digit anywhere?" — password rules, input heuristics, and validators compose from tiny checks like this.',
         },
@@ -1632,6 +1650,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: ['007'], expect: true },
           ],
           sol: 'export function isDigitsOnly(s) {\n  return /^\\d+$/.test(s);\n}',
+          nudge: "The whole string must be digits, and the empty string must fail.",
           hint: 'Anchor both ends and use + (one or more) so the empty string fails.',
           why: 'The three pieces each earn their place: `^`/`$` forbid any non-digit sneaking in at the edges, and `+` (rather than `*`) requires at least one digit, rejecting the empty string. This is the pattern for ids arriving as URL path segments.',
         },
@@ -1651,6 +1670,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
               return m ? m.join('') : '';
             }
           `,
+          nudge: "Find every digit and join them together; a string with no digits returns ''.",
           hint: 'match(/\\d/g) gives an array of single digits — or null, which you must handle.',
           why: 'The global match collects every digit, and the null-guard turns "no match" into the sensible empty string. Normalizing phone numbers (the third case) is this function’s day job. An equivalent: `s.replace(/\\D/g, "")` — delete all NON-digits.',
         },
@@ -1667,6 +1687,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: ['x@sub.domain.io'], expect: true },
           ],
           sol: 'export function isEmailish(s) {\n  return /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(s);\n}',
+          nudge: "Describe the three parts in order (name, @, domain with a dot) and anchor both ends.",
           hint: '[^\\s@] is a negated character class: any char EXCEPT whitespace and @. The dot must be escaped: \\.',
           why: 'Reading the pattern: `[^\\s@]+` = a run of characters that are neither whitespace nor `@`; the escaped `\\.` is a literal dot (unescaped `.` matches anything). This deliberately loose shape — something@something.something — is what practical forms use; real validation is clicking the confirmation link.',
         },
@@ -1688,6 +1709,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
               return m ? Number(m[1]) : null;
             }
           `,
+          nudge: "The digits must be at the very end; capture them and convert to a number.",
           hint: 'Capture (\\d+) anchored to the end with $; convert m[1] with Number.',
           why: "The `$` anchor is what rejects 'v2-intro' — it has digits, but not at the end. Capture + convert + null-on-miss is the complete extraction idiom: routing layers pull entity ids out of URLs exactly this way.",
         },
@@ -1701,6 +1723,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: ['1a2b3'], expect: '*a*b*'},
           ],
           sol: "export function maskDigits(s) {\n  return s.replace(/\\d/g, '*');\n}",
+          nudge: "Replace every digit, not just the first one.",
           hint: 'replace with /\\d/g — the g flag is the whole exercise.',
           why: 'Without `g`, only the 1 in "1234" would be masked — the classic partial-redaction bug, dangerous precisely because the output still looks redacted. Regex `replace` shines where plain `replaceAll` cannot: the thing being replaced is a *pattern*, not a fixed string.',
         },
@@ -1715,6 +1738,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: ['tabs\tand\nnewlines'], expect: 'tabs and newlines' },
           ],
           sol: "export function normalizeSpaces(s) {\n  return s.replace(/\\s+/g, ' ').trim();\n}",
+          nudge: "Two jobs: collapse each run of whitespace to one space, and remove spaces at the ends.",
           hint: '\\s+ matches a run of ANY whitespace (spaces, tabs, newlines); replace with one space, then trim.',
           why: '`\\s` covers tabs and newlines too — which `replaceAll(\"  \", \" \")` never could, and `+` collapses a whole run in one replacement. Cleaning pasted user input before storage is the canonical use.',
         },
@@ -1734,6 +1758,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
               return m ? m.length : 0;
             }
           `,
+          nudge: "Count runs of non-whitespace; a string with none has 0 words.",
           hint: '\\S (capital) is the opposite of \\s: non-whitespace. Match globally, count the array.',
           why: 'Matching the words (`\\S+` globally) and counting beats splitting on spaces, which produces phantom empty strings for leading/trailing/double whitespace. The capital-letter negations (`\\S`, `\\D`) read as "anything but".',
         },
@@ -1748,6 +1773,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: [''], expect: false },
           ],
           sol: 'export function startsWithUpper(s) {\n  return /^[A-Z]/.test(s);\n}',
+          nudge: "Only the first character matters, and it must be an uppercase letter.",
           hint: 'Anchor to the start with ^ and use the character range [A-Z].',
           why: 'A `^` anchor plus a character range checks exactly one position — the first. Note the empty string: with nothing at position 0 the pattern cannot match, so no special guard is needed; the regex handles the edge case naturally.',
         },
@@ -1767,6 +1793,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
               return matches ? matches.map((m) => m.slice(1)) : [];
             }
           `,
+          nudge: "Find every # followed by word characters, then drop the # from each one.",
           hint: 'Global match keeps the # — strip it afterwards with slice(1). (matchAll gives groups directly, but match+slice is simpler here.)',
           why: 'With the `g` flag, `match` returns whole matches only (groups are dropped), so the pragmatic move is matching `#tag` and slicing the prefix off. The null-to-empty-array normalization at the end means callers can always `.map` the result.',
         },
@@ -1780,6 +1807,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
             { args: ['...'], expect: '' },
           ],
           sol: "export function stripNonAlnum(s) {\n  return s.replace(/[^a-zA-Z0-9]/g, '');\n}",
+          nudge: "Describe the characters to remove, and replace all of them with nothing.",
           hint: 'A negated class [^a-zA-Z0-9] matches the characters you want GONE; replace them with the empty string.',
           why: 'Deleting with a negated class — "replace everything that is NOT allowed with nothing" — is often simpler than keeping what is allowed. The `g` flag again: without it, only the first `!` would vanish.',
         },
@@ -1795,7 +1823,7 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
           cases: p.cases,
           starter: `export function ${p.fn}(/* ... */) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1854,11 +1882,12 @@ Also useful: \`[a-z]\` character ranges, \`\\s\` whitespace, \`.\` any character
       cases: [
         { args: ['contact ada@x.io or grace@navy.mil now'], expect: 'contact [email] or [email] now' },
         { args: ['no emails here'], expect: 'no emails here' },
+        { args: ['no emails here, just @ signs and a.b'], expect: 'no emails here, just @ signs and a.b', label: 'text without emails is unchanged' },
       ],
       difficulty: 2,
       starter: 'export function redactEmails(text) {\n  // your code here\n}\n',
       solution: "export function redactEmails(text) {\n  return text.replace(/[^\\s@]+@[^\\s@]+\\.[^\\s@]+/g, '[email]');\n}",
-      hints: ['Reuse the loose email pattern from isEmailish — minus the anchors, plus the g flag.'],
+      hints: ["Use the given pattern with the global flag so every email is replaced.", 'Reuse the loose email pattern from isEmailish — minus the anchors, plus the g flag.'],
       explanation:
         'The same pattern serves validation and redaction with two adjustments: anchors come OFF (we are hunting inside text now, not checking a whole string) and `g` goes ON (all occurrences). Knowing when a pattern needs anchors is half of practical regex.',
     }),

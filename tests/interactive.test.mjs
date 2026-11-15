@@ -28,7 +28,9 @@ describe('interactive exercise grading', () => {
   it('parsons requires exact order and rejects distractors without printing the answer', () => {
     const swapped = gradeInteractive(parsons, ['function f() {', '  return x;', '  let x = 1;', '}']);
     expect(swapped.pass).toBe(false);
-    expect(swapped.results[0].message).toMatch(/2 of 4 lines.*line 2/);
+    expect(swapped.results[0].message).toMatch(/2 of 4 lines/);
+    // Naming the first wrong line made Parsons solvable by line-by-line search.
+    expect(swapped.results[0].message).not.toMatch(/line 2/);
     const distractor = gradeInteractive(parsons, ['function f() {', '  const x = 1;', '  return x;', '}']);
     expect(distractor.pass).toBe(false);
     expect(distractor.results[1]).toMatchObject({ name: 'No distractor lines used', pass: false });
@@ -53,6 +55,8 @@ describe('interactive exercise grading', () => {
 
   it('match, flashcard, and steps grade each part', () => {
     expect(gradeInteractive(match, ['1', '3', '2']).results.map((r) => r.pass)).toEqual([true, false, false]);
+    // One value repeated on every row would reveal, row by row, where it belongs.
+    expect(gradeInteractive(match, ['1', '1', '1'])).toMatchObject({ pass: false, results: [{ name: 'Answer format', message: 'Use each answer only once.' }] });
     expect(gradeInteractive(card, 'again')).toMatchObject({ pass: false, selfAssessed: true });
     expect(gradeInteractive(card, 'easy').pass).toBe(true);
     expect(gradeInteractive(card, 'maybe').pass).toBe(false);
@@ -123,5 +127,70 @@ describe('interactive exercise grading', () => {
     expect(m.left).toEqual(['a', 'b', 'c']);
     expect(w.steps.every((step) => !('answerIndex' in step))).toBe(true);
     for (const ex of [p, f, s, m, w, toPublic(card)]) expect(ex).not.toHaveProperty('explanation');
+  });
+});
+
+import { normalizeTyped } from '../server/interactive-core.mjs';
+
+describe('fill-in answer normalization', () => {
+  it('maps phone-keyboard substitutions back to the characters that were typed', () => {
+    expect(normalizeTyped('‘hex’')).toBe("'hex'");
+    expect(normalizeTyped('“hex”')).toBe('"hex"');
+    expect(normalizeTyped('…args')).toBe('...args');
+    expect(normalizeTyped('i—')).toBe('i--');
+    expect(normalizeTyped('ma​p﻿')).toBe('map');
+    expect(normalizeTyped(undefined)).toBe('');
+  });
+
+  it('accepts curly quotes, a one-character ellipsis and a long dash as the code they stand for', () => {
+    expect(blankMatches('‘hex’', ["'hex'", '"hex"'], true)).toBe(true);
+    expect(blankMatches('“true”', ['"true"'], true)).toBe(true);
+    expect(blankMatches('…', ['...'], true)).toBe(true);
+    expect(blankMatches('—', ['--'], true)).toBe(true);
+    expect(blankMatches('fil​ter', ['filter'], true)).toBe(true);
+    expect(blankMatches(' map ', ['map'], true)).toBe(true);
+    expect(blankMatches('x ;', ['x'], true)).toBe(true);
+    expect(gradeInteractive(fill, ['map​', 'let;']).pass).toBe(true);
+  });
+
+  it('does not treat quote styles as interchangeable: in SQL they mean different things', () => {
+    expect(blankMatches('"A%"', ["'A%'"], true)).toBe(false);
+    expect(blankMatches('“A%”', ["'A%'"], true)).toBe(false);
+    expect(blankMatches("''", ['""'], true)).toBe(false);
+    // An author who wants both lists both.
+    expect(blankMatches("'hex'", ["'hex'", '"hex"'], true)).toBe(true);
+  });
+
+  it('never accepts loose equality for strict equality unless the author lists it', () => {
+    expect(blankMatches('==', ['==='], true)).toBe(false);
+    expect(blankMatches('!=', ['!=='], true)).toBe(false);
+    expect(blankMatches('= = =', ['==='], true)).toBe(true);
+    expect(blankMatches('!=', ['!==', '!='], true)).toBe(true);
+    expect(blankMatches('===', ['=='], true)).toBe(false);
+  });
+
+  it('keeps whitespace inside a quoted string significant, and whitespace outside it optional', () => {
+    expect(blankMatches('""', ['" "', "' '"], true)).toBe(false);
+    expect(blankMatches("''", ['" "', "' '"], true)).toBe(false);
+    expect(blankMatches('" "', ['" "', "' '"], true)).toBe(true);
+    expect(blankMatches("','", ["', '"], true)).toBe(false);
+    expect(blankMatches("','", ["', '", "','"], true)).toBe(true);
+    expect(blankMatches('"content type"', ['"contenttype"'], true)).toBe(false);
+    expect(blankMatches('`a b`', ['`ab`'], true)).toBe(false);
+    expect(blankMatches('{href:"/home"}', ['{ href: "/home" }'], true)).toBe(true);
+    expect(blankMatches("x.join( ', ' )", ["x.join(', ')"], true)).toBe(true);
+    expect(blankMatches("x.join(',')", ["x.join(', ')"], true)).toBe(false);
+    expect(blankMatches('"a\\" b"', ['"a\\"b"'], true)).toBe(false);
+    expect(blankMatches('a=>a*2', ['a => a * 2'], true)).toBe(true);
+    // An unbalanced quote is not a string: whitespace around it stays optional.
+    expect(blankMatches(' " ', ['"'], true)).toBe(true);
+  });
+
+  it('still rejects empty and wrong answers after normalization', () => {
+    expect(blankMatches('​', ['map'], true)).toBe(false);
+    expect(blankMatches(';', ['x'], true)).toBe(false);
+    expect(blankMatches('…', ['..'], true)).toBe(false);
+    expect(blankMatches('Map', ['map'], true)).toBe(false);
+    expect(blankMatches('FALSEY…', ['falsey...'], false)).toBe(true);
   });
 });

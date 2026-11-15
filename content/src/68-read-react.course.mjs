@@ -6,6 +6,7 @@ import crudSearch from './68-read-react/crud-search.mjs';
 export default {
   id: 'read-react',
   order: 68,
+  strict: true,
   track: 'code-reading',
   title: 'Reading React: Renders, Effects & Keys',
   description:

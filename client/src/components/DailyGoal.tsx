@@ -1,49 +1,74 @@
-import { useEffect, useId, useState } from 'react';
-import { api, errMsg, DAILY_GOALS } from '../api';
+import { useState } from 'react';
+import { api, errMsg, DAILY_NEW_OPTIONS, type DailyQueue } from '../api';
 import { useStats } from '../App';
-import { ProgressRing } from './CourseBits';
+import './daily-goal.css';
 
-/**
- * Today's XP against the daily goal, as a ring, with a picker to change the goal.
- * Pass `todayXp`/`dailyGoal` when the page already has them (Today does); otherwise the shared stats are used.
- */
-export function DailyGoal({ todayXp, dailyGoal, onChange }: { todayXp?: number; dailyGoal?: number; onChange?: (goal: number) => void }) {
+/** A circular progress ring: the share of today's queue that is done (0..1). */
+export function QueueRing({ progress, size = 56, label }: { progress: number; size?: number; label: string }) {
+  const pct = Math.max(0, Math.min(100, Math.round((Number.isFinite(progress) ? progress : 0) * 100)));
+  const stroke = Math.max(4, Math.round(size / 9));
+  const r = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * r;
+  return <span className={`queue-ring${pct >= 100 ? ' done' : ''}`} role="progressbar" aria-label={label}
+    aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} style={{ width: size, height: size }}>
+    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
+      <circle className="queue-ring-track" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none" />
+      <circle className="queue-ring-fill" cx={size / 2} cy={size / 2} r={r} strokeWidth={stroke} fill="none"
+        strokeDasharray={circumference} strokeDashoffset={circumference * (1 - pct / 100)}
+        transform={`rotate(-90 ${size / 2} ${size / 2})`} strokeLinecap="round" />
+    </svg>
+    <span className="queue-ring-text" aria-hidden="true">{pct >= 100 ? '✓' : `${pct}%`}</span>
+  </span>;
+}
+
+/** Items in today's queue (cleared + still due + new target) and how many are done. */
+export function queueCounts(queue: DailyQueue) {
+  const total = queue.reviewsCleared + queue.reviewsDue + queue.rereadsDue + queue.newTarget;
+  const done = queue.reviewsCleared + Math.min(queue.newDone, queue.newTarget);
+  return { total, done };
+}
+
+/** Today's queue (due reviews + N new exercises) as a ring, with a picker for N. XP is shown as flavour only. */
+export function DailyGoal({ compact = false, queue: override, onChange }: { compact?: boolean; queue?: DailyQueue; onChange?: () => void }) {
   const { stats, refresh } = useStats();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  // The picked value shows immediately; the refetch catches up afterwards.
+  // The picked value shows immediately; the stats refresh catches up afterwards.
   const [picked, setPicked] = useState<number | null>(null);
-  const selectId = useId();
-  const serverGoal = dailyGoal ?? stats?.dailyGoal;
-  const today = todayXp ?? stats?.todayXp ?? 0;
-  // Once the server value changes (our save landed, or another screen changed it), it wins.
-  useEffect(() => { setPicked(null); }, [serverGoal]);
-  if (serverGoal === undefined) return null;
-  const goal = picked ?? serverGoal;
-  const met = goal > 0 && today >= goal;
+  const queue = override ?? stats?.queue;
+  if (!queue) return null;
+  const target = picked ?? queue.newTarget;
+  const shown = { ...queue, newTarget: target };
+  const { total, done } = queueCounts(shown);
+  const cleared = queue.cleared && picked === null;
+  const progress = cleared ? 1 : total ? done / total : 1;
 
   const change = async (next: number) => {
     setSaving(true);
     setError('');
     setPicked(next);
-    try { await api.setDailyGoal(next); refresh(); onChange?.(next); }
+    try { await api.setDailyNew(next); refresh(); onChange?.(); setPicked(null); }
     catch (e) { setPicked(null); setError(errMsg(e)); }
     finally { setSaving(false); }
   };
 
-  return <div className={`daily-goal${goal ? '' : ' is-off'}`}>
-    {goal > 0 && <ProgressRing value={today} max={goal} size={46} stroke={5}
-      label={`Daily goal: ${Math.min(today, goal)} of ${goal} XP`}>{met ? '✓' : `${Math.min(99, Math.round((today / goal) * 100))}%`}</ProgressRing>}
-    <div className="daily-goal-text">
-      <strong className="daily-goal-count">{goal > 0 ? <>{today.toLocaleString()} / {goal.toLocaleString()} XP{met && <span className="daily-goal-met"> · goal met</span>}</> : <>{today.toLocaleString()} XP today</>}</strong>
-      <span className="daily-goal-picker muted small">
-        <label htmlFor={selectId}>{goal > 0 ? 'Daily goal' : 'Set a daily goal'}</label>
-        <select id={selectId} value={goal} aria-disabled={saving || undefined}
-          onChange={(e) => { if (!saving) void change(Number(e.target.value)); }}>
-          {DAILY_GOALS.map((g) => <option key={g} value={g}>{g === 0 ? 'Off' : `${g} XP`}</option>)}
-        </select>
-      </span>
-      {error && <span className="error small" role="alert">Could not save the goal: {error}</span>}
+  return <div className={`daily-goal${compact ? ' compact' : ''}`}>
+    <div className="daily-goal-main">
+      <QueueRing progress={progress} size={compact ? 44 : 64} label="Today's queue" />
+      <div className="daily-goal-text">
+        <span className="field-label">Today's queue</span>
+        <strong role="status">{cleared ? 'Queue cleared ✓' : `${done} of ${total} done`}</strong>
+        <span className="muted small">Reviews: {queue.reviewsDue} due · {queue.reviewsCleared} cleared{queue.rereadsDue ? ` · ${queue.rereadsDue} to re-read` : ''}</span>
+        <span className="muted small">New: {Math.min(queue.newDone, target)} / {target}{queue.newDone > target ? ` (+${queue.newDone - target} extra)` : ''}</span>
+        {queue.todayXp > 0 && <span className="muted small daily-goal-xp">+{queue.todayXp.toLocaleString()} XP today</span>}
+      </div>
     </div>
+    <label className="muted small daily-goal-picker">
+      New exercises per day{' '}
+      <select className="text-input" value={target} disabled={saving} onChange={(e) => void change(Number(e.target.value))}>
+        {DAILY_NEW_OPTIONS.map((n) => <option key={n} value={n}>{n === 0 ? 'Reviews only' : n}</option>)}
+      </select>
+    </label>
+    {error && <p className="error small" role="alert">Could not save the goal: {error}</p>}
   </div>;
 }

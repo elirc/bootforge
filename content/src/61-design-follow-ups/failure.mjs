@@ -237,7 +237,7 @@ All drills here are deterministic analyzers over a toy design described as data;
     prompt: 'Interviewer: "Your product pages read from Redis with a 95% hit rate. Redis dies. What happens?" Today: 20,000 reads/s; Postgres comfortably serves 3,000 reads/s.',
     steps: [
       { text: 'Detect: client errors and the cache hit-rate graph drop to zero within seconds. The naive mitigation is "fall back to the database".',
-        question: 'With the cache gone, what read load hits Postgres?', options: ['20,000 reads/s instead of 1,000', '1,000 reads/s, unchanged', '3,000 reads/s'], answer: 0 },
+        question: 'With the cache gone, what read load hits Postgres?', options: ['20,000 reads/s instead of 1,000', '1,000 reads/s, unchanged from before', '3,000 reads/s'], answer: 0 },
       { text: 'Today Postgres sees only misses: 5% of 20,000 = 1,000 reads/s. Without the cache it sees all 20,000, almost 7x its capacity. The fallback would take the database down too, and with it checkout.',
         question: 'What is a better mitigation?', options: ['Fail fast on cache errors and serve a stale or reduced page, limiting how many requests may fall through to the database', 'Retry Redis five times per request', 'Restart Postgres'], answer: 0 },
       { text: 'Guard the database: a fall-through limit (for example 2,500 reads/s) with the rest getting a degraded page (a CDN copy or a "prices loading" state). Checkout writes keep their headroom.',
@@ -517,11 +517,11 @@ These are toy simulations with integer ticks; they leave out real network timing
     prompt: 'Interviewer: "Your notification service lost its database for 15 minutes. 200,000 websocket clients disconnected, and 450,000 notifications queued. The database is back. What happens now?" Workers send 1,000 notifications/s; 500/s arrive normally.',
     steps: [
       { text: 'Three things arrive at once: the backlog, the reconnecting clients, and a cold cache in front of the database.',
-        question: 'How long does the backlog take to drain?', options: ['900 seconds (15 minutes)', '450 seconds', '30 seconds'], answer: 0 },
+        question: 'How long does the backlog take to drain?', options: ['900 seconds (15 minutes)', '450 seconds, from the TTL', '30 seconds'], answer: 0 },
       { text: 'Spare capacity is 1,000 - 500 = 500/s, so 450,000 / 500 = 900 s. Recovery takes as long as the outage. Senior move: send recent notifications first and drop stale ones ("your ride is 2 minutes away" from 15 minutes ago is noise).',
-        question: 'If all 200,000 clients reconnect in the same second, what happens?', options: ['The auth and connection layer sees 200,000 handshakes in one second and may fall over again', 'Nothing; connections are cheap', 'Clients cannot reconnect after an outage'], answer: 0 },
+        question: 'If all 200,000 clients reconnect in the same second, what happens?', options: ['The auth and connection layer sees 200,000 handshakes in one second and may fall over again', 'Nothing; connections are cheap', 'Clients cannot reconnect after an outage, so they wait for a manual restart of every app server'], answer: 0 },
       { text: 'A synchronized herd. Clients should reconnect after a random delay within a window: with a 60 s window, the expected peak is about 3,400 per second instead of 200,000.',
-        question: 'The cache is empty and every reconnecting client loads its inbox. What protects the database?', options: ['Admit load gradually and coalesce identical loads', 'Raise the cache TTL', 'Turn off the cache'], answer: 0 },
+        question: 'The cache is empty and every reconnecting client loads its inbox. What protects the database?', options: ['Admit load gradually and coalesce identical loads', 'Raise the cache TTL so that fewer keys expire at once', 'Turn off the cache'], answer: 0 },
       { text: 'A warm-up ramp lets the service admit more traffic each second as hit rates climb, and coalescing (the single-flight pattern from course 25) makes concurrent loads of the same inbox share one database query. Close: "Recovery is a phase with its own dashboard: backlog age, reconnect rate, cache hit rate."' },
     ],
     hints: ['Backlog, herd, cold cache: in that order.'],

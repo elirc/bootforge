@@ -68,7 +68,7 @@ The exercises below re-test exactly these three skills. If any of them feels sha
         'Only a plain object',
         'A plain object, an array, or `null`',
         'Any value at all',
-        'An object or a function',
+        'An object, an array or a function',
       ],
       answer: 1,
       skills: ['type-narrowing'],

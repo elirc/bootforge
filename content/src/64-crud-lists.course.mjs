@@ -7,6 +7,7 @@ import practiceLab from './64-crud-lists/practice-lab.mjs';
 export default {
   id: 'crud-lists',
   order: 64,
+  strict: true,
   track: 'crud-craft',
   title: 'List Screens: Selection, Bulk Actions & Inline Edits',
   description:

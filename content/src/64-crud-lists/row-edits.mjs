@@ -1,9 +1,12 @@
-import { lesson, module_, codeEx, fnEx, quiz, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, writtenEx, code } from '../_lib.mjs';
 import { crudHelpers, pureFnEx, DB, USABLE } from '../_crud.mjs';
-import { ticketReviewUndo } from './_tickets.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-lists');
 const M = 'row-edits';
+
+// Optimistic-update drills (wave 16): a row store and an api whose requests the test settles by hand.
+const OPT_PRE = "const rowsById = new Map([[1, { id: 1, title: 'Ship', status: 'todo', updatedAt: 10 }]]); const store = { get: (id) => ({ ...rowsById.get(id) }), set: (id, row) => { rowsById.set(id, { ...row }); } }; const calls = []; const api = { calls, update: (id, patch) => new Promise((resolve, reject) => calls.push({ id, patch, resolve, reject })) };";
+const DEL_PRE = "let shown = Object.freeze([{ id: 1, title: 'One' }, { id: 2, title: 'Two' }, { id: 3, title: 'Three' }, { id: 4, title: 'Four' }].map((r) => Object.freeze(r))); const list = { get: () => shown, set: (rows) => { shown = Object.freeze([...rows]); } }; const ids = () => shown.map((r) => r.id); const calls = []; const api = { calls, remove: (id) => new Promise((resolve, reject) => calls.push({ id, resolve, reject })) };";
 
 // ---------- Lesson 7: inline editing ----------
 
@@ -38,6 +41,23 @@ Line by line: \`start\` copies the stored value into the draft. \`commit\` with 
 
 A user can edit the title, Tab to the status and change it before the first save returns. Sending both requests at once lets responses arrive out of order: the older response lands last and overwrites the newer value on screen. A **per-row save queue** fixes it: one request in flight per row; later edits wait and are **merged** into one follow-up patch.
 
+### Optimistic rows: apply, send, reconcile or roll back
+
+Showing the new value before the server confirms it makes the list feel instant. The recipe has four steps: **snapshot** what you are about to change, **apply** the change to the list, **send** the request, then either **reconcile** with the row the server returns (it may trim the title, set \`updatedAt\` or a computed field, and it is the truth) or **roll back** to the snapshot and tell the user.
+
+\`\`\`js
+const before = { title: row.title };            // 1. snapshot only the fields you change
+setRow(id, { title: 'Ship v2' });               // 2. apply at once
+try {
+  setRow(id, await api.update(id, { title: 'Ship v2' }));   // 3. reconcile with the server's row
+} catch (err) {
+  if (getRow(id).title === 'Ship v2') setRow(id, before);   // 4. roll back, unless a newer edit replaced it
+  showError(err);
+}
+\`\`\`
+
+Step 4 holds the subtle rule: a failure that arrives **late** must not undo an edit the user made after it. Restore a field only while it still shows the value this request applied. The same applies to deletes: an optimistic delete that fails must put the row back **where it was**, not at the end of the list.
+
 ### Common mistakes
 
 - Dropping the draft when a save fails.
@@ -50,7 +70,7 @@ A user can edit the title, Tab to the status and change it before the first save
     prompt: 'A user is editing a cell (draft "Ship v2", stored "Ship") and presses Escape. What should happen?',
     options: [
       'Discard the draft and show the stored value "Ship"; no request is sent',
-      'Save "Ship v2", because the user typed it',
+      'Save "Ship v2", because the user typed it and probably wants to keep it',
       'Keep the input open with "Ship v2" until the user clicks somewhere else on the page',
       'Clear the cell to an empty value and wait for the user to type something new',
     ],
@@ -148,7 +168,7 @@ A user can edit the title, Tab to the status and change it before the first save
       { args: [[{ rowId: 3, patch: { a: 1 } }, { rowId: 3, patch: { a: null } }]], expect: [{ rowId: 3, patch: { a: null } }] },
       { args: [[]], expect: [] },
     ],
-    hints: ['A Map keeps insertion order, so it gives you first-seen row order for free.', 'For each edit, read the patch stored for that row (or `{}`), spread it, spread the new patch after it, and store the result back in the `Map`.', 'Shape: `byRow.set(rowId, { ...(byRow.get(rowId) ?? {}), ...patch });` and at the end `[...byRow].map(([rowId, patch]) => ({ rowId, patch }))`.'],
+    hints: ['A Map keeps insertion order, so it gives you first-seen row order for free.', "For each edit, `byRow.set(rowId, { ...(byRow.get(rowId) ?? {}), ...patch })` lets later patches win field by field. Turn the Map into `{ rowId, patch }` objects at the end."],
     explanation: 'Merging queued edits turns "five keystroke-saves" into one request per row with the latest value of every field. A later `null` correctly overrides an earlier value, because it is the user\'s latest intent.',
     skills: ['data-transformation'],
     reviewOf: ref(M, 'inline-edit', 'row-saver'),
@@ -225,6 +245,145 @@ A user can edit the title, Tab to the status and change it before the first save
     hints: ['Guard the mode, short-circuit unchanged drafts, then save.'],
     explanation: 'Ignore commits outside edit mode, skip the request for an unchanged draft, otherwise move to saving with the draft still present. The distractor clears the draft, which the request still needs and which the error state must keep.',
     skills: ['reducers'],
+  }),
+  codeEx({
+    slug: 'save-optimistic',
+    title: 'Optimistic save with reconcile and rollback',
+    prompt: `Export \`async function saveOptimistic(store, api, id, patch)\`. \`store.get(id)\` returns the row shown on screen and \`store.set(id, row)\` replaces it. \`api.update(id, patch)\` returns a promise for the row the server saved.
+
+1. Remember the current values of the fields in \`patch\`, then show the change at once: \`store.set(id, { ...row, ...patch })\` BEFORE waiting for the server.
+2. On success, \`store.set(id, serverRow)\` (the server's row is the truth: it may normalise values or add fields) and return \`{ ok: true, row: serverRow }\`.
+3. On failure, roll back: for each field in \`patch\`, put the remembered value back, but only if the row still shows the value this call applied (a newer edit may have replaced it meanwhile). Return \`{ ok: false, error: err.message }\`. Never throw.`,
+    starter: 'export async function saveOptimistic(store, api, id, patch) {\n  // your code here\n}\n',
+    solution: `export async function saveOptimistic(store, api, id, patch) {
+  const before = {};
+  for (const key of Object.keys(patch)) before[key] = store.get(id)[key];
+  store.set(id, { ...store.get(id), ...patch });
+  try {
+    const row = await api.update(id, patch);
+    store.set(id, row);
+    return { ok: true, row };
+  } catch (err) {
+    const current = { ...store.get(id) };
+    for (const key of Object.keys(patch)) if (current[key] === patch[key]) current[key] = before[key];
+    store.set(id, current);
+    return { ok: false, error: err.message };
+  }
+}`,
+    tests: [
+      t('the change shows before the server answers, then the server row wins', `${has('saveOptimistic')} ${OPT_PRE} const done = mod.saveOptimistic(store, api, 1, { title: ' Ship v2 ' }); await null; assert.equal(store.get(1).title, ' Ship v2 ', 'apply the patch before awaiting the request'); assert.equal(api.calls.length, 1); api.calls[0].resolve({ id: 1, title: 'Ship v2', status: 'todo', updatedAt: 50 }); assert.deepStrictEqual(await done, { ok: true, row: { id: 1, title: 'Ship v2', status: 'todo', updatedAt: 50 } }); assert.deepStrictEqual(store.get(1), { id: 1, title: 'Ship v2', status: 'todo', updatedAt: 50 }, 'reconcile with the row the server returned');`),
+      t('a failure rolls the change back and reports it', `${has('saveOptimistic')} ${OPT_PRE} const done = mod.saveOptimistic(store, api, 1, { title: 'Locked', status: 'done' }); await null; api.calls[0].reject(new Error('title is locked')); assert.deepStrictEqual(await done, { ok: false, error: 'title is locked' }); assert.deepStrictEqual(store.get(1), { id: 1, title: 'Ship', status: 'todo', updatedAt: 10 }, 'the screen must not keep data the server never saved');`),
+      t('edge: a late failure does not undo a newer edit', `${has('saveOptimistic')} ${OPT_PRE} const first = mod.saveOptimistic(store, api, 1, { title: 'A' }); const second = mod.saveOptimistic(store, api, 1, { title: 'B', status: 'doing' }); await null; api.calls[1].resolve({ id: 1, title: 'B', status: 'doing', updatedAt: 60 }); await second; api.calls[0].reject(new Error('timeout')); assert.equal((await first).ok, false); assert.deepStrictEqual(store.get(1), { id: 1, title: 'B', status: 'doing', updatedAt: 60 }, 'the older request failed after the newer one was saved: restoring its snapshot would undo the newer edit');`),
+      t('edge: rollback keeps a newer pending value of the same field', `${has('saveOptimistic')} ${OPT_PRE} const first = mod.saveOptimistic(store, api, 1, { title: 'A', status: 'doing' }); const second = mod.saveOptimistic(store, api, 1, { title: 'B' }); await null; api.calls[0].reject(new Error('nope')); await first; assert.deepStrictEqual(store.get(1), { id: 1, title: 'B', status: 'todo', updatedAt: 10 }, 'restore only the fields that still show the failed value'); api.calls[1].resolve({ id: 1, title: 'B', status: 'todo', updatedAt: 70 }); assert.equal((await second).ok, true);`),
+    ],
+    hints: ['Copy the patched fields out of the current row first, then `store.set` the merged row, then `await` inside `try`.', 'In `catch`, start from the CURRENT row and restore a field only when it still equals `patch[field]`.'],
+    explanation: 'Applying before awaiting is what makes the UI feel instant, and replacing the row with the server\'s answer fixes anything the optimistic guess got wrong (a trimmed title, a new `updatedAt`). Rolling back only the fields that still show this request\'s value means a slow failure cannot erase a newer edit, which a whole-row snapshot restore does. Returning an error object instead of throwing lets the cell show a message while the list keeps working.',
+    skills: ['optimistic-updates', 'async-control-flow'],
+  }),
+  pureFnEx({
+    slug: 'optimistic-reducer',
+    title: 'An optimistic-update reducer',
+    prompt: `Export \`optimisticReducer(state, action)\` for a list screen. \`state\` is \`{ rows, pending }\`: \`rows\` is an array of rows with an \`id\`; \`pending\` lists in-flight edits \`{ opId, id, patch, before }\`, oldest first, where \`before\` holds the values the patched fields had when the edit was applied. Return a NEW state; never modify the input.
+
+- \`{ type: 'apply', opId, id, patch }\`: merge \`patch\` into that row and append \`{ opId, id, patch, before }\` to \`pending\`.
+- \`{ type: 'confirm', opId, row }\`: remove that edit from \`pending\`, replace the row with the server's \`row\`, then re-apply (merge, oldest first) the patches of the edits still pending for the same id, so newer optimistic values stay on screen.
+- \`{ type: 'fail', opId }\`: remove that edit from \`pending\`. For each field of its \`patch\`, restore \`before[field]\` only if no edit still pending for that row patches the same field AND the row still shows \`patch[field]\`.
+- An \`opId\` that is not pending: return \`state\` unchanged.
+
+Values are strings, numbers, booleans or \`null\`.`,
+    fn: 'optimisticReducer',
+    starter: S('optimisticReducer(state, action)'),
+    solution: `export function optimisticReducer(state, action) {
+  const setRow = (rows, id, fn) => rows.map((r) => (r.id === id ? fn(r) : r));
+  if (action.type === 'apply') {
+    const row = state.rows.find((r) => r.id === action.id);
+    const before = {};
+    for (const key of Object.keys(action.patch)) before[key] = row[key];
+    return {
+      rows: setRow(state.rows, action.id, (r) => ({ ...r, ...action.patch })),
+      pending: [...state.pending, { opId: action.opId, id: action.id, patch: { ...action.patch }, before }],
+    };
+  }
+  const op = state.pending.find((p) => p.opId === action.opId);
+  if (!op) return state;
+  const pending = state.pending.filter((p) => p.opId !== action.opId);
+  const others = pending.filter((p) => p.id === op.id);
+  if (action.type === 'confirm') {
+    let row = { ...action.row };
+    for (const p of others) row = { ...row, ...p.patch };
+    return { rows: setRow(state.rows, op.id, () => row), pending };
+  }
+  if (action.type === 'fail') {
+    const rows = setRow(state.rows, op.id, (r) => {
+      const next = { ...r };
+      for (const key of Object.keys(op.patch)) {
+        const newer = others.some((p) => Object.hasOwn(p.patch, key));
+        if (!newer && next[key] === op.patch[key]) next[key] = op.before[key];
+      }
+      return next;
+    });
+    return { rows, pending };
+  }
+  return state;
+}`,
+    cases: [
+      { args: [{ rows: [{ id: 1, title: 'Ship', done: false }, { id: 2, title: 'Test', done: false }], pending: [] }, { type: 'apply', opId: 'a', id: 2, patch: { done: true } }],
+        expect: { rows: [{ id: 1, title: 'Ship', done: false }, { id: 2, title: 'Test', done: true }], pending: [{ opId: 'a', id: 2, patch: { done: true }, before: { done: false } }] } },
+      { args: [{ rows: [{ id: 1, title: 'x ', v: 1 }], pending: [{ opId: 'a', id: 1, patch: { title: 'x ' }, before: { title: 'old' } }] }, { type: 'confirm', opId: 'a', row: { id: 1, title: 'x', v: 2 } }],
+        expect: { rows: [{ id: 1, title: 'x', v: 2 }], pending: [] } },
+      { args: [{ rows: [{ id: 1, title: 'A', done: true }], pending: [{ opId: 'a', id: 1, patch: { title: 'A', done: true }, before: { title: 'Ship', done: false } }] }, { type: 'fail', opId: 'a' }],
+        expect: { rows: [{ id: 1, title: 'Ship', done: false }], pending: [] }, label: 'a failure restores the snapshot' },
+      { args: [{ rows: [{ id: 1, title: 'B' }], pending: [{ opId: 'a', id: 1, patch: { title: 'A' }, before: { title: 'Ship' } }, { opId: 'b', id: 1, patch: { title: 'B' }, before: { title: 'A' } }] }, { type: 'fail', opId: 'a' }],
+        expect: { rows: [{ id: 1, title: 'B' }], pending: [{ opId: 'b', id: 1, patch: { title: 'B' }, before: { title: 'A' } }] }, label: 'edge: a late failure keeps a newer pending edit of the same field' },
+      { args: [{ rows: [{ id: 1, title: 'B', v: 3 }], pending: [{ opId: 'a', id: 1, patch: { title: 'A' }, before: { title: 'Ship' } }] }, { type: 'fail', opId: 'a' }],
+        expect: { rows: [{ id: 1, title: 'B', v: 3 }], pending: [] }, label: 'edge: a late failure keeps a newer value that the server already confirmed' },
+      { args: [{ rows: [{ id: 1, title: 'A', notes: 'n' }], pending: [{ opId: 'a', id: 1, patch: { title: 'A' }, before: { title: 'Ship' } }, { opId: 'b', id: 1, patch: { notes: 'n' }, before: { notes: '' } }] }, { type: 'confirm', opId: 'a', row: { id: 1, title: 'A', notes: '', v: 2 } }],
+        expect: { rows: [{ id: 1, title: 'A', notes: 'n', v: 2 }], pending: [{ opId: 'b', id: 1, patch: { notes: 'n' }, before: { notes: '' } }] }, label: 'edge: reconciling keeps a newer optimistic value on screen' },
+      { args: [{ rows: [{ id: 1, title: 'B', notes: 'x' }], pending: [{ opId: 'a', id: 1, patch: { title: 'A', notes: 'x' }, before: { title: 'Ship', notes: '' } }, { opId: 'b', id: 1, patch: { title: 'B' }, before: { title: 'A' } }] }, { type: 'fail', opId: 'a' }],
+        expect: { rows: [{ id: 1, title: 'B', notes: '' }], pending: [{ opId: 'b', id: 1, patch: { title: 'B' }, before: { title: 'A' } }] }, label: 'edge: only the fields nobody touched since are restored' },
+      { args: [{ rows: [{ id: 1, title: 'Ship' }], pending: [] }, { type: 'fail', opId: 'zzz' }], expect: { rows: [{ id: 1, title: 'Ship' }], pending: [] }, label: 'an edit that is no longer pending changes nothing' },
+    ],
+    hints: ['For `confirm` and `fail`, find the pending edit first; the edits still pending for the same row decide what happens next.', 'Restoring a field needs two checks: no remaining pending edit for that row patches it, and the row still shows this edit\'s value.'],
+    explanation: 'The pending list is what makes optimistic updates safe: it remembers what each in-flight edit changed and what was there before. Confirm trusts the server row but re-applies newer in-flight edits so the screen does not flicker back, and fail restores only what is still this edit\'s doing. A reducer that restores the whole snapshot on any failure passes the simple cases and then erases a newer edit when an old request times out.',
+    skills: ['optimistic-updates', 'reducers'],
+  }),
+  outputEx({
+    slug: 'output-late-failure',
+    title: 'A late failure meets a newer edit',
+    code: code`
+      const makeApi = () => {
+        const calls = [];
+        return { calls, update: (id, patch) => new Promise((resolve, reject) => calls.push({ patch, resolve, reject })) };
+      };
+      async function naiveSave(rows, api, id, patch) {
+        const snapshot = { ...rows[id] };
+        rows[id] = { ...rows[id], ...patch };
+        try { rows[id] = await api.update(id, patch); } catch { rows[id] = snapshot; }
+      }
+      async function carefulSave(rows, api, id, patch) {
+        const before = Object.fromEntries(Object.keys(patch).map((k) => [k, rows[id][k]]));
+        rows[id] = { ...rows[id], ...patch };
+        try { rows[id] = await api.update(id, patch); } catch {
+          for (const k of Object.keys(patch)) if (rows[id][k] === patch[k]) rows[id] = { ...rows[id], [k]: before[k] };
+        }
+      }
+      for (const save of [naiveSave, carefulSave]) {
+        const rows = { 1: { id: 1, title: 'Ship', status: 'todo' } };
+        const api = makeApi();
+        const renaming = save(rows, api, 1, { title: 'Ship v2' });
+        const finishing = save(rows, api, 1, { status: 'done' });
+        console.log('on screen', JSON.stringify(rows[1]));
+        api.calls[1].resolve({ id: 1, title: 'Ship', status: 'done' });
+        await finishing;
+        api.calls[0].reject(new Error('timeout'));
+        await renaming;
+        console.log(save.name, JSON.stringify(rows[1]));
+      }
+    `,
+    difficulty: 2,
+    hints: ['Both saves apply their change before any request settles.', 'The second request succeeds first; the server never saved the rename, so its row says "Ship".'],
+    explanation: 'Both versions show both edits at once. The status save then succeeds with the server\'s row. When the rename times out, the naive version restores the snapshot it took before either edit and wipes out the confirmed `done`. The careful version only restores fields that still show its own value; the title already shows the server\'s "Ship", so nothing changes and the screen matches the server.',
+    skills: ['optimistic-updates'],
   }),
   matchEx({
     slug: 'match-cell-keys',
@@ -313,7 +472,6 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
   }),
   codeEx({
     slug: 'undo-queue',
-    tier: 'core',
     title: 'A deferred-delete queue',
     prompt: `Export \`makeUndoQueue({ delayMs, schedule, cancel, commit })\`. \`schedule(fn, ms)\` returns a handle; \`cancel(handle)\` cancels it. Return an object with:
 
@@ -398,7 +556,7 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
       { args: [0, 'task', 'tasks'], expect: '' },
       { args: [2, 'person', 'people'], expect: '2 people deleted' },
     ],
-    hints: ['Handle 0 and 1 before the general case.', 'Two early returns, then the general case. Upper-case only the first character and append the rest of the word unchanged.', 'Shape of the singular case: `singular[0].toUpperCase() + singular.slice(1) + \' deleted\'`.'],
+    hints: ['Handle 0 and 1 before the general case.', "For 1, upper-case the first letter with `singular[0].toUpperCase() + singular.slice(1)`; for more, use `count + ' ' + plural + ' deleted'`."],
     explanation: 'Taking the plural as a parameter (instead of appending "s") keeps irregular nouns right. In a localised app this becomes a plural-aware message, but the shape is the same.',
     skills: ['data-transformation'],
   }),
@@ -419,7 +577,7 @@ Line by line: \`schedule\` and \`cancel\` are injected (in the browser, \`setTim
       { args: [{ ok: false, error: 'expired' }], expect: { status: 409, body: { error: { code: 'expired' } } } },
       { args: [{ ok: false, error: 'not_deleted' }], expect: { status: 409, body: { error: { code: 'not_deleted' } } } },
     ],
-    hints: ['Only one failure is a missing resource; the others conflict with the current state of the row.', 'Return the success response first. For failures, compute the status from `result.error` and put the same string into the body as the code.', 'Shape: `const status = result.error === \'not_found\' ? 404 : 409; return { status, body: { error: { code: result.error } } };`.'],
+    hints: ['Only one failure is a missing resource; the others conflict with the current state of the row.', "`not_found` is 404 and every other error is 409. Error bodies are `{ error: { code } }`, using the error string as the code."],
     explanation: 'A task of another tenant and a missing task both answer 404, so restores cannot be used to probe ids. "Already restored" and "too late" are conflicts with current state, and the stable code lets the UI show the right message ("This task was already restored" or "The undo window has passed").',
     skills: ['http-semantics'],
     reviewOf: ref(M, 'undo-delete', 'restore-task'),
@@ -457,6 +615,45 @@ export function purgeExpired(db, now, windowMs) {
     hints: ['Look the row up by id AND owner, so other owners\' rows are simply not found.', 'Put the same conditions in the UPDATE\'s WHERE clause and check `changes`.', '`run(...).changes` tells you how many rows a DELETE removed.'],
     explanation: 'The SELECT gives precise error messages; the conditional UPDATE is what actually guarantees correctness, because it re-checks owner, deleted state and window at write time. The purge and the restore use the same window arithmetic, so a row is never purged while it can still be restored.',
     skills: ['data-integrity', 'authorization'],
+  }),
+  codeEx({
+    slug: 'optimistic-delete-position',
+    title: 'A failed delete puts the row back where it was',
+    prompt: `Export \`async function deleteOptimistic(list, api, id)\`. \`list.get()\` returns the array of rows on screen (each has an \`id\`) and \`list.set(rows)\` replaces it. \`api.remove(id)\` returns a promise that rejects when the server refuses.
+
+1. Before awaiting anything, remember the row and the ids of the rows ABOVE it (nearest first), then \`list.set\` the list without it.
+2. On success return \`{ ok: true }\`.
+3. On failure, put the row back into the CURRENT list (other rows may have been added or removed meanwhile): right after the nearest row that was above it and is still on screen, or at the top if none is. Do not restore an old copy of the whole list, which would undo other changes. Return \`{ ok: false, error: err.message }\`; never throw.
+
+Do not modify the arrays you get from \`list.get()\`.`,
+    starter: 'export async function deleteOptimistic(list, api, id) {\n  // your code here\n}\n',
+    solution: `export async function deleteOptimistic(list, api, id) {
+  const rows = list.get();
+  const index = rows.findIndex((r) => r.id === id);
+  if (index === -1) return { ok: true };
+  const row = rows[index];
+  const above = rows.slice(0, index).map((r) => r.id).reverse();
+  list.set(rows.filter((r) => r.id !== id));
+  try {
+    await api.remove(id);
+    return { ok: true };
+  } catch (err) {
+    const current = list.get();
+    const anchor = above.find((a) => current.some((r) => r.id === a));
+    const at = anchor === undefined ? 0 : current.findIndex((r) => r.id === anchor) + 1;
+    list.set([...current.slice(0, at), row, ...current.slice(at)]);
+    return { ok: false, error: err.message };
+  }
+}`,
+    tests: [
+      t('the row disappears at once and comes back in place on failure', `${has('deleteOptimistic')} ${DEL_PRE} const done = mod.deleteOptimistic(list, api, 3); await null; assert.deepStrictEqual(ids(), [1, 2, 4], 'remove the row before awaiting the server'); api.calls[0].reject(new Error('forbidden')); assert.deepStrictEqual(await done, { ok: false, error: 'forbidden' }); assert.deepStrictEqual(ids(), [1, 2, 3, 4], 'the row must return to its old position, not the end'); assert.deepStrictEqual(list.get()[2], { id: 3, title: 'Three' });`),
+      t('success keeps it removed', `${has('deleteOptimistic')} ${DEL_PRE} const done = mod.deleteOptimistic(list, api, 1); await null; api.calls[0].resolve(); assert.deepStrictEqual(await done, { ok: true }); assert.deepStrictEqual(ids(), [2, 3, 4]);`),
+      t('edge: other changes made meanwhile survive the rollback', `${has('deleteOptimistic')} ${DEL_PRE} const done = mod.deleteOptimistic(list, api, 3); await null; list.set([{ id: 9, title: 'New' }, ...list.get()]); api.calls[0].reject(new Error('locked')); await done; assert.deepStrictEqual(ids(), [9, 1, 2, 3, 4], 'a row added while the delete was in flight must stay, and 3 goes back after 2');`),
+      t('edge: the neighbour above is gone too, or the row was first', `${has('deleteOptimistic')} ${DEL_PRE} const a = mod.deleteOptimistic(list, api, 2); const b = mod.deleteOptimistic(list, api, 3); await null; assert.deepStrictEqual(ids(), [1, 4]); api.calls[1].reject(new Error('no')); await b; assert.deepStrictEqual(ids(), [1, 3, 4], '2 is still removed, so 3 goes after the next row above it'); api.calls[0].resolve(); await a; const c = mod.deleteOptimistic(list, api, 1); await null; api.calls[2].reject(new Error('no')); await c; assert.deepStrictEqual(ids(), [1, 3, 4], 'the first row goes back to the top');`),
+    ],
+    hints: ['Record `above`: the ids before the row, nearest first, and remove the row before the `await`.', 'On failure, read the current list, find the first id of `above` that is still there, and insert right after it (index 0 if none).'],
+    explanation: 'An optimistic delete is only honest if a refusal restores the list the user would expect, and the expected place is where the row was, not the bottom of the list. Anchoring to the neighbour above works even after other rows were added or removed meanwhile, which restoring an old snapshot of the whole list would undo. Doing the removal before the `await` is what makes the delete feel instant in the first place.',
+    skills: ['optimistic-updates', 'immutability'],
   }),
   matchEx({
     slug: 'match-undo-designs',
@@ -518,7 +715,6 @@ Cross-cutting: one repository scope ("not deleted") used by every query, tests t
     explanation: 'Server-side soft delete makes undo a normal, authorised write, and it keeps every device consistent.',
     skills: ['data-integrity'],
   }),
-  ticketReviewUndo,
 ]);
 
 export default module_(M, 'Inline Edits & Undoable Deletes', [inlineEdit, undoDelete]);

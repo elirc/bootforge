@@ -1,9 +1,14 @@
-import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
-import { crudHelpers, RES, RES_NOTE } from '../_crud.mjs';
-import { ticketAddPriority } from './_tickets.mjs';
+import { lesson, module_, codeEx, fnEx, quiz, outputEx, flashcard, parsonsEx, fillEx, spotEx, matchEx, stepsEx, code } from '../_lib.mjs';
+import { crudHelpers, pureFnEx, DB, RES, RES_NOTE } from '../_crud.mjs';
 
 const { t, ref, S, has } = crudHelpers('crud-updates');
 const M = 'patch-semantics';
+
+// Lost-update drills (wave 16): a versioned notes table (real SQLite), a hook that runs another writer's
+// UPDATE just before the solution's own UPDATE executes, and a fake repository with a conditional write.
+const NOTES_SQL = "db.exec(\"CREATE TABLE notes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, version INTEGER NOT NULL); INSERT INTO notes VALUES (1, 'Plan', 4), (2, 'Other', 1);\");";
+const RACE_UPDATE = (raceSql) => `let racedFlag = false; const rawPrep = db.prepare.bind(db); const rawGet = (sql) => rawPrep(sql).get(); db.prepare = (sql) => { const st = rawPrep(sql); if (!/^\\s*UPDATE/i.test(sql)) return st; const fire = () => { if (!racedFlag) { racedFlag = true; db.exec(${JSON.stringify(raceSql)}); } }; return { run: (...a) => { fire(); return st.run(...a); }, get: (...a) => { fire(); return st.get(...a); }, all: (...a) => { fire(); return st.all(...a); } }; }; const raced = () => racedFlag;`;
+const NOTE_REPO = "const repo = { notes: new Map([[1, { id: 1, title: 'Plan', version: 4 }]]), calls: [], raceNext: false, get(id) { const n = this.notes.get(id); return n ? { ...n } : null; }, updateIfVersion(id, changes, version) { this.calls.push([id, changes, version]); const n = this.notes.get(id); if (n && this.raceNext) { this.raceNext = false; n.version += 1; n.title = 'Theirs'; } if (!n || n.version !== version) return null; Object.assign(n, changes); n.version += 1; return { ...n }; } };";
 
 // A small field schema shared by several drills (embedded in prompts and tests).
 const SCHEMA_OBJ = { title: { type: 'string', required: true }, notes: { type: 'string' }, dueDate: { type: 'string' }, estimate: { type: 'number' }, done: { type: 'boolean' }, id: { type: 'number', readOnly: true }, createdAt: { type: 'string', readOnly: true } };
@@ -72,8 +77,8 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
     options: [
       '`dueDate` is null and every other field is unchanged',
       '`dueDate` is still "2026-12-01", because null means "no change"',
-      'Every omitted field is reset to its default',
-      'The request is rejected: null is not a valid date',
+      'Every field the body leaves out is reset to its default',
+      'The request is rejected because null is not a valid date',
     ],
     answer: 0,
     hints: ['In a PATCH body, a key that is present with `null` means something different from a missing key.'],
@@ -85,9 +90,9 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
     prompt: 'A task has `notes: "call Ana"`. The client sends `PUT /tasks/7` with `{"title": "Ship", "done": false}`. Under PUT semantics, what happens to `notes`?',
     options: [
       'It is reset to its default (or, if notes were required, the request is rejected)',
-      'It keeps "call Ana", because the body never mentions it',
+      'It keeps "call Ana", because a field the body never mentions is left exactly as it was stored',
       'It becomes the literal string "undefined", because the missing key is read as undefined and stored',
-      'The server merges the stored and the new version',
+      'The server merges the stored and the new version so that both values survive in the record',
     ],
     answer: 0,
     hints: ['PUT replaces the resource.'],
@@ -116,7 +121,6 @@ An empty patch (\`{}\`) is a client bug worth reporting: \`nothing to update\`.
   }),
   fnEx({
     slug: 'field-intent',
-    tier: 'core',
     title: 'Read the intent for one field',
     prompt: 'Export `fieldIntent(body, field)`. Return `"keep"` when `field` is not an own key of `body`, `"clear"` when it is present with value `null`, and `"set"` when it is present with any other value (including `0`, `false` and `""`).',
     fn: 'fieldIntent',
@@ -191,7 +195,7 @@ ${SCHEMA_DOC}`,
       t('does not mutate', `${has('applyFieldPatch')} const r = { id: 1, title: 'A' }; const p = { title: 'B' }; const out = mod.applyFieldPatch(r, p); assert.notEqual(out, r); assert.deepStrictEqual(r, { id: 1, title: 'A' }); assert.deepStrictEqual(p, { title: 'B' });`),
       t('null keeps the key', `${has('applyFieldPatch')} const out = mod.applyFieldPatch({ dueDate: '2026-01-01' }, { dueDate: null }); assert.ok(Object.hasOwn(out, 'dueDate')); assert.equal(out.dueDate, null);`),
     ],
-    hints: ['Object spread copies keys left to right; later keys win.', 'Build one new object literal with two spreads. Do not `delete` anything: a `null` in the patch is a value to store.', 'Shape: `return { ...first, ...second };` where the object whose keys should win comes second.'],
+    hints: ['Object spread copies keys left to right; later keys win.', "`{ ...record, ...patch }` builds a new object in one expression: every patch key, `null` included, overwrites the stored one, and nothing is mutated."],
     explanation: 'Spread order does exactly what a validated flat patch needs: the patch overwrites, everything else is copied. Keeping `null` as a stored value (instead of deleting the key) matches how a SQL column is cleared with `SET col = NULL`.',
     skills: ['immutability'],
   }),
@@ -323,7 +327,6 @@ ${RES_NOTE}
     explanation: 'PATCH with only changed fields shrinks the conflict surface from "the whole record" to "the fields this user actually touched". Same-field races need optimistic concurrency on top.',
     skills: ['http-semantics', 'consistency'],
   }),
-  ticketAddPriority,
 ]);
 
 // ---------- Lesson 2: minimal patches ----------
@@ -367,10 +370,23 @@ Form inputs hand you strings. Before diffing, normalise them the way the server 
 
 For nested objects (an \`address\` inside a customer) the standard body format is **JSON Merge Patch** (RFC 7396): the patch mirrors the document's shape, nested objects merge recursively, \`null\` deletes a member, and arrays are replaced whole. *Web Concepts Interview Drill* has you implement the server-side apply step; this lesson builds the patch on the client.
 
+### A minimal patch still needs a version check
+
+Minimal patches shrink the problem but do not remove it: Ana and Ben both load version 4 of a task, both change the title, and the second save silently overwrites the first. Carry the version you loaded and make the write conditional on it:
+
+\`\`\`js
+const r = db.prepare('UPDATE tasks SET title = ?, version = version + 1 WHERE id = ? AND version = ?')
+  .run(title, id, loadedVersion);
+if (r.changes === 0) { /* missing (404) or someone else saved first (409) */ }
+\`\`\`
+
+The check lives in the \`WHERE\` clause, so it is atomic: if Ben's save lands between Ana's read and her write, her \`UPDATE\` matches zero rows instead of overwriting him. Comparing versions in JavaScript and then running \`UPDATE ... WHERE id = ?\` leaves exactly that gap, and a transaction does not close it either, because Ana's read happened in an earlier request. Over HTTP the same idea is an \`ETag\` on GET and an \`If-Match\` header on the write, answered with \`412 Precondition Failed\` when it no longer matches. Either way the client then reloads, re-applies the user's change and lets them resolve real conflicts.
+
 ### Common mistakes
 
 - Comparing arrays or objects with \`!==\` (always "changed").
 - Sending the whole form "to be safe". That recreates PUT's lost-update problem.
+- Checking the version in JavaScript and then updating by id alone: another save can land in between.
 - Forgetting removed keys, so a field the user emptied keeps its old value.
 - Diffing raw input strings instead of normalised values.
 `, [
@@ -381,7 +397,7 @@ For nested objects (an \`address\` inside a customer) the standard body format i
       'Untouched fields in the body can overwrite a concurrent edit made by someone else',
       'Most servers reject request bodies above a few hundred bytes, so large forms fail to save at all',
       'Browsers cannot serialise a form with more than ten inputs into a single JSON request body',
-      'The HTTP specification requires a PATCH body to contain exactly one key',
+      'The HTTP specification requires every PATCH request body to contain exactly one key',
     ],
     answer: 0,
     hints: ['Picture two people editing different fields of the same record.'],
@@ -432,7 +448,7 @@ For nested objects (an \`address\` inside a customer) the standard body format i
       { args: [{ estimate: 0, done: false, tags: ['a'] }, []], expect: { estimate: 0, done: false, tags: ['a'] } },
       { args: [{ email: ' ana@example.com\n' }, ['email']], expect: { email: 'ana@example.com' } },
     ],
-    hints: ['Trim first, then decide whether empty means null.', 'Loop over `Object.entries(values)` into a new object. Copy non-strings straight through and call `.trim()` on strings.', 'Shape of the key line: `out[key] = <empty and listed in optional> ? null : trimmed;`'],
+    hints: ['Trim first, then decide whether empty means null.', "Loop over `Object.entries(values)`. Copy non-strings as they are; for strings, `trimmed === '' && optional.includes(key)` decides between `null` and the trimmed text."],
     explanation: 'Normalising to the stored shape before diffing means trailing spaces never count as a change, and an emptied optional field is sent as an explicit clear. Required fields keep `""` rather than turning into `null`, so the error the user sees is about an empty value (pair this with a minimum-length rule on required strings; type checks alone accept `""`).',
     skills: ['forms', 'crud-validation'],
   }),
@@ -567,6 +583,120 @@ export function nestedPatch(original, edited) {
     hints: ['The removed-key check has to come before the comparison, because it `continue`s.'],
     explanation: 'Union of keys, removal check, structural comparison. The distractor compares by identity and reports every array as changed.',
     skills: ['data-transformation'],
+  }),
+  codeEx({
+    slug: 'versioned-save',
+    title: 'A save that cannot lose an update (real SQLite)',
+    prompt: `Export \`saveTitle(db, id, title, expectedVersion)\` for \`notes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, version INTEGER NOT NULL)\`. \`expectedVersion\` is the version the client loaded.
+
+- Write with ONE conditional \`UPDATE\` that sets the title and \`version = version + 1\` only \`WHERE id = ? AND version = ?\`. Do not decide in JavaScript whether the write may happen: another save can land between a read and the write.
+- Success → \`{ ok: true, note: { id, title, version } }\` with the new version.
+- Zero rows changed and the note exists → \`{ ok: false, status: 409, current: { id, title, version } }\` (what is stored now, so the client can merge).
+- No such note → \`{ ok: false, status: 404 }\`.
+
+Bind every value with placeholders.`,
+    starter: S('saveTitle(db, id, title, expectedVersion)'),
+    solution: `export function saveTitle(db, id, title, expectedVersion) {
+  const r = db.prepare('UPDATE notes SET title = ?, version = version + 1 WHERE id = ? AND version = ?').run(title, id, expectedVersion);
+  const row = db.prepare('SELECT id, title, version FROM notes WHERE id = ?').get(id);
+  if (!row) return { ok: false, status: 404 };
+  const note = { id: row.id, title: row.title, version: row.version };
+  return r.changes === 1 ? { ok: true, note } : { ok: false, status: 409, current: note };
+}`,
+    tests: [
+      t('a save with the current version succeeds and bumps it', `${has('saveTitle')} ${DB} ${NOTES_SQL} assert.deepStrictEqual(plain(mod.saveTitle(db, 1, 'Plan v2', 4)), { ok: true, note: { id: 1, title: 'Plan v2', version: 5 } }); assert.deepStrictEqual(plain(db.prepare('SELECT title, version FROM notes WHERE id = 1').get()), { title: 'Plan v2', version: 5 });`),
+      t('edge: a stale version is a 409 and changes nothing', `${has('saveTitle')} ${DB} ${NOTES_SQL} assert.deepStrictEqual(plain(mod.saveTitle(db, 1, 'Mine', 3)), { ok: false, status: 409, current: { id: 1, title: 'Plan', version: 4 } }); assert.deepStrictEqual(plain(db.prepare('SELECT title, version FROM notes WHERE id = 1').get()), { title: 'Plan', version: 4 }); assert.deepStrictEqual(plain(mod.saveTitle(db, 99, 'x', 1)), { ok: false, status: 404 });`),
+      t('edge: two edits race and the second is rejected', `${has('saveTitle')} ${DB} ${NOTES_SQL} ${RACE_UPDATE("UPDATE notes SET title = 'Ben was here', version = 5 WHERE id = 1")} const result = plain(mod.saveTitle(db, 1, 'Ana', 4)); assert.ok(raced(), 'the test hooks your UPDATE: write with one conditional UPDATE statement'); assert.deepStrictEqual(result, { ok: false, status: 409, current: { id: 1, title: 'Ben was here', version: 5 } }, 'Ben saved version 5 just before your write: checking the version in JavaScript first and then updating by id overwrites his change'); assert.equal(rawGet('SELECT title FROM notes WHERE id = 1').title, 'Ben was here');`),
+      t('values are bound', `${has('saveTitle')} ${DB} ${NOTES_SQL} const sqls = []; const p0 = db.prepare.bind(db); db.prepare = (sql) => { sqls.push(sql); return p0(sql); }; mod.saveTitle(db, 2, "x' --", 1); assert.ok(sqls.every((s) => !/x'|\\b2\\b/.test(s)), 'use placeholders: ' + sqls.join(' | ')); assert.equal(p0('SELECT title FROM notes WHERE id = 2').get().title, "x' --");`),
+    ],
+    hints: ['Put the version in the WHERE clause: `UPDATE notes SET title = ?, version = version + 1 WHERE id = ? AND version = ?`, then look at `changes`.', 'After a zero-row update, read the row once: missing means 404, present means someone else won (409 with the current row).'],
+    explanation: 'The conditional UPDATE makes "is my version still current?" and "write" one atomic step, so the race in the third test cannot slip between them. Reading the row afterwards only explains the outcome; it never decides whether to write. A version compared in JavaScript before an `UPDATE ... WHERE id = ?` passes every single-user test and still loses Ben\'s edit the moment two people save at once.',
+    skills: ['lost-updates', 'sql-transactions'],
+  }),
+  codeEx({
+    slug: 'if-match-handler',
+    title: 'If-Match and 412 Precondition Failed',
+    prompt: `Export \`makePatchNote({ repo })\` returning a handler for \`PATCH /notes/:id\` with body \`{ title }\`. A note's ETag is the quoted string \`'"v' + version + '"'\` (for example \`"v4"\`), sent to clients on GET.
+
+1. No \`if-match\` request header (\`req.headers['if-match']\`) → \`428\` \`{ error: 'if-match required' }\`.
+2. \`repo.get(Number(req.params.id))\` returns \`null\` → \`404\` \`{ error: 'not found' }\`.
+3. The header is not exactly the note's current ETag → \`412\` \`{ error: 'precondition failed' }\`, and set the \`ETag\` response header to the current ETag.
+4. Otherwise call \`repo.updateIfVersion(id, { title }, version)\`. It returns the updated note, or \`null\` when the version changed after your \`get\` (another request saved first) → \`412\` \`{ error: 'precondition failed' }\`.
+5. Success → \`200\` with the updated note and its new \`ETag\` header.
+
+${RES_NOTE}`,
+    starter: S('makePatchNote({ repo })'),
+    solution: `const etagOf = (note) => '"v' + note.version + '"';
+
+export function makePatchNote({ repo }) {
+  return (req, res) => {
+    const ifMatch = req.headers['if-match'];
+    if (!ifMatch) return res.status(428).json({ error: 'if-match required' });
+    const id = Number(req.params.id);
+    const note = repo.get(id);
+    if (!note) return res.status(404).json({ error: 'not found' });
+    if (ifMatch !== etagOf(note)) return res.status(412).set('ETag', etagOf(note)).json({ error: 'precondition failed' });
+    const updated = repo.updateIfVersion(id, { title: req.body.title }, note.version);
+    if (!updated) return res.status(412).json({ error: 'precondition failed' });
+    return res.status(200).set('ETag', etagOf(updated)).json(updated);
+  };
+}`,
+    tests: [
+      t('a matching If-Match saves and returns the new ETag', `${has('makePatchNote')} ${RES} ${NOTE_REPO} const res = mkRes(); mod.makePatchNote({ repo })({ params: { id: '1' }, headers: { 'if-match': '"v4"' }, body: { title: 'New' } }, res); assert.equal(res.statusCode, 200); assert.deepStrictEqual(res.body, { id: 1, title: 'New', version: 5 }); assert.equal(res.headers.etag, '"v5"'); assert.deepStrictEqual(repo.calls, [[1, { title: 'New' }, 4]]);`),
+      t('edge: a stale ETag is a 412 with the current ETag, and nothing is written', `${has('makePatchNote')} ${RES} ${NOTE_REPO} const res = mkRes(); mod.makePatchNote({ repo })({ params: { id: '1' }, headers: { 'if-match': '"v3"' }, body: { title: 'Mine' } }, res); assert.equal(res.statusCode, 412); assert.deepStrictEqual(res.body, { error: 'precondition failed' }); assert.equal(res.headers.etag, '"v4"'); assert.deepStrictEqual(repo.calls, []);`),
+      t('edge: a save that loses the race after the check is still a 412', `${has('makePatchNote')} ${RES} ${NOTE_REPO} repo.raceNext = true; const res = mkRes(); mod.makePatchNote({ repo })({ params: { id: '1' }, headers: { 'if-match': '"v4"' }, body: { title: 'Mine' } }, res); assert.equal(res.statusCode, 412, 'updateIfVersion returned null: another request saved first, so this write did not happen'); assert.deepStrictEqual(res.body, { error: 'precondition failed' });`),
+      t('missing header is 428, missing note is 404', `${has('makePatchNote')} ${RES} ${NOTE_REPO} const a = mkRes(); mod.makePatchNote({ repo })({ params: { id: '1' }, headers: {}, body: { title: 'x' } }, a); assert.equal(a.statusCode, 428); assert.deepStrictEqual(a.body, { error: 'if-match required' }); const b = mkRes(); mod.makePatchNote({ repo })({ params: { id: '9' }, headers: { 'if-match': '"v1"' }, body: { title: 'x' } }, b); assert.equal(b.statusCode, 404); assert.deepStrictEqual(repo.calls, []);`),
+    ],
+    hints: ['Check in the prompt\'s order; each failure returns. The ETag includes the double quotes.', 'Pass the version you compared to `updateIfVersion`, and treat its `null` as a lost race (412), not as success.'],
+    explanation: 'If-Match makes the client state which version its edit is based on, and the server refuses (412) when that is no longer the stored version, so nobody overwrites a change they never saw. Requiring the header (428) stops old clients from skipping the check. The comparison in the handler gives a fast, precise answer, but only the conditional write in the repository is atomic, which is why its `null` must also become a 412.',
+    skills: ['lost-updates', 'http-semantics'],
+  }),
+  pureFnEx({
+    slug: 'rebase-edit',
+    title: 'Merge my edit onto the newer version',
+    prompt: `After a 409, the client has three versions of the record: \`base\` (what the form loaded), \`mine\` (the form now) and \`theirs\` (what the server holds now). Export \`rebaseEdit(base, mine, theirs)\` returning \`{ patch, conflicts }\`:
+
+- consider only the keys of \`mine\` whose value differs from \`base\` (the fields the user changed);
+- if \`theirs\` already has the same value as \`mine\` for that key, skip it (nothing to send);
+- else if \`theirs\` still has the \`base\` value (nobody else touched it), put \`mine[key]\` into \`patch\`;
+- otherwise both sides changed it differently: add the key to \`conflicts\`.
+
+Compare values by their JSON text (values may be arrays). Fields changed only by the other user are never in \`patch\`, so the newer server values survive. Keys keep the order of \`mine\`. Do not modify the inputs.`,
+    fn: 'rebaseEdit',
+    starter: S('rebaseEdit(base, mine, theirs)'),
+    solution: `export function rebaseEdit(base, mine, theirs) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const patch = {};
+  const conflicts = [];
+  for (const key of Object.keys(mine)) {
+    if (same(mine[key], base[key])) continue;
+    if (same(theirs[key], mine[key])) continue;
+    if (same(theirs[key], base[key])) patch[key] = mine[key];
+    else conflicts.push(key);
+  }
+  return { patch, conflicts };
+}`,
+    cases: [
+      { args: [{ title: 'Ship', notes: 'a', due: '05-01' }, { title: 'Ship it', notes: 'a', due: '05-01' }, { title: 'Ship', notes: 'a', due: '05-09' }], expect: { patch: { title: 'Ship it' }, conflicts: [] } },
+      { args: [{ title: 'Ship', notes: 'a' }, { title: 'Ship it', notes: 'b' }, { title: 'Ship now', notes: 'a' }], expect: { patch: { notes: 'b' }, conflicts: ['title'] } },
+      { args: [{ title: 'Ship', due: '05-01' }, { title: 'Ship', due: '05-01' }, { title: 'Other', due: '06-01' }], expect: { patch: {}, conflicts: [] }, label: 'edge: no own changes means nothing to send, even though theirs moved on' },
+      { args: [{ tags: ['a'], title: 'T' }, { tags: ['a', 'b'], title: 'T' }, { tags: ['a', 'b'], title: 'T2' }], expect: { patch: {}, conflicts: [] }, label: 'edge: the same change on both sides is not a conflict' },
+      { args: [{ tags: ['a'], title: 'T' }, { tags: ['b'], title: 'T' }, { tags: ['a'], title: 'T' }], expect: { patch: { tags: ['b'] }, conflicts: [] }, label: 'edge: arrays are compared by value' },
+      { args: [{ title: 'A', notes: 'x', due: null }, { due: '07-01', title: 'B', notes: 'x' }, { title: 'C', notes: 'y', due: null }], expect: { patch: { due: '07-01' }, conflicts: ['title'] }, label: 'keys follow the order of mine' },
+    ],
+    hints: ['Three comparisons per changed key: mine vs base (did I change it?), theirs vs mine (already equal?), theirs vs base (did they change it?).', 'Use `JSON.stringify` for the comparisons so arrays with the same items count as equal.'],
+    explanation: 'This is a three-way merge: the base tells you who changed what. Sending only the user\'s own changes that the other side did not touch keeps both edits, and anything both sides changed differently goes back to the user as a conflict instead of being silently overwritten. Re-sending the whole form after a 409, the tempting shortcut, would undo the other user\'s save, which is the lost update all over again.',
+    skills: ['lost-updates', 'data-transformation'],
+  }),
+  fillEx({
+    slug: 'fill-version-guard',
+    title: 'The version guard',
+    prompt: 'Complete the conditional write and the check of its result. A stale write must answer the status for "conflicts with the current state of the resource".',
+    template: "const r = db.prepare('UPDATE notes SET title = ?, version = version + ___ WHERE id = ? AND ___ = ?').run(title, id, loadedVersion);\nif (r.___ === 0) return res.status(___).json({ error: 'version conflict' });",
+    blanks: [['1'], ['version'], ['changes'], ['409']],
+    hints: ['The WHERE clause compares the column the client loaded.', '`run()` reports how many rows it modified.'],
+    explanation: 'Every successful write bumps the version, so the next writer holding the old number matches zero rows. `changes` from `run()` tells you whether the write happened; 0 means the row moved on (or is gone, which a follow-up read distinguishes), and 409 Conflict tells the client to reload and merge.',
+    skills: ['lost-updates'],
   }),
   flashcard({
     slug: 'card-merge-patch-limit',

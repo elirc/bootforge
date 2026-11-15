@@ -231,9 +231,9 @@ Region failover promotes the standby region. With asynchronous replication, what
       { text: 'Clarify: are EU customers whole tenants (companies) or individual users scattered everywhere? Here they are companies, and residency is per company.',
         question: 'What is the natural unit to place in a region?', options: ['The tenant: each company gets a home region', 'Each individual row, by the writer\'s location', 'Each microservice'], answer: 0 },
       { text: 'Each tenant gets a home region (eu-west or us-east). A small global directory maps tenant to region; the edge router reads it (cached) and forwards requests to the home region.',
-        question: 'What data must stay global?', options: ['Login identity, the tenant directory and billing accounts', 'All project data', 'Nothing; everything can be regional'], answer: 0 },
+        question: 'What data must stay global?', options: ['Login identity, the tenant directory and billing accounts', 'All project data', 'Nothing; everything can be regional, including the user directory'], answer: 0 },
       { text: 'Global: identities (so login works anywhere), the directory, billing. Everything else (projects, tasks, comments, attachments) lives in the home region only, which also answers the EU residency requirement.',
-        question: 'A user signs up with an email already used in the other region at the same moment. How do you stop a duplicate?', options: ['A single global authority claims the email before the account is created', 'Each region checks its own users table', 'Allow duplicates and merge later'], answer: 0 },
+        question: 'A user signs up with an email already used in the other region at the same moment. How do you stop a duplicate?', options: ['A single global authority claims the email before the account is created', 'Each region checks its own users table, and a nightly job removes duplicates', 'Allow duplicates and merge later'], answer: 0 },
       { text: 'Uniqueness goes through one central claim (a global table in one region, or a strongly consistent store) because per-region checks race. Close with failure: the EU region has a standby in another EU region (residency again), with lag as the RPO. Moving a tenant between regions is a separate, planned operation with a write freeze.' },
     ],
     hints: ['Tenant as the unit; small global data; one authority for uniqueness.'],
@@ -599,9 +599,9 @@ Line by line: start from the stores that are authoritative for the entity, then 
     prompt: 'An EU tenant files a support ticket containing a customer\'s name and invoice. Your support tool is a US SaaS, tickets sync into the warehouse, and the app logs request bodies. Follow every copy and fix it.',
     steps: [
       { text: 'List the flows: app (eu-west) → support SaaS (US), support SaaS → warehouse (us-east), app logs (request bodies) → logging SaaS (US).',
-        question: 'Which flow carries the most sensitive data?', options: ['The ticket itself in the US support tool', 'The warehouse row count', 'The CDN'], answer: 0 },
+        question: 'Which flow carries the most sensitive data?', options: ['The ticket itself in the US support tool', 'The warehouse row count for that customer', 'The CDN'], answer: 0 },
       { text: 'The support tool holds the full ticket: name, invoice, free text. Support agents need the actual record, so aggregation does not help.',
-        question: 'What is the fix for the support tool?', options: ['Use the vendor\'s EU instance (relocate the consumer)', 'Aggregate tickets into counts', 'Hash the ticket text'], answer: 0 },
+        question: 'What is the fix for the support tool?', options: ['Use the vendor\'s EU instance (relocate the consumer)', 'Aggregate tickets into counts per customer and per day', 'Hash the ticket text'], answer: 0 },
       { text: 'Relocate: most support vendors offer an EU data region. The warehouse only needs ticket counts and categories for reporting.',
         question: 'And the warehouse and the logs?', options: ['Warehouse gets aggregates; logs are redacted at the edge and kept in an EU log region', 'Both are fine as they are', 'Delete the warehouse'], answer: 0 },
       { text: 'Warehouse: export aggregated rows (tickets per category per week). Logs: redact request bodies before shipping and use an EU logging region. Record each decision in the data map so the next audit starts from it; residency is a property of the whole data flow graph, re-checked whenever a new consumer is added.' },
@@ -723,7 +723,7 @@ Line by line: start from the stores that are authoritative for the entity, then 
         return { global, regional };
       }
     `,
-    hints: ['Default unknown fields to regional, not global.'],
+    hints: ['Default unknown fields to regional, not global.', "Start both parts with `{ id: record.id }`, then for each other field read `schema[field] ?? 'regional'` and copy it into `global` or `regional`, or skip it for `'drop'`."],
     explanation: 'The global part carries what every region needs to route and bill (an email hash for login lookup, the plan); personal details stay in the home region. Defaulting unknown fields to regional means a newly added column cannot leak globally by accident.',
     skills: ['privacy-engineering', 'data-transformation'],
   }),

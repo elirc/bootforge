@@ -8,6 +8,7 @@ import practiceLab from './18-algorithms/practice-lab.mjs';
 
 export default {
   id: 'algorithms',
+  strict: true,
   order: 18,
   title: 'Data Structures & Algorithms',
   description:

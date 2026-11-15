@@ -64,10 +64,10 @@ Line 1 checks structure before anything else. Line 2 re-signs the body with the 
       title: 'Who can read a token?',
       prompt: 'A signed token carries its payload as base64url-encoded JSON. The signature is valid. Who can READ the claims inside?',
       options: [
-        'Only servers that hold the signing key, because the key is needed to decode the payload',
-        'Only the user the token was issued to, because their password unlocks the payload',
-        'Anyone holding the token: base64url is an encoding, not encryption',
-        'Nobody: the payload is hashed, and the hash can only be compared, never read',
+        'Only the server that holds the signing key, since the payload is signed',
+        'Only the user the token was issued to',
+        'Anyone holding it: base64url is an encoding, not encryption',
+        'Nobody; the payload is hashed',
       ],
       answer: 2,
       skills: ['tokens'],
@@ -121,7 +121,7 @@ Line 1 checks structure before anything else. Line 2 re-signs the body with the 
               return Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
             }
           `,
-          hints: ['Two steps: stringify the object, then encode the resulting TEXT.'],
+          hints: ['Two steps: stringify the object, then encode the resulting TEXT.', "Buffer.from(JSON.stringify(claims), 'utf8').toString('base64url')."],
           why: "Tokens travel in headers and URLs, so the JSON is base64url-encoded to survive transport — '{}' becomes 'e30'. Note key order matters to the bytes: {a:1,b:2} and {b:2,a:1} are the same object but different JSON strings, hence different encodings and different signatures. Real token code signs the exact string it encoded, never a re-serialization.",
         },
         {
@@ -224,7 +224,7 @@ Line 1 checks structure before anything else. Line 2 re-signs the body with the 
               return typeof payload.exp === 'number' && payload.exp <= now;
             }
           `,
-          hints: ['Two conditions joined by && — the type guard keeps a string "1000" from comparing weirdly.'],
+          hints: ["The clock is a parameter, so never call Date.now(); compare the payload's exp with the now you were given.", 'Two conditions joined by && — the type guard keeps a string "1000" from comparing weirdly.'],
           why: 'Injecting now as a parameter is what makes expiry logic testable — the same discipline real codebases use so tests do not depend on the wall clock. The boundary is exp <= now: a token expiring "at 1000" is already invalid at 1000. The type guard matters because claims come from JSON an attacker shaped; a string exp must not accidentally pass a loose comparison.',
         },
       ],
@@ -421,10 +421,10 @@ The spread copies the old store so the original is untouched — callers holding
       title: 'Logout, immediately',
       prompt: 'A user reports their laptop stolen. Which auth design lets you terminate that device\'s access THE MOMENT you act, and why?',
       options: [
-        'Signed tokens: re-signing that user\'s token with a fresh secret invalidates the stolen copy at once',
-        'Server-side sessions: deleting the session record makes the next request fail its lookup',
+        'Signed tokens — re-signing the secret key logs out one user',
+        'Server-side sessions: delete the record and the next request fails',
         'Both behave identically on revocation',
-        'Neither: a stolen device keeps its access until the user changes the password on another device',
+        'Neither; a stolen device keeps its access until the user\'s password is changed',
       ],
       answer: 1,
       skills: ['tokens', 'authorization'],
@@ -436,10 +436,10 @@ The spread copies the old store so the original is untouched — callers holding
       title: 'Rotate on login',
       prompt: 'An attacker lures a victim to log in through a browser where the attacker has already planted a known session id. Why must login REPLACE the session id rather than upgrade the existing one?',
       options: [
-        'Replacing the id clears the old cookie, which is the only place the attacker\'s script could be stored',
-        'If the pre-login id survives, the attacker who planted it holds a logged-in session',
-        'Old ids expire faster than new ones, so the planted id would die before the attacker could use it',
-        'Upgrading in place is safe unless the password was weak; rotation only protects guessable credentials',
+        'Replacing the id makes the cookie smaller',
+        'An id planted before login would otherwise become a logged-in session id',
+        'Old ids expire faster than new ones',
+        'Rotation is only needed when the password was weak or had been reused elsewhere',
       ],
       answer: 1,
       skills: ['tokens'],
@@ -452,9 +452,9 @@ The spread copies the old store so the original is untouched — callers holding
       prompt: 'A session cookie is set with `HttpOnly; Secure; SameSite=Lax`. Which protection does `HttpOnly` specifically provide?',
       options: [
         'The cookie is encrypted on disk',
-        'The cookie is only ever sent over HTTPS, never over a plain HTTP connection',
-        'JavaScript on the page cannot read the cookie through `document.cookie`',
-        'The cookie is refused on cross-site requests',
+        'The cookie is only sent over HTTPS',
+        'Page JavaScript cannot read it, so XSS cannot steal the session id',
+        'The browser refuses to send the cookie on any request started by another site',
       ],
       answer: 2,
       skills: ['tokens', 'injection-defense'],
@@ -473,6 +473,7 @@ The spread copies the old store so the original is untouched — callers holding
               args: [{ 'sess-1': { userId: 'user-1', expiresAt: 6000 } }, 'sess-2', 'user-2', 2000, 1000],
               expect: { 'sess-1': { userId: 'user-1', expiresAt: 6000 }, 'sess-2': { userId: 'user-2', expiresAt: 3000 } },
             },
+            { args: [{ a: { userId: 'u1', expiresAt: 10 }, b: { userId: 'u2', expiresAt: 20 } }, 'c', 'u3', 0, 30], expect: { a: { userId: 'u1', expiresAt: 10 }, b: { userId: 'u2', expiresAt: 20 }, c: { userId: 'u3', expiresAt: 30 } }, label: 'keeps every existing session' },
           ],
           starter: 'export function createSession(store, sessionId, userId, now, ttlMs) {\n  // spread the old store, add the new entry\n}\n',
           sol: code`
@@ -480,7 +481,7 @@ The spread copies the old store so the original is untouched — callers holding
               return { ...store, [sessionId]: { userId, expiresAt: now + ttlMs } };
             }
           `,
-          hints: ['Computed property name [sessionId] inside an object spread does it in one expression.'],
+          hints: ["Return a brand-new object: copy every existing session, then add the new one. The deadline is now + ttlMs.", 'Computed property name [sessionId] inside an object spread does it in one expression.'],
           why: 'The expiry is computed once, at creation — storage holds an absolute deadline, not a ttl, so later checks need only compare against the current time. Returning a fresh object instead of assigning into the argument is the pure-function discipline that makes every later exercise (and real concurrent code) predictable.',
         },
         {
@@ -501,7 +502,7 @@ The spread copies the old store so the original is untouched — callers holding
               return session.userId;
             }
           `,
-          hints: ['Look up, then one combined guard: absent OR now >= expiresAt → null.'],
+          hints: ['Look up, then one combined guard: absent OR now >= expiresAt → null.', "const s = store[sessionId]; return !s || now >= s.expiresAt ? null : s.userId;"],
           why: 'This lookup runs on every authenticated request, so its edge is the one that matters: at exactly expiresAt the session is dead — deadlines are exclusive. Collapsing "never existed" and "expired" into the same null is deliberate; callers get one answer ("not authenticated") and attackers learn nothing about which ids were once real.',
         },
         {
@@ -520,7 +521,7 @@ The spread copies the old store so the original is untouched — callers holding
               return rest;
             }
           `,
-          hints: ['Rest destructuring with a computed key pulls one entry out and gathers the rest: const { [id]: _, ...rest } = store.'],
+          hints: ["Never use delete on the argument: build a new store that has every key except sessionId.", 'Rest destructuring with a computed key pulls one entry out and gathers the rest: const { [id]: _, ...rest } = store.'],
           why: 'This IS logout under the session model — one record removed, and the very next request with that cookie resolves to null. The computed-key rest destructure is the idiomatic immutable delete; it also handles the missing-id case for free, since destructuring an absent key just yields undefined and the rest is a full copy.',
         },
         {

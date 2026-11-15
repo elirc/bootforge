@@ -8,6 +8,7 @@ import practiceLab from './35-forms-ux/practice-lab.mjs';
 export default {
   id: 'forms-ux',
   order: 35,
+  strict: true,
   track: 'frontend',
   title: 'Forms, Validation & UX',
   description:

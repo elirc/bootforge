@@ -1,0 +1,145 @@
+diff --git a/C:/Users/Owner/Downloads/bootforge-master/content/src/_viz.mjs b/sim-patched/_viz.mjs
+index 84ef5e581..c3c3ff225 100644
+--- a/C:/Users/Owner/Downloads/bootforge-master/content/src/_viz.mjs
++++ b/sim-patched/_viz.mjs
+@@ -61,6 +61,8 @@ function createReact(log) {
+   let scheduled = false;
+   let inAct = 0;
+   let renders = 0;
++  let tick = 0; // position in the commit's tree walk (orders cleanups like React does)
++  let stamps = new Map();
+ 
+   const Fragment = Symbol('Fragment');
+   const h = (type, props, ...children) => {
+@@ -80,26 +82,37 @@ function createReact(log) {
+     if (inst.hooks.length <= i) inst.hooks.push(init(inst));
+     return inst.hooks[i];
+   }
+-  function useState(initial) {
+-    const slot = hook((inst) => {
++  function stateSlot(initial) {
++    return hook((inst) => {
+       const s = { value: typeof initial === 'function' ? initial() : initial };
+-      s.set = (next) => {
++      s.apply = (next, viaReducer) => {
+         const value = typeof next === 'function' ? next(s.value) : next;
+-        if (Object.is(value, s.value)) return; // same value (or the same mutated object): React bails out
++        if (Object.is(value, s.value)) {
++          // Same value (or the same mutated object): nothing is committed. React skips even the component
++          // call only when the instance has no leftover work: right after an update (and for every
++          // useReducer dispatch) it calls the function once more and then bails out.
++          if (inst.spare || viaReducer) { inst.bail = true; requestRender(); }
++          return;
++        }
+         s.value = value;
+         inst.dirty = true;
++        inst.spare = 2;
+         requestRender();
+       };
++      s.set = (next) => s.apply(next, false);
+       return s;
+     });
++  }
++  function useState(initial) {
++    const slot = stateSlot(initial);
+     return [slot.value, slot.set];
+   }
+   const useReducer = (reducer, initial) => {
+-    const [state, set] = useState(initial);
++    const state = stateSlot(initial);
+     const slot = hook(() => ({}));
+-    slot.dispatch ??= (action) => set((s) => slot.reducer(s, action));
++    slot.dispatch ??= (action) => state.apply((s) => slot.reducer(s, action), true);
+     slot.reducer = reducer;
+-    return [state, slot.dispatch];
++    return [state.value, slot.dispatch];
+   };
+   const useRef = (initial) => hook(() => ({ current: initial }));
+   function useMemo(make, deps) {
+@@ -124,27 +137,36 @@ function createReact(log) {
+     if (Array.isArray(node)) return node.map((child, i) => renderNode(child, `${path}[${child?.$el && child.key !== null ? 'k:' + child.key : i}]`)).filter((x) => x !== null).flat();
+     if (!node.$el) throw new Error(`cannot render ${show(node)} (objects are not valid as a React child)`);
+     const { type, props } = node;
+-    const here = `${path}/${nameOf(type)}`;
++    // The key is part of the identity even for an only child: <div><Form key={id} /></div>.
++    const here = `${path}/${nameOf(type)}${node.key !== null ? `#${node.key}` : ''}`;
++    if (!stamps.has(here)) stamps.set(here, tick++);
+     if (type === Fragment) return renderNode(props.children, here);
+     if (typeof type === 'function') {
+       visited.add(here);
+       let inst = instances.get(here);
++      // A different function in the same place (for example a component defined inside another component's
++      // body, which is a new function on every render) is a different component: React remounts it.
++      if (inst && inst.type !== type) { drop(here); inst = undefined; }
+       const fresh = !inst;
+-      if (fresh) { inst = { name: nameOf(type), hooks: [], pending: [], dirty: true }; instances.set(here, inst); log.push(`mount · ${inst.name}${node.key !== null ? ` (key ${node.key})` : ''}`); }
++      if (fresh) { inst = { type, name: nameOf(type), hooks: [], pending: [], dirty: true }; instances.set(here, inst); log.push(`mount · ${inst.name}${node.key !== null ? ` (key ${node.key})` : ''}`); }
+       // Bail out like React: same element object (the parent did not re-render) or memo with equal props.
+       const same = !fresh && !inst.dirty && (inst.lastNode === node || (type.$memo && shallowEqual(inst.lastNode.props, props)));
+-      if (!same) {
++      if (!same || inst.bail) {
+         const prev = [current, hookIndex];
+         current = inst;
+         hookIndex = 0;
+-        if (!fresh) log.push(`render · ${inst.name}`);
++        if (!fresh) log.push(`render · ${inst.name}${same ? ' (same state: bails out)' : ''}`);
+         else log[log.length - 1] += ' → render';
+-        try { inst.out = (type.$memo ?? type)(props); } finally { [current, hookIndex] = prev; }
++        try { const out = (type.$memo ?? type)(props); if (!same) inst.out = out; } finally { [current, hookIndex] = prev; }
++        if (same) inst.pending.length = 0; // a bailed-out render commits nothing: no effects, no child renders
+         inst.dirty = false;
++        if (inst.spare) inst.spare--;
+       }
++      inst.bail = false;
+       inst.lastNode = node;
+       const child = renderNode(inst.out, here);
+-      effects.push(...inst.pending.splice(0));
++      for (const e of inst.pending.splice(0)) effects.push({ ...e, at: tick });
++      tick++;
+       return child;
+     }
+     const { children, ...attrs } = props;
+@@ -152,21 +174,36 @@ function createReact(log) {
+     return { tag: type, attrs, children: kids === null ? [] : [].concat(kids) };
+   }
+ 
++  function unmount(p, inst) {
++    log.push(`unmount · ${inst.name}`);
++    for (const s of inst.hooks) if (typeof s?.cleanup === 'function') { log.push(`cleanup · ${inst.name}`); s.cleanup(); s.cleanup = null; }
++    instances.delete(p);
++  }
++  /** Unmount the instance at `at` and everything below it. */
++  function drop(at) {
++    for (const [p, inst] of instances) if (p === at || p.startsWith(at + '/') || p.startsWith(at + '[')) unmount(p, inst);
++  }
+   function commit() {
+     renders++;
+     visited = new Set();
+     effects = [];
++    tick = 0;
++    stamps = new Map();
+     tree = renderNode(root, '');
++    // React's passive-effect phase: every cleanup for this commit runs before any effect body. The cleanups run
++    // in one walk of the tree: a removed subtree is cleaned up when the walk reaches its parent (parents before
++    // children inside it), and a re-running effect's cleanup when the walk leaves its component (children first).
++    const run = effects;
++    effects = [];
++    const jobs = [];
+     for (const [p, inst] of instances) {
+       if (visited.has(p)) continue;
+-      log.push(`unmount · ${inst.name}`);
+-      for (const s of inst.hooks) if (typeof s?.cleanup === 'function') { log.push(`cleanup · ${inst.name}`); s.cleanup(); s.cleanup = null; }
+-      instances.delete(p);
++      let q = p;
++      do { q = q.slice(0, Math.max(q.lastIndexOf('/'), q.lastIndexOf('['))); } while (q && !stamps.has(q));
++      jobs.push({ at: stamps.get(q) ?? -1, go: () => unmount(p, inst) });
+     }
+-    // React's passive-effect phase: every cleanup for this commit runs before any effect body.
+-    const run = effects;
+-    effects = [];
+-    for (const { inst, slot } of run) if (typeof slot.cleanup === 'function') { log.push(`cleanup · ${inst.name}`); slot.cleanup(); slot.cleanup = null; }
++    for (const { inst, slot, at } of run) if (typeof slot.cleanup === 'function') jobs.push({ at, go: () => { log.push(`cleanup · ${inst.name}`); slot.cleanup(); slot.cleanup = null; } });
++    for (const job of jobs.sort((a, b) => a.at - b.at)) job.go();
+     for (const { inst, slot, fn } of run) { log.push(`effect · ${inst.name}`); slot.cleanup = fn(); }
+   }
+   function flush() {

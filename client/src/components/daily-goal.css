@@ -1,0 +1,18 @@
+.queue-ring { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
+.queue-ring svg { display: block; }
+.queue-ring-track { stroke: var(--border); }
+.queue-ring-fill { stroke: var(--accent); transition: stroke-dashoffset 0.4s ease; }
+.queue-ring.done .queue-ring-fill { stroke: var(--green); }
+.queue-ring-text { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 0.78rem; font-weight: 600; color: var(--text); }
+.queue-ring.done .queue-ring-text { color: var(--green); }
+@media (prefers-reduced-motion: reduce) { .queue-ring-fill { transition: none; } }
+
+.daily-goal { display: flex; flex-direction: column; gap: 10px; }
+.daily-goal-main { display: flex; align-items: center; gap: 14px; }
+.daily-goal-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.daily-goal-text .field-label { margin: 0; }
+.daily-goal-xp { color: var(--gold); }
+.daily-goal-picker { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.daily-goal-picker select { width: auto; padding: 4px 8px; }
+.daily-goal.compact { gap: 6px; }
+.daily-goal.compact .daily-goal-main { gap: 10px; }

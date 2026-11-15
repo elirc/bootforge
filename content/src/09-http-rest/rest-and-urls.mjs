@@ -65,7 +65,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       slug: 'quiz-encoding',
       prompt: "You need `q=coffee mug&size=XL` in a URL. What is the correct, safe way to build it?",
       options: [
-        "`'?q=' + query + '&size=' + size` — strings concatenate fine",
+        "`'?q=' + query + '&size=' + size` — plain string concatenation already produces a valid, correctly encoded URL",
         'Use `URLSearchParams` (or `encodeURIComponent`) so spaces, `&`, and `=` inside values are escaped',
         'Replace spaces with underscores first',
         'URLs cannot carry spaces at all, even encoded',
@@ -105,14 +105,14 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
     }),
     ...variants(
       [
-        { slug: 'protocol-of', fn: 'protocolOf', desc: "returns the protocol WITHOUT the trailing colon: `'https://x.io/a'` → `'https'`", cases: [{ args: ['https://x.io/a'], expect: 'https' }, { args: ['http://localhost:3000/'], expect: 'http' }], sol: "export function protocolOf(urlString) {\n  return new URL(urlString).protocol.slice(0, -1);\n}", hint: "URL's .protocol includes the ':' — slice it off.", why: "The URL class reports `'https:'` with the colon (matching the URL grammar). `slice(0, -1)` drops the last character; knowing this quirk saves everyone the `if (protocol === 'https')` bug that never fires." },
-        { slug: 'hostname-of', fn: 'hostnameOf', desc: "returns the hostname (no port): `'https://api.x.io:8080/a'` → `'api.x.io'`", cases: [{ args: ['https://api.x.io:8080/a'], expect: 'api.x.io' }, { args: ['https://shop.example.com/'], expect: 'shop.example.com' }], sol: 'export function hostnameOf(urlString) {\n  return new URL(urlString).hostname;\n}', hint: 'hostname vs host: hostname excludes the port.', why: '`host` is `api.x.io:8080`, `hostname` is just `api.x.io`. Pick deliberately: certificate checks want hostname, connection pooling keys on host.' },
+        { slug: 'protocol-of', fn: 'protocolOf', desc: "returns the protocol WITHOUT the trailing colon: `'https://x.io/a'` → `'https'`", cases: [{ args: ['https://x.io/a'], expect: 'https' }, { args: ['http://localhost:3000/'], expect: 'http' }, { args: ['ftp://files.x.io/a.txt'], expect: 'ftp', label: 'non-http protocol' }], sol: "export function protocolOf(urlString) {\n  return new URL(urlString).protocol.slice(0, -1);\n}", nudge: "Let URL do the parsing; its protocol property is nearly what you need.", hint: "URL's .protocol includes the ':' — slice it off.", why: "The URL class reports `'https:'` with the colon (matching the URL grammar). `slice(0, -1)` drops the last character; knowing this quirk saves everyone the `if (protocol === 'https')` bug that never fires." },
+        { slug: 'hostname-of', fn: 'hostnameOf', desc: "returns the hostname (no port): `'https://api.x.io:8080/a'` → `'api.x.io'`", cases: [{ args: ['https://api.x.io:8080/a'], expect: 'api.x.io' }, { args: ['https://shop.example.com/'], expect: 'shop.example.com' }, { args: ['http://LOCALHOST:3000/x'], expect: 'localhost', label: 'URL lowercases the hostname' }], sol: 'export function hostnameOf(urlString) {\n  return new URL(urlString).hostname;\n}', nudge: "URL has two similar properties, one with the port and one without.", hint: 'hostname vs host: hostname excludes the port.', why: '`host` is `api.x.io:8080`, `hostname` is just `api.x.io`. Pick deliberately: certificate checks want hostname, connection pooling keys on host.' },
         { slug: 'path-of', fn: 'pathOf', desc: "returns the pathname: `'https://x.io/users/42?f=1'` → `'/users/42'`", cases: [{ args: ['https://x.io/users/42?f=1'], expect: '/users/42' }, { args: ['https://x.io'], expect: '/' }], sol: 'export function pathOf(urlString) {\n  return new URL(urlString).pathname;\n}', hint: '.pathname — note a bare domain still has pathname "/".', why: "Even `https://x.io` has a pathname of `'/'` — the URL class normalizes it. Routers match against exactly this property, with the query already stripped." },
-        { slug: 'is-secure', fn: 'isSecure', desc: "returns `true` when the URL uses https: `'https://x.io'` → `true`, `'http://x.io'` → `false`", cases: [{ args: ['https://x.io'], expect: true }, { args: ['http://x.io'], expect: false }], sol: "export function isSecure(urlString) {\n  return new URL(urlString).protocol === 'https:';\n}", hint: "Compare .protocol to 'https:' — WITH the colon.", why: "Comparing against `'https:'` (colon included) is the correct form; comparing to `'https'` silently never matches. Auth cookies and tokens should only ever travel over URLs where this returns true." },
+        { slug: 'is-secure', fn: 'isSecure', desc: "returns `true` when the URL uses https: `'https://x.io'` → `true`, `'http://x.io'` → `false`", cases: [{ args: ['https://x.io'], expect: true }, { args: ['http://x.io'], expect: false }, { args: ['HTTPS://x.io/a'], expect: true, label: 'the scheme is case-insensitive' }], sol: "export function isSecure(urlString) {\n  return new URL(urlString).protocol === 'https:';\n}", nudge: "Ask the parsed URL for its scheme rather than checking how the string starts.", hint: "Compare .protocol to 'https:' — WITH the colon.", why: "Comparing against `'https:'` (colon included) is the correct form; comparing to `'https'` silently never matches. Auth cookies and tokens should only ever travel over URLs where this returns true." },
         { slug: 'origin-of', fn: 'originOf', desc: "returns the origin (protocol + host, no path): `'https://api.x.io:8080/users?a=1'` → `'https://api.x.io:8080'`", cases: [{ args: ['https://api.x.io:8080/users?a=1'], expect: 'https://api.x.io:8080' }, { args: ['http://localhost:3000/health'], expect: 'http://localhost:3000' }], sol: 'export function originOf(urlString) {\n  return new URL(urlString).origin;\n}', hint: '.origin is precomputed for you.', why: 'Origin = scheme + host + port, the security boundary of the web: CORS, cookies, and postMessage all compare origins. The URL class computes it so you never assemble it by hand.' },
-        { slug: 'query-string-of', fn: 'queryStringOf', desc: "returns the raw query string without the leading `?`, or `''` when there is none: `'https://x.io/a?p=1&q=2'` → `'p=1&q=2'`", cases: [{ args: ['https://x.io/a?p=1&q=2'], expect: 'p=1&q=2' }, { args: ['https://x.io/a'], expect: '' }], sol: "export function queryStringOf(urlString) {\n  return new URL(urlString).search.replace(/^\\?/, '');\n}", hint: ".search includes the '?' (or is '' entirely) — strip the prefix.", why: "`.search` is `'?p=1&q=2'` or the empty string; `.searchParams.toString()` would also work and re-encodes canonically. Either way you avoid `split('?')[1]`, which returns `undefined` (not `''`) for query-less URLs." },
-        { slug: 'is-valid-url', fn: 'isValidUrl', desc: "returns `true` when the string parses as an absolute URL, `false` otherwise (hint: the `URL` constructor THROWS on invalid input): `'https://x.io'` → `true`, `'not a url'` → `false`", cases: [{ args: ['https://x.io'], expect: true }, { args: ['not a url'], expect: false }, { args: ['/users/42'], expect: false }], sol: 'export function isValidUrl(s) {\n  try {\n    new URL(s);\n    return true;\n  } catch {\n    return false;\n  }\n}', hint: 'try/catch around the constructor.', why: 'The URL constructor is also a validator: it throws a TypeError on anything that is not an absolute URL (including bare paths like `/users/42`, which lack a scheme). try/catch converts throw-or-not into a clean boolean — a standard idiom.' },
-        { slug: 'file-name-of', fn: 'fileNameOf', desc: "returns the last path segment: `'https://cdn.x.io/img/logo.png?v=2'` → `'logo.png'`; a path of just `'/'` → `''`", cases: [{ args: ['https://cdn.x.io/img/logo.png?v=2'], expect: 'logo.png' }, { args: ['https://x.io/'], expect: '' }, { args: ['https://x.io/docs/guide'], expect: 'guide' }], sol: "export function fileNameOf(urlString) {\n  const segments = new URL(urlString).pathname.split('/');\n  return segments[segments.length - 1];\n}", hint: 'Parse, take pathname, split on /, last element.', why: 'Working from `pathname` (not the raw string) means the query string and hash are already gone — `logo.png?v=2` is the bug this approach avoids. The last element after splitting a path ending in `/` is the empty string, which matches the spec here.' },
+        { slug: 'query-string-of', fn: 'queryStringOf', desc: "returns the raw query string without the leading `?`, or `''` when there is none: `'https://x.io/a?p=1&q=2'` → `'p=1&q=2'`", cases: [{ args: ['https://x.io/a?p=1&q=2'], expect: 'p=1&q=2' }, { args: ['https://x.io/a'], expect: '' }, { args: ['https://x.io/a?q=a%20b#frag'], expect: 'q=a%20b', label: 'the fragment is not part of the query' }], sol: "export function queryStringOf(urlString) {\n  return new URL(urlString).search.replace(/^\\?/, '');\n}", nudge: "URL exposes the query with its leading '?', or an empty string when there is none.", hint: ".search includes the '?' (or is '' entirely) — strip the prefix.", why: "`.search` is `'?p=1&q=2'` or the empty string; `.searchParams.toString()` would also work and re-encodes canonically. Either way you avoid `split('?')[1]`, which returns `undefined` (not `''`) for query-less URLs." },
+        { slug: 'is-valid-url', fn: 'isValidUrl', desc: "returns `true` when the string parses as an absolute URL, `false` otherwise (hint: the `URL` constructor THROWS on invalid input): `'https://x.io'` → `true`, `'not a url'` → `false`", cases: [{ args: ['https://x.io'], expect: true }, { args: ['not a url'], expect: false }, { args: ['/users/42'], expect: false }], sol: 'export function isValidUrl(s) {\n  try {\n    new URL(s);\n    return true;\n  } catch {\n    return false;\n  }\n}', nudge: "The URL constructor rejects bad input by throwing; turn that into a boolean.", hint: 'try/catch around the constructor.', why: 'The URL constructor is also a validator: it throws a TypeError on anything that is not an absolute URL (including bare paths like `/users/42`, which lack a scheme). try/catch converts throw-or-not into a clean boolean — a standard idiom.' },
+        { slug: 'file-name-of', fn: 'fileNameOf', desc: "returns the last path segment: `'https://cdn.x.io/img/logo.png?v=2'` → `'logo.png'`; a path of just `'/'` → `''`", cases: [{ args: ['https://cdn.x.io/img/logo.png?v=2'], expect: 'logo.png' }, { args: ['https://x.io/'], expect: '' }, { args: ['https://x.io/docs/guide'], expect: 'guide' }], sol: "export function fileNameOf(urlString) {\n  const segments = new URL(urlString).pathname.split('/');\n  return segments[segments.length - 1];\n}", nudge: "Use only the path part of the URL, so the query and host stay out of it, then take the last piece.", hint: 'Parse, take pathname, split on /, last element.', why: 'Working from `pathname` (not the raw string) means the query string and hash are already gone — `logo.png?v=2` is the bug this approach avoids. The last element after splitting a path ending in `/` is the empty string, which matches the spec here.' },
       ],
       (p) =>
         fnEx({
@@ -124,7 +124,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
           difficulty: 2,
           starter: `export function ${p.fn}(urlString) {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -142,7 +142,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       difficulty: 2,
       starter: 'export function getParam(urlString, name) {\n  // your code here\n}\n',
       solution: 'export function getParam(urlString, name) {\n  return new URL(urlString).searchParams.get(name);\n}',
-      hints: ['Parse the URL, then `.searchParams.get(name)` — it already returns null for misses.'],
+      hints: ["Parsed URLs expose the query as an object you can ask for one parameter by name.", 'Parse the URL, then `.searchParams.get(name)` — it already returns null for misses.'],
       explanation:
         '`get` both decodes (`coffee+mug` → `coffee mug`) and handles absence (returns `null`) — two chores you never want to hand-roll. Notice the returned `\'2\'` for page: still a string, as always.',
     }),
@@ -160,7 +160,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       difficulty: 2,
       starter: 'export function getAllParams(urlString, name) {\n  // your code here\n}\n',
       solution: 'export function getAllParams(urlString, name) {\n  return new URL(urlString).searchParams.getAll(name);\n}',
-      hints: ['`getAll`, not `get` — `get` silently returns only the first value.'],
+      hints: ["A parameter can repeat. The usual lookup returns only the first value; there is a method that returns them all.", '`getAll`, not `get` — `get` silently returns only the first value.'],
       explanation:
         'Multi-select filters (`?tag=sale&tag=new`) arrive as repeated parameters. `get` would quietly hand you only `\'sale\'` — a bug that ships because it half-works. `getAll` returns every value, and an empty array (not null) when none exist, which iterates safely.',
     }),
@@ -178,7 +178,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       difficulty: 2,
       starter: 'export function buildQuery(params) {\n  // your code here\n}\n',
       solution: 'export function buildQuery(params) {\n  return new URLSearchParams(params).toString();\n}',
-      hints: ['URLSearchParams accepts a plain object directly; toString() does the encoding.'],
+      hints: ["There is a built-in that encodes key/value pairs for you; do not join strings yourself.", 'URLSearchParams accepts a plain object directly; toString() does the encoding.'],
       explanation:
         'One constructor call encodes everything: spaces become `+`, and the second test shows the real payoff — an `&` or `=` INSIDE a key or value gets percent-escaped (`%26`, `%3D`) instead of corrupting the string\'s structure. Numbers are stringified automatically.',
     }),
@@ -202,7 +202,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
           return u.toString();
         }
       `,
-      hints: ['Parse → set → toString. `set` replaces, `append` would duplicate.'],
+      hints: ["Parse the URL, change its query parameters, and serialise it again. Replacing differs from adding a second value.", 'Parse → set → toString. `set` replaces, `append` would duplicate.'],
       explanation:
         'The parse→mutate→serialize round trip is the safe way to edit URLs: the class keeps the `?` vs `&` bookkeeping, encoding, and ordering correct. `set` (replace) is what pagination links want — `append` would yield `?page=1&page=2`.',
     }),
@@ -246,7 +246,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       difficulty: 2,
       starter: 'export function hasParam(urlString, name) {\n  // your code here\n}\n',
       solution: 'export function hasParam(urlString, name) {\n  return new URL(urlString).searchParams.has(name);\n}',
-      hints: ['`searchParams.has` — presence, not value.'],
+      hints: ["'?q=' has a q parameter whose value is empty. Test presence, not truthiness.", '`searchParams.has` — presence, not value.'],
       explanation:
         '`has` answers presence; `get` answers value. The difference shows with `?q=`: present with an empty value — `has` says true while `get` returns `\'\'`. Some APIs treat a present-but-empty param differently from an absent one (e.g. `?fields=` meaning "no fields"), so the distinction earns its own method.',
     }),
@@ -270,7 +270,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
           return u.toString();
         }
       `,
-      hints: ['Parse → searchParams.delete(name) → toString.'],
+      hints: ["Change the parsed URL's searchParams, not the string; URL drops the '?' itself when nothing is left.", 'Parse → searchParams.delete(name) → toString.'],
       explanation:
         '`delete` removes EVERY entry under the name (see the repeated `tag` case) and the URL class tidies up after itself — when the last parameter goes, so does the dangling `?`. Hand-rolled string surgery gets both of those wrong on the first try.',
     }),
@@ -288,7 +288,7 @@ Defaults for missing values, a floor of 1, and a ceiling on \`perPage\` — with
       difficulty: 2,
       starter: 'export function resolveUrl(base, path) {\n  // your code here\n}\n',
       solution: 'export function resolveUrl(base, path) {\n  return new URL(path, base).toString();\n}',
-      hints: ['The URL constructor takes (relativeOrAbsolute, base).'],
+      hints: ["Let URL resolve the relative path against the base; the base goes in the second argument.", 'The URL constructor takes (relativeOrAbsolute, base).'],
       explanation:
         "The second constructor argument makes URL a resolver with browser-identical rules: a leading `/` replaces the whole path, a bare name appends to the directory, and an absolute URL ignores the base entirely (third case — a classic open-redirect gotcha to be aware of). API clients use this to combine a configured base URL with endpoint paths.",
     }),
@@ -521,7 +521,7 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
       [
         { slug: 'quiz-url-comment', q: 'The URL for comment 5 of post 10 (nested style)?', options: ['/posts/10/comments/5', '/comments/5/posts/10', '/posts/comments/10/5', '/post/10/comment/5'], a: 0, why: 'Parent collection, parent id, child collection, child id — the nesting order mirrors ownership, and both nouns stay plural.' },
         { slug: 'quiz-url-create-nested', q: 'The route to CREATE a comment on post 10?', options: ['POST /posts/10/comments', 'POST /comments/10', 'PUT /posts/10/comments', 'POST /posts/10/comments/new'], a: 0, why: 'POST to the (nested) collection — the server will assign the new comment its ID. `/new` is a verb-ish leftover from server-rendered forms, not an API resource.' },
-        { slug: 'quiz-url-list-filtered', q: "List a user 7's unread notifications?", options: ['GET /users/7/notifications?read=false', 'GET /users/7/unread-notifications', 'GET /notifications/unread/7', 'POST /users/7/notifications/filter'], a: 0, why: 'The collection is `/users/7/notifications`; "unread" is a view of it, so it rides in the query string. A dedicated `/unread-notifications` route would multiply endlessly (unread? archived? flagged?).' },
+        { slug: 'quiz-url-list-filtered', q: "List a user 7's unread notifications?", options: ['GET /users/7/notifications?read=false', 'GET /users/7/unread-notifications', 'GET /notifications/unread/7', 'POST /users/7/notifications/filter-unread'], a: 0, why: 'The collection is `/users/7/notifications`; "unread" is a view of it, so it rides in the query string. A dedicated `/unread-notifications` route would multiply endlessly (unread? archived? flagged?).' },
       ],
       (p) =>
         quiz({
@@ -541,7 +541,7 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
         'In the path: `/v1/users` — simple, visible, cache- and log-friendly',
         'In a query param: `/users?version=1`',
         'They re-release on a new domain per version',
-        'Versioning is unnecessary if you design well',
+        'Versioning is unnecessary if you design the resources well from day one',
       ],
       answer: 0,
       explanation:
@@ -554,7 +554,7 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
         '`GET /users/me` (or `GET /me`) — a singleton alias resolved from the auth token',
         '`GET /users?id=self`',
         '`POST /whoami` with the token in the body',
-        'The client should remember its own user id and call `/users/:id`',
+        'The client should remember its own user id from login and always call `/users/:id`',
       ],
       answer: 0,
       explanation:
@@ -589,7 +589,7 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
           return noun + 's';
         }
       `,
-      hints: ['Three cases, checked with endsWith; order matters — check the s-case first.'],
+      hints: ["Three rules, and order matters: a noun already ending in 's' must not get another one.", 'Three cases, checked with endsWith; order matters — check the s-case first.'],
       explanation:
         "Yes, `'box'` → `'boxs'` is wrong English — deliberately. Real pluralizers (Rails' Inflector) carry hundreds of rules and still keep an exceptions table; route helpers settle for cheap-and-predictable because a route named `/boxs` is merely ugly, while an *unpredictable* route name breaks clients. Know where approximation is acceptable.",
     }),
@@ -713,7 +713,7 @@ Read it inside-out: the *path* pins down which collection (projects belonging to
           return \`\${base}/\${childId}\`;
         }
       `,
-      hints: ['Build the three-segment base first, then conditionally append the child id.'],
+      hints: ["Build the parent part first; the child id is added only when one is given.", 'Build the three-segment base first, then conditionally append the child id.'],
       explanation:
         'The parent id is mandatory — a nested collection is meaningless without knowing WHOSE children you want — while the child id is optional exactly like in routeFor. Building the base once and appending keeps the two return paths from drifting apart.',
     }),
@@ -974,8 +974,8 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
     }),
     ...variants(
       [
-        { slug: 'err-not-found', fn: 'notFoundError', argNames: '(resource, id)', desc: "builds the standard not-found error: `notFoundError('users', 42)` → `{ error: { code: 'NOT_FOUND', message: 'users 42 not found' } }`", cases: [{ args: ['users', 42], expect: { error: { code: 'NOT_FOUND', message: 'users 42 not found' } } }, { args: ['todos', 'a1'], expect: { error: { code: 'NOT_FOUND', message: 'todos a1 not found' } } }], sol: "export function notFoundError(resource, id) {\n  return { error: { code: 'NOT_FOUND', message: `${resource} ${id} not found` } };\n}", hint: 'Template literal for the message; the code is fixed.', why: 'Parameterizing the resource and id keeps not-found messages uniform across every endpoint — grep-able in logs, predictable for clients. The code stays the same constant no matter which resource missed.' },
-        { slug: 'err-validation', fn: 'validationError', argNames: '(fields)', desc: "builds a validation error from an array of field names: `validationError(['name', 'email'])` → `{ error: { code: 'VALIDATION', message: 'invalid fields: name, email' } }`", cases: [{ args: [['name', 'email']], expect: { error: { code: 'VALIDATION', message: 'invalid fields: name, email' } } }, { args: [['qty']], expect: { error: { code: 'VALIDATION', message: 'invalid fields: qty' } } }], sol: "export function validationError(fields) {\n  return { error: { code: 'VALIDATION', message: `invalid fields: ${fields.join(', ')}` } };\n}", hint: "join(', ') turns the array into the message tail.", why: "`join(', ')` formats one field or many with no special-casing. Real APIs often also include a structured `fields` array alongside the message — the human-readable summary plus machine-readable detail." },
+        { slug: 'err-not-found', fn: 'notFoundError', argNames: '(resource, id)', desc: "builds the standard not-found error: `notFoundError('users', 42)` → `{ error: { code: 'NOT_FOUND', message: 'users 42 not found' } }`", cases: [{ args: ['users', 42], expect: { error: { code: 'NOT_FOUND', message: 'users 42 not found' } } }, { args: ['todos', 'a1'], expect: { error: { code: 'NOT_FOUND', message: 'todos a1 not found' } } }, { args: ['orders', 0], expect: { error: { code: 'NOT_FOUND', message: 'orders 0 not found' } }, label: 'id 0 still appears' }], sol: "export function notFoundError(resource, id) {\n  return { error: { code: 'NOT_FOUND', message: `${resource} ${id} not found` } };\n}", nudge: "The code never changes; only the message is built from the two arguments.", hint: 'Template literal for the message; the code is fixed.', why: 'Parameterizing the resource and id keeps not-found messages uniform across every endpoint — grep-able in logs, predictable for clients. The code stays the same constant no matter which resource missed.' },
+        { slug: 'err-validation', fn: 'validationError', argNames: '(fields)', desc: "builds a validation error from an array of field names: `validationError(['name', 'email'])` → `{ error: { code: 'VALIDATION', message: 'invalid fields: name, email' } }`", cases: [{ args: [['name', 'email']], expect: { error: { code: 'VALIDATION', message: 'invalid fields: name, email' } } }, { args: [['qty']], expect: { error: { code: 'VALIDATION', message: 'invalid fields: qty' } } }, { args: [['a', 'b', 'c']], expect: { error: { code: 'VALIDATION', message: 'invalid fields: a, b, c' } }, label: 'three fields' }], sol: "export function validationError(fields) {\n  return { error: { code: 'VALIDATION', message: `invalid fields: ${fields.join(', ')}` } };\n}", nudge: "The message lists every field name, separated by a comma and a space.", hint: "join(', ') turns the array into the message tail.", why: "`join(', ')` formats one field or many with no special-casing. Real APIs often also include a structured `fields` array alongside the message — the human-readable summary plus machine-readable detail." },
         { slug: 'err-unauthorized', fn: 'unauthorizedError', argNames: '()', desc: "takes no arguments and builds the fixed 401 body: `{ error: { code: 'UNAUTHORIZED', message: 'authentication required' } }`", cases: [{ args: [], expect: { error: { code: 'UNAUTHORIZED', message: 'authentication required' } } }], sol: "export function unauthorizedError() {\n  return { error: { code: 'UNAUTHORIZED', message: 'authentication required' } };\n}", hint: 'No parameters — the body is always identical.', why: 'Auth errors should be deliberately information-free: no hint whether the user exists, whether the token was close, or what went wrong internally. A fixed body is a security feature, not laziness.' },
         { slug: 'err-conflict', fn: 'conflictError', argNames: '(field, value)', desc: "builds a duplicate-value conflict: `conflictError('email', 'a@x.io')` → `{ error: { code: 'CONFLICT', message: \"email 'a@x.io' is already taken\" } }`", cases: [{ args: ['email', 'a@x.io'], expect: { error: { code: 'CONFLICT', message: "email 'a@x.io' is already taken" } } }, { args: ['slug', 'intro'], expect: { error: { code: 'CONFLICT', message: "slug 'intro' is already taken" } } }], sol: "export function conflictError(field, value) {\n  return { error: { code: 'CONFLICT', message: `${field} '${value}' is already taken` } };\n}", hint: 'Single quotes around the value inside the template literal.', why: 'The 409-paired body tells the client exactly which field collided so the UI can highlight it. Quoting the value makes messages unambiguous even when the value contains spaces.' },
       ],
@@ -989,7 +989,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           difficulty: 2,
           starter: `export function ${p.fn}${p.argNames === '()' ? '()' : p.argNames} {\n  // your code here\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),
@@ -1017,7 +1017,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           );
         }
       `,
-      hints: ["Remember typeof null === 'object' — guard null explicitly, twice."],
+      hints: ["typeof null is 'object', so an object check alone is not enough, for the body or for its error field.", "Remember typeof null === 'object' — guard null explicitly, twice."],
       explanation:
         'The infamous `typeof null === \'object\'` bug must be guarded at BOTH levels: the body itself and the error property. This predicate is what a client SDK runs on every response before deciding which path — resolve with data or reject with the error.',
     }),
@@ -1056,6 +1056,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       cases: [
         { args: [{ id: 7, name: 'Ada', email: 'ada@x.io', passwordHash: '$2b$10$abc', failedLogins: 3 }], expect: { id: 7, name: 'Ada', email: 'ada@x.io' } },
         { args: [{ id: 8, name: 'Bob', email: 'bob@x.io', resetToken: 'SECRET' }], expect: { id: 8, name: 'Bob', email: 'bob@x.io' } },
+        { args: [{ email: 'c@x.io', role: 'admin', id: 9, name: 'Cy', isAdmin: true }], expect: { id: 9, name: 'Cy', email: 'c@x.io' }, label: 'other fields in any order are dropped' },
       ],
       difficulty: 2,
       starter: 'export function userToPublic(user) {\n  // your code here\n}\n',
@@ -1064,7 +1065,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           return { id: user.id, name: user.name, email: user.email };
         }
       `,
-      hints: ['Build the new object from the three allowed fields — do not copy-then-delete.'],
+      hints: ["Think allow-list, not deny-list: a field nobody thought of must not leak.", 'Build the new object from the three allowed fields — do not copy-then-delete.'],
       explanation:
         'Three explicit property reads, one new object: nothing else CAN leak, including the `resetToken` in the second test that did not exist when the function was written — that is the allow-list guarantee. Every resource in a real API gets a serializer exactly like this, usually in its own file.',
     }),
@@ -1077,6 +1078,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
       cases: [
         { args: [[{ id: 1, name: 'Ada', email: 'a@x.io', passwordHash: 'p' }, { id: 2, name: 'Bob', email: 'b@x.io', passwordHash: 'q' }]], expect: [{ id: 1, name: 'Ada', email: 'a@x.io' }, { id: 2, name: 'Bob', email: 'b@x.io' }] },
         { args: [[]], expect: [] },
+        { args: [[{ id: 3, name: 'Cy', email: 'c@x.io', apiKey: 'k', role: 'admin' }]], expect: [{ id: 3, name: 'Cy', email: 'c@x.io' }], label: 'secret fields never leak' },
       ],
       difficulty: 2,
       starter: 'export function usersToPublic(users) {\n  // your code here\n}\n',
@@ -1085,7 +1087,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           return users.map((u) => ({ id: u.id, name: u.name, email: u.email }));
         }
       `,
-      hints: ['One `.map` with the projection arrow — parenthesize the returned object literal.'],
+      hints: ["Apply the single-user projection to every row.", 'One `.map` with the projection arrow — parenthesize the returned object literal.'],
       explanation:
         'List endpoints reuse the item serializer via `.map` — same projection, applied n times, so the collection can never leak what the item does not. The `({ ... })` parentheses around the arrow body are required; without them the braces parse as a function block.',
     }),
@@ -1111,7 +1113,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           return out;
         }
       `,
-      hints: ['Copy with spread, then overwrite the listed fields that exist.'],
+      hints: ["Return a copy, and change only the listed fields that are actually present.", 'Copy with spread, then overwrite the listed fields that exist.'],
       explanation:
         'Redaction differs from picking: logs want to show a field EXISTED (so you can debug "was a password sent?") without storing its value. Spread-then-overwrite keeps the operation non-destructive — the original object, still needed by the handler, is untouched. This pairs with the Authorization-scrubbing quiz from the headers lesson.',
     }),
@@ -1138,7 +1140,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           }
         }
       `,
-      hints: ['try/catch around JSON.parse; return a result object from each branch.'],
+      hints: ["JSON.parse throws on bad input. Catch the error and return a result object either way.", 'try/catch around JSON.parse; return a result object from each branch.'],
       explanation:
         "Request bodies are attacker-controlled text, and `JSON.parse` throws on garbage — unhandled, that throw becomes a 500 where a 400 belongs. The `{ ok, value } | { ok, error }` result shape (a \"result type\") lets callers branch with an `if` instead of their own try/catch. Note `'null'` parses successfully to `null` — ok: true with a null value is not an error.",
     }),
@@ -1191,7 +1193,7 @@ Walk through it: the public shape is built by **picking** the allowed fields, no
           return { page, perPage, total, totalPages: Math.ceil(total / perPage) };
         }
       `,
-      hints: ['Math.ceil — 45 items at 20 per page is 3 pages, not 2.25.'],
+      hints: ["A partly filled last page still counts as a page.", 'Math.ceil — 45 items at 20 per page is 3 pages, not 2.25.'],
       explanation:
         '`Math.ceil` is the right rounding because a partial page is still a page a user must be able to reach. The 0-total case falls out correctly (`ceil(0) === 0`). Extracting meta construction into its own function keeps the pagination challenge below honest — one source of truth for the math.',
     }),
@@ -1420,7 +1422,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           return out;
         }
       `,
-      hints: ['Loop entries; a ternary applies trim only to strings.'],
+      hints: ["Return a new object; trim only values whose type is string.", 'Loop entries; a ternary applies trim only to strings.'],
       explanation:
         'Normalization runs BEFORE validation in a typical pipeline, so `"  "` correctly fails a required-name check and `" a@x.io "` does not get stored with padding (which would break login later — `"a@x.io" !== " a@x.io"`). The typeof guard keeps numbers and booleans from being coerced.',
     }),
@@ -1446,7 +1448,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           return null;
         }
       `,
-      hints: ['Exact string comparisons; everything else is null.'],
+      hints: ["Only two exact spellings are valid; every other input, including different casing, means invalid.", 'Exact string comparisons; everything else is null.'],
       explanation:
         "Three-state results matter for filters: `?done=true` filters to done, `?done=false` filters to not-done, and no param at all means \"don't filter\" — collapsing the third state into `false` would make those last two indistinguishable. Being strict (rejecting `'TRUE'`, `'1'`) keeps the API contract documentable.",
     }),
@@ -1504,7 +1506,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           return grouped;
         }
       `,
-      hints: ['The group-by pattern: create the array on first sight of a key, then push.'],
+      hints: ["Group the messages by their field, keeping the order they arrived in.", 'The group-by pattern: create the array on first sight of a key, then push.'],
       explanation:
         'The flat error array is ideal for producing; the grouped shape is ideal for consuming — a form component asks "errors for THIS input?" with one property access. Group-by (initialize-on-first-sight, then push) is the same pattern as the status-family counter, producing arrays instead of counts.',
     }),
@@ -1593,7 +1595,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           return errors;
         }
       `,
-      hints: ['Only strings have meaningful lengths here — guard with typeof first.'],
+      hints: ["Check only the fields that have a limit, and only when the value is a string.", 'Only strings have meaningful lengths here — guard with typeof first.'],
       explanation:
         "Length limits are not pedantry: they protect your database column sizes and stop the 10MB-string memory attack. Checking `typeof value === 'string'` first means a numeric value does not crash on `.length` — the type layer will flag it instead. Each validator stays in its lane.",
     }),
@@ -1675,7 +1677,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           return out;
         }
       `,
-      hints: ['Same allow-list loop as pickFields — applied to input instead of output.'],
+      hints: ["Walk the allowed field names, not the body's keys, so unknown fields cannot get through.", 'Same allow-list loop as pickFields — applied to input instead of output.'],
       explanation:
         'This is `pickFields` pointed at the INPUT side, and it closes a real vulnerability: mass assignment. If your update handler does `Object.assign(user, body)`, a client adding `"isAdmin": true` to the JSON promotes themselves — unless unknown fields were stripped first. GitHub was famously hit by exactly this in 2012.',
     }),
@@ -1708,6 +1710,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
               return errors;
             }
           `,
+          nudge: "Check each field in a fixed order and stop at that field's first failure; an optional field is checked only when present.",
           hint: 'Per field: an if/else-if ladder (required → type → length), pushing at most one error per field.',
           why: 'The else-if ladder per field reports the FIRST applicable problem only — "title is required" and "title must be a string" can never both fire, which keeps messages sensible. Optional fields skip the required rung and start at the type check, guarded by `!== undefined`.',
         },
@@ -1740,6 +1743,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
               return errors;
             }
           `,
+          nudge: "Two fields, each checked in order: presence, type, then the format rule. Report at most one error per field.",
           hint: 'Two independent ladders; the email one has a third rung for the @ check.',
           why: "The `@` check is deliberately crude — real email validation is famously impossible with simple rules, and the pragmatic standard is 'contains @, then send a confirmation email'. The structure to notice: each field's ladder is independent, so both fields can report errors in one pass.",
         },
@@ -1781,6 +1785,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
               return errors;
             }
           `,
+          nudge: "Same check ladder as before, three times. The optional age is validated only when it is provided.",
           hint: 'Three ladders: two required fields, one optional (wrap it in `if (body.age !== undefined)`).',
           why: 'Three fields, three independent ladders, one accumulated array — the full shape of a production validator in miniature. The optional `age` wraps its whole ladder in a presence check, so omitting it is fine but sending nonsense is not. After writing this by hand, schema libraries like zod will feel like well-earned sugar.',
         },
@@ -1795,7 +1800,7 @@ Walk through the first call: \`name\` passes all three checks; \`email\` is requ
           difficulty: 2,
           starter: `export function ${p.fn}(body) {\n  const errors = [];\n  // your code here\n  return errors;\n}\n`,
           solution: p.sol,
-          hints: [p.hint],
+          hints: [p.nudge, p.hint, p.hint2].filter(Boolean),
           explanation: p.why,
         })
     ),

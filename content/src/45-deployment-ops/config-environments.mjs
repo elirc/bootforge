@@ -99,7 +99,7 @@ for (const key of Object.keys(env).filter((k) => k.startsWith('APP_')).sort()) {
     prompt: 'Follow a loader as it converts a flat environment into nested config.',
     steps: [
       { text: 'Input: `{ APP_PORT: "8080", APP_DB__HOST: "db.internal", APP_DB__POOL_SIZE: "10", HOME: "/root" }` with prefix `APP_`.',
-        question: 'Which keys does the loader keep?', options: ['The three that start with APP_', 'All four', 'Only APP_PORT'], answer: 0 },
+        question: 'Which keys does the loader keep?', options: ['The three that start with APP_', 'All four', 'Only APP_PORT, the one with a number'], answer: 0 },
       { text: 'It keeps `APP_PORT`, `APP_DB__HOST`, and `APP_DB__POOL_SIZE`. `HOME` belongs to the operating system, not the app. Stripping the prefix leaves `PORT`, `DB__HOST`, and `DB__POOL_SIZE`.',
         question: 'What path does `DB__POOL_SIZE` become?', options: ["['db', 'poolSize']", "['db', 'pool', 'size']", "['dbPoolSize']"], answer: 0 },
       { text: 'Double underscores split levels, so `DB__POOL_SIZE` becomes `DB` and `POOL_SIZE`. Each part is lowercased, and single underscores become camelCase: `[\'db\', \'poolSize\']`.',
@@ -550,7 +550,7 @@ A typical path is dev, then staging, then production. Each step is a **promotion
     prompt: 'A team runs `npm install && npm run build` separately for staging and for production from the same commit. What is the main risk?',
     options: [
       'Production can receive bytes that were never tested in staging',
-      'The production build will be slower than the staging build',
+      'The production build will be slower than the staging build, delaying the release',
       'Environment variables will not be available in production',
       'Staging will run out of disk space',
     ],
@@ -596,7 +596,7 @@ A typical path is dev, then staging, then production. Each step is a **promotion
       { text: 'Renaming a file leaves the content the same, so the digest does not change. Fix: include paths, as `path + "=" + content` lines.',
         question: 'Two builds write the same files in a different order. Are the digests equal yet?', options: ['No, the line order differs', 'Yes, always'], answer: 0 },
       { text: 'Object key order follows insertion order, so the lines can come out in a different order. Fix: sort the paths before building lines.',
-        question: 'Why hash each file\'s content separately instead of embedding raw content in the line?', options: ['So content containing the separator cannot fake a different file layout', 'Because sha256 cannot hash long strings', 'To make the digest shorter than 64 characters'], answer: 0 },
+        question: 'Why hash each file\'s content separately instead of embedding raw content in the line?', options: ['So content containing the separator cannot fake a different file layout', 'Because sha256 cannot hash long strings', 'To make the digest shorter than 64 characters, so it fits in a tag'], answer: 0 },
       { text: 'If raw content can contain `=` or newlines, different layouts can produce the same text. Hashing each file gives fixed-length hex, and a NUL separator cannot appear in a path. Final form: sort paths, map each to `path + "\\0" + sha(content)`, join with newlines, hash, and prefix `sha256:`.' },
     ],
     hints: ['For each version, ask which change it cannot see.'],
@@ -663,6 +663,7 @@ A typical path is dev, then staging, then production. Each step is a **promotion
         assert.notEqual(d({ a: '1' }), d({ c: '1' }), 'rename');
         assert.notEqual(d({ a: 'x', b: 'y' }), d({ a: 'y', b: 'x' }), 'content moved between files');
         assert.notEqual(d({ a: 'bc' }), d({ ab: 'c' }), 'path/content boundary');`),
+      t("key order does not matter; contents and paths do", "const a = mod.artifactDigest({ 'b.txt': 'x', 'a.txt': 'y' }); assert.match(a, /^sha256:[0-9a-f]{64}$/); assert.equal(mod.artifactDigest({ 'a.txt': 'y', 'b.txt': 'x' }), a, 'the order of the keys must not change the digest'); assert.notEqual(mod.artifactDigest({ 'a.txt': 'x', 'b.txt': 'y' }), a, 'swapping contents must change the digest'); assert.notEqual(mod.artifactDigest({ 'a.txt': 'y', 'c.txt': 'x' }), a, 'renaming a file must change the digest');"),
     ],
     hints: ['`Object.keys(files).sort()` gives a stable order.', 'Write a small `sha(s)` helper and use it twice: per file, then for the whole list.'],
     explanation: 'This is the same idea registries use for image digests: identity comes from content, not names. Deploy tools that pin digests can promote with confidence, because a digest that matches staging means byte-for-byte the same artifact.',

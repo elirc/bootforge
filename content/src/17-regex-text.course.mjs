@@ -7,6 +7,7 @@ import practiceLab from './17-regex-text/practice-lab.mjs';
 
 export default {
   id: 'regex-text',
+  strict: true,
   order: 17,
   title: 'Regex & Text Processing',
   description:
